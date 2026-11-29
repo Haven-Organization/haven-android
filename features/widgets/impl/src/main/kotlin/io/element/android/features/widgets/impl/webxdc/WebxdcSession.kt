@@ -6,6 +6,7 @@
 
 package io.element.android.features.widgets.impl.webxdc
 
+import android.util.Base64
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
@@ -44,6 +45,7 @@ class WebxdcSession(
     save: WebxdcSave?,
     private val post: (JSONObject) -> Unit,
     private val onSendFailed: () -> Unit,
+    private val realtime: WebxdcRealtime,
 ) {
     /** The save the game's next page starts from: the one loaded, then each one the game sends. */
     @Volatile
@@ -94,6 +96,7 @@ class WebxdcSession(
     }
 
     fun stop() {
+        realtime.leave()
         jobs.forEach { it.cancel() }
         outgoing.close()
     }
@@ -211,7 +214,18 @@ class WebxdcSession(
                 scope.launch { result.complete(runCatching { saves.store(saveKey, data) }.getOrDefault(false)) }
             }
             "xdc.flushed" -> flushes.remove(message.optInt("id"))?.complete(Unit)
-            "xdc.rtJoin" -> post(JSONObject().put("type", "xdc.realtimeUnavailable"))
+            // Realtime channels (see WebxdcRealtime): packets travel as base64 between the page and here.
+            "xdc.rtJoin" -> scope.launch {
+                val joined = runCatching {
+                    realtime.join { data -> post(JSONObject().put("type", "xdc.realtime").put("data", Base64.encodeToString(data, Base64.NO_WRAP))) }
+                }.onFailure { Timber.i(it, "webxdc: no realtime channel here") }.getOrDefault(false)
+                if (!joined) post(JSONObject().put("type", "xdc.realtimeUnavailable"))
+            }
+            "xdc.rtSend" -> {
+                val data = message.opt("data") as? String ?: return
+                runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull()?.let(realtime::send)
+            }
+            "xdc.rtLeave" -> realtime.leave()
             "xdc.crash" -> Timber.w("webxdc: the game reported an error: %s", message.optString("message").take(500))
         }
     }

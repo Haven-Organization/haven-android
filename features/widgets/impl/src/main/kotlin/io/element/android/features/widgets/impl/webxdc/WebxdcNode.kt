@@ -88,6 +88,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.parcelize.Parcelize
+import okhttp3.OkHttpClient
 import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
@@ -109,9 +110,10 @@ private sealed interface GameState {
 private enum class SaveState { Idle, Saving, Saved, Failed }
 
 /**
- * A webxdc game, like Haven Desktop's: a .xdc file message (or a Flash .swf one, in a build with Ruffle: see WebxdcFlash), played full screen in a sandbox (see WebxdcSandbox), with
- * its moves shared in its room and its save kept in the player's account data. The top bar, like a widget app's, has
- * Save (keeps the player's progress now), full screen, and Add to Apps.
+ * A webxdc game, like Haven Desktop's: a .xdc file message (or a Flash .swf one, in a build with Ruffle: see
+ * WebxdcFlash), played full screen in a sandbox (see WebxdcSandbox), with its moves shared in its room, its live packets
+ * sent to the players in it (see WebxdcRealtime), and its save kept in the player's account data. The top bar, like a
+ * widget app's, has Save (keeps the player's progress now), full screen, and Add to Apps.
  */
 @ContributesNode(SessionScope::class)
 @AssistedInject
@@ -121,6 +123,7 @@ class WebxdcNode(
     @ApplicationContext private val context: Context,
     private val matrixClient: MatrixClient,
     private val appsService: HavenAppsService,
+    private val okHttpClient: OkHttpClient,
 ) : Node(buildContext, plugins = plugins) {
     @Parcelize
     data class Inputs(val roomId: RoomId, val eventId: EventId) : NodeInputs, Parcelable
@@ -273,6 +276,7 @@ class WebxdcNode(
                     save = save,
                     post = post,
                     onSendFailed = onSendFailed,
+                    realtime = WebxdcRealtime(this, matrixClient, room, inputs.eventId, okHttpClient),
                 )
                 session.start(timeline)
                 timelineHandedOver = true

@@ -485,6 +485,22 @@ interface MatrixClient : ClientUrlContentFetcher {
     suspend fun havenRawCredentials(): Result<HavenRawCredentials> = Result.failure(UnsupportedOperationException())
 
     /**
+     * Haven: the to-device messages of [eventTypes] this session receives while collected (webxdc realtime packets),
+     * decrypted. The SDK drops those it couldn't decrypt.
+     */
+    fun havenToDeviceMessages(eventTypes: List<String>): kotlinx.coroutines.flow.Flow<HavenToDeviceMessage> = kotlinx.coroutines.flow.emptyFlow()
+
+    /**
+     * Haven: sends a to-device message of [eventType], encrypted, to [devices] (user id to device ids). Returns the
+     * devices it couldn't be sent to.
+     */
+    suspend fun havenSendEncryptedToDevice(
+        eventType: String,
+        devices: Map<String, List<String>>,
+        contentJson: String,
+    ): Result<Map<String, List<String>>> = Result.failure(UnsupportedOperationException())
+
+    /**
      * Marks the room with the provided [roomId] as read, sending a fully read receipt for [eventId].
      *
      * This method should be used with caution as providing the [eventId] ourselves can result in incorrect read receipts.

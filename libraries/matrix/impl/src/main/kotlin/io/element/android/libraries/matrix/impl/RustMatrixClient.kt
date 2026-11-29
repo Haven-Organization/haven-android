@@ -982,6 +982,40 @@ class RustMatrixClient(
         }
     }
 
+    // Haven: see MatrixClient.havenToDeviceMessages
+    override fun havenToDeviceMessages(eventTypes: List<String>): Flow<io.element.android.libraries.matrix.api.HavenToDeviceMessage> =
+        io.element.android.libraries.matrix.impl.util.mxCallbackFlow {
+            innerClient.subscribeToCustomToDeviceMessages(
+                eventTypes,
+                object : org.matrix.rustcomponents.sdk.ToDeviceMessageListener {
+                    override fun onMessage(message: org.matrix.rustcomponents.sdk.ToDeviceMessage) {
+                        trySend(
+                            io.element.android.libraries.matrix.api.HavenToDeviceMessage(
+                                // The claimed sender is unauthenticated; an encrypted message's attested one is what counts.
+                                sender = message.encryptionInfo?.senderId ?: message.senderId,
+                                eventType = message.eventType,
+                                contentJson = message.content,
+                                encrypted = message.encryptionInfo != null,
+                            )
+                        )
+                    }
+                },
+            )
+        }
+            .buffer(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            .flowOn(sessionDispatcher)
+
+    // Haven: see MatrixClient.havenSendEncryptedToDevice
+    override suspend fun havenSendEncryptedToDevice(
+        eventType: String,
+        devices: Map<String, List<String>>,
+        contentJson: String,
+    ): Result<Map<String, List<String>>> = withContext(sessionDispatcher) {
+        runCatchingExceptions {
+            innerClient.sendEncryptedToDeviceMessage(eventType, devices, contentJson).failures
+        }
+    }
+
     override suspend fun setAccountData(eventType: String, content: String): Result<Unit> = withContext(sessionDispatcher) {
         runCatchingExceptions {
             innerClient.setAccountData(eventType, content)

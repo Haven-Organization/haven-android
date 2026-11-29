@@ -44,4 +44,6 @@ dependencies {
     implementation(projects.schildi.lib)
     implementation(libs.androidx.webkit)
     implementation(libs.coil.compose)
+    implementation(platform(libs.network.okhttp.bom))
+    implementation(libs.network.okhttp)
 }

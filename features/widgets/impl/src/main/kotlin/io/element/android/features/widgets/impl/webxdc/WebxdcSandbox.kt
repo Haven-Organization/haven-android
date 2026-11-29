@@ -116,7 +116,7 @@ internal class WebxdcSandboxClient(
         .put("selfAddr", details.selfAddr)
         .put("selfName", details.selfName)
         .put("maxSize", WEBXDC_MAX_UPDATE_SIZE)
-        .put("realtimeMaxSize", 0)
+        .put("realtimeMaxSize", WEBXDC_REALTIME_MAX_SIZE)
 
     /** The details, safe inside a script element. */
     private fun String.withMeta(meta: JSONObject) = replace("__XDC_META__", meta.toString().replace("<", "\\u003c"))
@@ -138,15 +138,34 @@ internal class WebxdcSandboxClient(
             <script>
             (function () {
               var GAME = $game, TOKEN = $token, frame = document.getElementById("game");
+              function toBase64(bytes) {
+                var text = "";
+                for (var i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+                return btoa(text);
+              }
+              function fromBase64(text) {
+                var binary = atob(text), bytes = new Uint8Array(binary.length);
+                for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                return bytes;
+              }
               window.addEventListener("message", function (e) {
                 if (e.origin !== GAME || e.source !== frame.contentWindow) return;
                 var d = e.data;
                 if (!d || d.token !== TOKEN || typeof d.type !== "string") return;
+                if (d.type === "xdc.rtSend") {
+                  // A realtime packet's bytes don't survive JSON: they go as base64.
+                  if (!(d.data instanceof Uint8Array)) return;
+                  d = { type: d.type, token: d.token, data: toBase64(d.data) };
+                }
                 try { havenXdc.postMessage(JSON.stringify(d)); } catch (err) {}
               });
               havenXdc.onmessage = function (e) {
                 var d;
                 try { d = JSON.parse(e.data); } catch (err) { return; }
+                if (d.type === "xdc.realtime") {
+                  if (typeof d.data !== "string") return;
+                  try { d.data = fromBase64(d.data); } catch (err) { return; }
+                }
                 d.token = TOKEN;
                 frame.contentWindow.postMessage(d, GAME);
               };
