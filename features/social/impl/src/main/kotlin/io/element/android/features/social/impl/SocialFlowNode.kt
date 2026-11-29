@@ -568,12 +568,11 @@ class SocialFlowNode(
             replyToEventId = if (target.kind == ComposeKind.Reply) targetEventId?.let(::EventId) else null,
             isQuote = target.kind == ComposeKind.Quote,
             initialText = target.initialText,
-            // Edits: a message like one, a post with MSC4501's own event type (which the SDK can't edit) by Social
+            // Edits: sent by Social (sendEdit), whatever the post's event type
             edit = if (target.kind == ComposeKind.Edit && targetEventId != null) {
                 io.element.android.features.messages.impl.haven.HavenPostComposerNode.EditPost(
                     eventId = EventId(targetEventId),
                     text = target.initialText.orEmpty(),
-                    raw = io.element.android.features.social.impl.msc.Msc4501.isSocialPostEventType(known?.post?.eventType),
                 )
             } else {
                 null

@@ -9,7 +9,6 @@ package io.element.android.features.messages.impl.haven
 import io.element.android.libraries.emoji.api.imagepacks.CustomEmojiHtml
 import io.element.android.libraries.emoji.api.imagepacks.ImagePackService
 import io.element.android.libraries.matrix.api.HavenMarkdown
-import io.element.android.libraries.matrix.api.timeline.item.event.toEventOrTransactionId
 import chat.schildi.lib.preferences.value
 import chat.schildi.lib.preferences.ScPrefs
 import androidx.compose.foundation.layout.Spacer
@@ -180,10 +179,11 @@ class HavenPostComposerNode(
     ) : NodeInputs
 
     /**
-     * A post to edit, with its current [text]. A message is edited like one (the composer's edit mode); a post with its
-     * own event type ([raw], which the SDK can't edit) by [Callback.sendEdit].
+     * A post to edit, with its current [text]. Always sent by [Callback.sendEdit], like Haven Desktop's: the composer's
+     * edit mode edits through the room's timeline, which only can when the post is loaded in it (Social's posts mostly
+     * come from its own sync), and can't edit posts with MSC4501's own event type at all.
      */
-    data class EditPost(val eventId: EventId, val text: String, val raw: Boolean)
+    data class EditPost(val eventId: EventId, val text: String)
 
     interface Callback : Plugin {
         fun onClose()
@@ -197,7 +197,7 @@ class HavenPostComposerNode(
          */
         suspend fun sendQuote(markdown: String, html: String?, attachment: Pair<Uri, String>?): Result<Unit>
 
-        /** Sends the edit of a post [Inputs.edit] says is [EditPost.raw] ([html] as for [sendQuote]). */
+        /** Sends the edit of the post [Inputs.edit] ([html] as for [sendQuote]). */
         suspend fun sendEdit(markdown: String, html: String?): Result<Unit> = Result.failure(UnsupportedOperationException("Can't edit this post"))
 
         /** Above the text box: the post being replied to, or the room picker of a new post ([currentText] to keep). */
@@ -226,8 +226,8 @@ class HavenPostComposerNode(
     private val inputs = inputs<Inputs>()
     private val callback = callback<Callback>()
 
-    /** Sent by the [Callback] rather than the room: quote posts, and edits of posts the SDK can't edit. */
-    private val sendsItself get() = inputs.isQuote || inputs.edit?.raw == true
+    /** Sent by the [Callback] rather than the room: quote posts, and edits. */
+    private val sendsItself get() = inputs.isQuote || inputs.edit != null
 
     /** Only text: no attachments, voice messages, polls or locations (quote posts take one attachment, see below). */
     private val textOnly get() = inputs.isQuote || inputs.edit != null
@@ -377,10 +377,6 @@ class HavenPostComposerNode(
             composerSetUp = true
             val edit = inputs.edit
             when {
-                // The composer's edit mode puts the text in
-                edit != null && !edit.raw -> baseState.eventSink(
-                    MessageComposerEvent.SetMode(MessageComposerMode.Edit(edit.eventId.toEventOrTransactionId(), edit.text))
-                )
                 edit != null -> baseState.textEditorState.setMarkdown(edit.text)
                 else -> inputs.initialText?.takeIf { it.isNotEmpty() }?.let { baseState.textEditorState.setMarkdown(it) }
             }
@@ -400,12 +396,6 @@ class HavenPostComposerNode(
 
         fun markdown(state: TextEditorState) = state.messageMarkdown(permalinkBuilder)
         var sendingText by remember { mutableStateOf<String?>(null) }
-        // Edits: leaving the edit mode (its close button) is leaving the edit
-        var wasEditing by remember { mutableStateOf(false) }
-        LaunchedEffect(baseState.mode) {
-            if (inputs.edit == null || inputs.edit?.raw == true) return@LaunchedEffect
-            if (baseState.mode is MessageComposerMode.Edit) wasEditing = true else if (wasEditing && sendingText == null) callback.onClose()
-        }
         var quoteSending by remember { mutableStateOf(false) }
         var quoteError by remember { mutableStateOf<String?>(null) }
 
@@ -435,8 +425,7 @@ class HavenPostComposerNode(
                 result.fold(onSuccess = { callback.onClose() }, onFailure = { quoteError = it.message ?: it.toString() })
             }
         }
-        // Quote posts: sending goes to Social (with MSC4501's relates_to) instead of the room; so do edits of posts the
-        // SDK can't edit.
+        // Quote posts: sending goes to Social (with MSC4501's relates_to) instead of the room; so do edits.
         val state = if (sendsItself) {
             baseState.copy(eventSink = { event -> if (event is MessageComposerEvent.SendMessage) sendQuote() else baseState.eventSink(event) })
         } else {
