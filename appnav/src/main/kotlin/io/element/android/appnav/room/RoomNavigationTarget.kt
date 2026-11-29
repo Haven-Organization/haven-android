@@ -26,4 +26,8 @@ sealed interface RoomNavigationTarget : Parcelable {
 
     @Parcelize
     data object NotificationSettings : RoomNavigationTarget
+
+    /** Haven: the room's People list (e.g. a social profile's followers). */
+    @Parcelize
+    data object MemberList : RoomNavigationTarget
 }

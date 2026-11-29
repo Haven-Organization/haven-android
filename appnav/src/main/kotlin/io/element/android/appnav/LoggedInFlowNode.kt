@@ -634,7 +634,7 @@ class LoggedInFlowNode(
                         }
 
                         override fun navigateToRoomMembers(roomId: RoomId) {
-                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Details))
+                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.MemberList))
                         }
 
                         override fun navigateToRoom(roomId: RoomId) {

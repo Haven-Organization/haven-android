@@ -333,5 +333,6 @@ private fun initialElement(plugins: List<Plugin>): JoinedRoomLoadedFlowNode.NavT
         }
         RoomNavigationTarget.Details -> JoinedRoomLoadedFlowNode.NavTarget.RoomDetails
         RoomNavigationTarget.NotificationSettings -> JoinedRoomLoadedFlowNode.NavTarget.RoomNotificationSettings
+        RoomNavigationTarget.MemberList -> JoinedRoomLoadedFlowNode.NavTarget.RoomMemberList
     }
 }
