@@ -7,6 +7,12 @@
     <string name="haven_apps_picker_title">Apps</string>
     <string name="haven_apps_remove">Remove from Apps</string>
     <string name="haven_apps_add">Add to Apps</string>
+    <string name="haven_apps_remove_confirm">Remove</string>
+    <string name="haven_apps_remove_title">Remove %1$s from Apps?</string>
+    <string name="haven_apps_remove_widget_description">"%1$s" will still be available in %2$s\'s extensions, so you can add it to your apps again from there.</string>
+    <string name="haven_apps_its_room">its room</string>
+    <string name="haven_apps_remove_failed_title">Couldn\'t remove it from Apps</string>
+    <string name="haven_apps_remove_failed_description">Check your connection and try again.</string>
     <string name="haven_apps_go_to_room">Go to room</string>
     <string name="haven_apps_go_to_named_room">Go to %1$s</string>
 </resources>

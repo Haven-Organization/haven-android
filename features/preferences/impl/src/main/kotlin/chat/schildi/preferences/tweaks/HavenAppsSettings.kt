@@ -6,6 +6,8 @@
 
 package chat.schildi.preferences.tweaks
 
+import io.element.android.features.social.api.HavenAppRemovalDialogs
+import io.element.android.features.social.api.rememberHavenAppRemoval
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,8 +36,6 @@ import io.element.android.features.social.api.HavenAppItem
 import io.element.android.features.social.api.HavenAppsService
 import io.element.android.features.social.api.SocialSettings
 import io.element.android.features.social.api.havenAppName
-import io.element.android.libraries.designsystem.components.dialogs.ConfirmationDialog
-import io.element.android.libraries.designsystem.components.dialogs.ErrorDialog
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.list.SwitchListItem
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
@@ -62,8 +62,7 @@ internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: So
     val scope = rememberCoroutineScope()
     var openSocialSettings by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var toRemove by remember { mutableStateOf<HavenAppItem.Widget?>(null) }
-    var removeFailed by remember { mutableStateOf(false) }
+    val removal = rememberHavenAppRemoval(appsService)
 
     if (openSocialSettings) {
         BackHandler { openSocialSettings = false }
@@ -102,37 +101,12 @@ internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: So
                 enabled = !prefs.disabled,
                 onShowChange = { show -> change("show or hide an app") { appsService.setAppHidden(app.id, !show) } },
                 onOpenSettings = { openSocialSettings = true },
-                onRemove = { toRemove = app as? HavenAppItem.Widget },
+                onRemove = { (app as? HavenAppItem.Widget)?.let(removal::request) },
             )
         }
     }
 
-    toRemove?.let { app ->
-        val room = app.roomName ?: stringResource(R.string.haven_apps_its_room)
-        ConfirmationDialog(
-            title = stringResource(R.string.haven_apps_remove_title, app.name),
-            content = stringResource(R.string.haven_apps_remove_widget_description, app.name, room),
-            submitText = stringResource(R.string.haven_apps_remove),
-            destructiveSubmit = true,
-            onSubmitClick = {
-                toRemove = null
-                scope.launch {
-                    appsService.removeWidgetApp(app.id).onFailure {
-                        Timber.e(it, "Couldn't remove an app from Apps")
-                        removeFailed = true
-                    }
-                }
-            },
-            onDismiss = { toRemove = null },
-        )
-    }
-    if (removeFailed) {
-        ErrorDialog(
-            title = stringResource(R.string.haven_apps_remove_failed_title),
-            content = stringResource(R.string.haven_apps_remove_failed_description),
-            onSubmit = { removeFailed = false },
-        )
-    }
+    HavenAppRemovalDialogs(removal)
 }
 
 /** One app: its icon, name and where it's from, its Settings or Remove button, and whether it shows. */
@@ -177,7 +151,7 @@ private fun AppRow(
                 // Apps added from rooms can be removed (they stay in their room)
                 if (app is HavenAppItem.Widget) {
                     OutlinedButton(
-                        text = stringResource(R.string.haven_apps_remove),
+                        text = stringResource(R.string.haven_apps_settings_remove),
                         onClick = onRemove,
                         enabled = enabled,
                         size = ButtonSize.Small,

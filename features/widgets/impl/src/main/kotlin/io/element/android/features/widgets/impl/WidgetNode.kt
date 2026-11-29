@@ -6,6 +6,9 @@
 
 package io.element.android.features.widgets.impl
 
+import io.element.android.features.social.api.HavenAppRemovalDialogs
+import io.element.android.features.social.api.rememberHavenAppRemoval
+import io.element.android.features.social.api.widgetAppOf
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -253,6 +256,9 @@ class WidgetNode(
         val widgetApps by appsService.widgetApps.collectAsState()
         val appId = HavenAppItem.widgetAppId(inputs.roomId.value, inputs.widgetId)
         val isApp = widgetApps.any { it.id == appId }
+        // Removing it from Apps: after a confirmation, like everywhere else
+        val removal = rememberHavenAppRemoval(appsService)
+        HavenAppRemovalDialogs(removal)
         Box {
             IconButton(onClick = { expanded = true }) {
                 Icon(CompoundIcons.OverflowVertical(), contentDescription = stringResource(R.string.widgets_more))
@@ -263,8 +269,11 @@ class WidgetNode(
                         text = { Text(stringResource(if (isApp) R.string.widgets_remove_from_apps else R.string.widgets_add_to_apps)) },
                         onClick = {
                             expanded = false
-                            scope.launch {
-                                if (isApp) appsService.removeWidgetApp(appId) else appsService.addWidgetApp(inputs.roomId.value, inputs.widgetId)
+                            val app = widgetAppOf(widgetApps, appId)
+                            if (isApp && app != null) {
+                                removal.request(app)
+                            } else if (!isApp) {
+                                scope.launch { appsService.addWidgetApp(inputs.roomId.value, inputs.widgetId) }
                             }
                         },
                     )

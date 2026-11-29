@@ -233,6 +233,9 @@ class HomeFlowNode(
             val havenWidgetApps by havenAppsService.widgetApps.collectAsState()
             // Settings > Apps: apps turned off, or one hidden (shared with Haven Desktop)
             val havenAppPreferences by havenAppsService.appPreferences.collectAsState()
+            // Removing a widget app from the bars' menu: after a confirmation, like everywhere else
+            val havenAppRemoval = io.element.android.features.social.api.rememberHavenAppRemoval(havenAppsService)
+            io.element.android.features.social.api.HavenAppRemovalDialogs(havenAppRemoval)
             val havenAllApps = (io.element.android.features.social.api.HavenApp.entries.map { io.element.android.features.social.api.HavenAppItem.Builtin(it) } + havenWidgetApps)
                 .filter { havenAppPreferences.isShown(it.id) }
             val havenAppsBar = io.element.android.features.social.api.HavenAppsBarState(
@@ -242,7 +245,7 @@ class HomeFlowNode(
                 pinnedApps = havenAllApps.filter { it.id in havenPinnedAppIds },
                 onOpenApp = { app -> callback.navigateToHavenApp(app.id) },
                 onSetPinned = { app, pinned -> sessionCoroutineScope.launch { havenAppsService.setPinned(app.id, pinned) } },
-                onRemoveWidgetApp = { app -> sessionCoroutineScope.launch { havenAppsService.removeWidgetApp(app.id) } },
+                onRemoveWidgetApp = havenAppRemoval::request,
                 onGoToRoom = { roomId -> navigateToRoom(io.element.android.libraries.matrix.api.core.RoomId(roomId), null) },
             )
             val havenAppsEnabled = !havenAppPreferences.disabled

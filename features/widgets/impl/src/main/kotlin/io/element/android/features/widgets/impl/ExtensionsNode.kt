@@ -6,6 +6,9 @@
 
 package io.element.android.features.widgets.impl
 
+import io.element.android.features.social.api.HavenAppRemovalDialogs
+import io.element.android.features.social.api.rememberHavenAppRemoval
+import io.element.android.features.social.api.widgetAppOf
 import android.os.Parcelable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -81,6 +84,8 @@ class ExtensionsNode(
         val widgets by produceState<List<RoomWidget>?>(null) { value = roomWidgets.list(inputs.roomId) }
         val widgetApps by appsService.widgetApps.collectAsState()
         val scope = rememberCoroutineScope()
+        val removal = rememberHavenAppRemoval(appsService)
+        HavenAppRemovalDialogs(removal)
         var error by remember { mutableStateOf<String?>(null) }
         val appsEnabled = !appsService.appPreferences.collectAsState().value.disabled
         Scaffold(
@@ -112,13 +117,18 @@ class ExtensionsNode(
                                 showAppToggle = appsEnabled,
                                 onOpen = { callback.openWidget(widget.roomId, widget.widgetId) },
                                 onToggleApp = {
-                                    scope.launch {
-                                        val result = if (isApp) appsService.removeWidgetApp(appId) else appsService.addWidgetApp(widget.roomId.value, widget.widgetId)
-                                        result.onSuccess {
-                                            // Adding to Apps also counts as consent to load it, like Haven Desktop.
-                                            if (!isApp) roomWidgets.allowLoad(widget)
-                                        }.onFailure { e ->
-                                            error = e.message ?: e.toString()
+                                    val app = widgetAppOf(widgetApps, appId)
+                                    // Removing it from Apps: after a confirmation, like everywhere else
+                                    if (isApp && app != null) {
+                                        removal.request(app)
+                                    } else if (!isApp) {
+                                        scope.launch {
+                                            appsService.addWidgetApp(widget.roomId.value, widget.widgetId).onSuccess {
+                                                // Adding to Apps also counts as consent to load it, like Haven Desktop.
+                                                roomWidgets.allowLoad(widget)
+                                            }.onFailure { e ->
+                                                error = e.message ?: e.toString()
+                                            }
                                         }
                                     }
                                 },
