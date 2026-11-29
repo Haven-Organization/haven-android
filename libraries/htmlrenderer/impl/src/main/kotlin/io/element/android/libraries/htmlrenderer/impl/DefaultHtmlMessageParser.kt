@@ -131,9 +131,13 @@ class DefaultHtmlMessageParser(
         private val mentions = mutableMapOf<String, MentionNodeContent>()
         private var mentionCount = 0
 
+        // Where the current line starts: whitespace there isn't shown, like in a browser (e.g. the newline after a
+        // `<br>` in the HTML, which would otherwise indent every line after the first by a space).
+        private var lineStart = 0
+
         fun append(node: Node) {
             when (node) {
-                is TextNode -> builder.append(node.text())
+                is TextNode -> builder.append(node.text().let { if (builder.length == lineStart) it.trimStart() else it })
                 is Element -> appendElement(node)
                 else -> Unit
             }
@@ -141,7 +145,10 @@ class DefaultHtmlMessageParser(
 
         private fun appendElement(element: Element) {
             when (element.tagName()) {
-                TAG_BR -> builder.append("\n")
+                TAG_BR -> {
+                    builder.append("\n")
+                    lineStart = builder.length
+                }
                 TAG_B, TAG_STRONG -> withStyle(SpanStyle(fontWeight = FontWeight.Bold), element)
                 TAG_I, TAG_EM -> withStyle(SpanStyle(fontStyle = FontStyle.Italic), element)
                 TAG_U -> withStyle(SpanStyle(textDecoration = TextDecoration.Underline), element)

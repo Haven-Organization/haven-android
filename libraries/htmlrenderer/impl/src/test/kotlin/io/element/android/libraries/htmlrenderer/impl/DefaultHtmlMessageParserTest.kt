@@ -58,6 +58,13 @@ class DefaultHtmlMessageParserTest : RobolectricTest() {
     }
 
     @Test
+    fun `whitespace at the start of a line after a br is dropped`() {
+        val document = parse("<p>Wordle<br />\n⬜🟩<br />\n  🟩🟩</p>")
+        val paragraph = document.children.single() as ParagraphNode
+        assertThat(paragraph.text.text).isEqualTo("Wordle\n⬜🟩\n🟩🟩")
+    }
+
+    @Test
     fun `unordered list produces a bulleted ListNode`() {
         val document = parse("<ul><li>First</li><li>Second</li></ul>")
         val list = document.children.single() as ListNode
