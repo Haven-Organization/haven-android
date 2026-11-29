@@ -8,6 +8,7 @@
 
 package io.element.android.features.messages.impl.timeline.components.event
 
+import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import android.text.SpannedString
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -298,6 +299,15 @@ private fun CaptionView(
                 currentUserId = LocalTimelineEventRendererConfig.current.currentUserId,
                 onLinkClick = { url, text -> onLinkClick(Link(url = url, text = text)) },
                 onLinkLongClick = { url, text -> onLinkLongClick(Link(url = url, text = text)) },
+                // Haven: pills in captions open what they point to, like a text message's (Element's caption had none)
+                onMentionClick = { mention ->
+                    when (mention) {
+                        is MentionNodeContent.Room -> onLinkClick(Link(url = mention.permalinkUrl, text = mention.displayText))
+                        is MentionNodeContent.User -> onLinkClick(Link(url = mention.permalinkUrl, text = mention.displayText))
+                        is MentionNodeContent.Everyone -> Unit
+                        is MentionNodeContent.CustomEmoji -> Unit
+                    }
+                },
                 onContentLayoutChange = { data ->
                     onContentLayoutChange(
                         ContentAvoidingLayoutData(
