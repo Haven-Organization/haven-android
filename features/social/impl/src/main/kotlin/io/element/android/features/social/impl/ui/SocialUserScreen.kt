@@ -152,15 +152,22 @@ private fun UserFallback(user: MatrixUser, text: String, onOpenUser: () -> Unit,
                 modifier = Modifier.padding(top = HEADER_BUTTONS_TOP, bottom = HEADER_NAME_GAP),
             )
         }
+        // Like a profile room's: the name and ID open the user page.
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             DisplayNameText(
                 name = name,
                 formatted = rememberProfileFormattedName(user.userId, user.displayName),
                 style = ElementTheme.typography.fontHeadingMdBold,
                 color = ElementTheme.colors.textPrimary,
+                modifier = Modifier.clickable(onClick = onOpenUser),
             )
             if (name != user.userId.value) {
-                Text(user.userId.value, style = ElementTheme.typography.fontBodyMdRegular, color = ElementTheme.colors.textSecondary)
+                Text(
+                    user.userId.value,
+                    style = ElementTheme.typography.fontBodyMdRegular,
+                    color = ElementTheme.colors.textSecondary,
+                    modifier = Modifier.clickable(onClick = onOpenUser),
+                )
             }
         }
         HorizontalDivider()

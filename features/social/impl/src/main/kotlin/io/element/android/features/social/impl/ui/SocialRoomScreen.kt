@@ -169,6 +169,8 @@ fun SocialRoomContent(
             with(levels.values) { listOf(roomName, roomAvatar, roomTopic, kick, ban).any { mine >= it } }
         } == true
     } == true
+    // The profile's owner, for their user page (tapping the name or ID).
+    val ownerUserId = owner?.takeIf { isProfile }?.let { runCatching { UserId(it) }.getOrNull() }
 
     fun membershipAction(action: suspend () -> Result<*>) {
         busy = true
@@ -279,18 +281,24 @@ fun SocialRoomContent(
                             value = parseFormattedDisplayName(rawFormattedRoomName(content), name)
                                 ?.takeIf { content?.optString("name") == name }
                         }
-                        val ownerFormatted = owner?.takeIf { isProfile }
-                            ?.let { runCatching { UserId(it) }.getOrNull() }
-                            ?.let { rememberProfileFormattedName(it, name) }
+                        val ownerFormatted = ownerUserId?.let { rememberProfileFormattedName(it, name) }
+                        // On a profile, the name and ID open its owner's user page (message, block, ...).
+                        val openOwner = Modifier.clickable(enabled = ownerUserId != null) { ownerUserId?.let(navigator::openUserDetails) }
                         DisplayNameText(
                             name = name,
                             formatted = roomFormatted ?: peekedFormatted ?: ownerFormatted,
                             style = ElementTheme.typography.fontHeadingMdBold,
                             color = ElementTheme.colors.textPrimary,
+                            modifier = openOwner,
                         )
                         val identifier = if (isProfile) owner else roomInfo?.canonicalAlias?.value ?: preview?.canonicalAlias?.value
                         identifier?.let {
-                            Text(it, style = ElementTheme.typography.fontBodyMdRegular, color = ElementTheme.colors.textSecondary)
+                            Text(
+                                it,
+                                style = ElementTheme.typography.fontBodyMdRegular,
+                                color = ElementTheme.colors.textSecondary,
+                                modifier = openOwner,
+                            )
                         }
                         topic?.takeIf { it.isNotBlank() }?.let {
                             CollapsibleSocialTopicText(topic = it, deps = deps)
