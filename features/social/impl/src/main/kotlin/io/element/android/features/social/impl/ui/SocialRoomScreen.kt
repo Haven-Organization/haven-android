@@ -158,6 +158,15 @@ fun SocialRoomContent(
     // MSC4501 "Following": a profile's own owner isn't counted as following themself.
     val followerCount = if (isProfile && isJoined) (memberCount - 1).coerceAtLeast(0) else memberCount
     val canPost = isJoined && (isOwnProfile || kind == SocialRoomKind.Group)
+    // Whether the user can manage the room (change its name, picture or bio, or remove people): a gear for its settings
+    // then, else "..." (the same screen, for its info, notifications and leaving).
+    val canManage = roomInfo?.let { info ->
+        val me = deps.matrixClient.sessionId
+        me in info.creators || info.roomPowerLevels?.let { levels ->
+            val mine = levels.powerLevelOf(me)
+            with(levels.values) { listOf(roomName, roomAvatar, roomTopic, kick, ban).any { mine >= it } }
+        } == true
+    } == true
 
     fun membershipAction(action: suspend () -> Result<*>) {
         busy = true
@@ -227,7 +236,11 @@ fun SocialRoomContent(
                         ) {
                         if (isJoined) {
                             IconButton(onClick = { navigator.openRoomDetails(roomId) }) {
-                                Icon(CompoundIcons.Settings(), contentDescription = stringResource(R.string.social_settings))
+                                if (canManage) {
+                                    Icon(CompoundIcons.Settings(), contentDescription = stringResource(R.string.social_settings))
+                                } else {
+                                    Icon(CompoundIcons.OverflowHorizontal(), contentDescription = stringResource(R.string.social_more))
+                                }
                             }
                         }
                         if (!isOwnProfile) {
