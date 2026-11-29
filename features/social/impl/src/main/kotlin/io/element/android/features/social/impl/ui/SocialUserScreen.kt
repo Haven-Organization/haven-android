@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
@@ -93,11 +96,13 @@ fun SocialUserScreen(
                     user = s.user,
                     text = stringResource(R.string.social_user_no_profile, s.user.displayName ?: s.user.userId.value),
                     onOpenUser = { navigator.openUserDetails(s.user.userId) },
+                    onOpenImage = navigator::openImage,
                 )
                 is UserProfileState.Error -> UserFallback(
                     user = s.user,
                     text = stringResource(R.string.social_user_profile_error, s.user.displayName ?: s.user.userId.value),
                     onOpenUser = { navigator.openUserDetails(s.user.userId) },
+                    onOpenImage = navigator::openImage,
                 )
             }
         }
@@ -111,7 +116,7 @@ fun SocialUserScreen(
  * posts, and [text] saying why.
  */
 @Composable
-private fun UserFallback(user: MatrixUser, text: String, onOpenUser: () -> Unit) {
+private fun UserFallback(user: MatrixUser, text: String, onOpenUser: () -> Unit, onOpenImage: (name: String, url: String) -> Unit) {
     val name = user.displayName?.takeIf { it.isNotBlank() } ?: user.userId.value
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // An empty banner, like a profile room without one
@@ -134,6 +139,9 @@ private fun UserFallback(user: MatrixUser, text: String, onOpenUser: () -> Unit)
                     avatarData = AvatarData(user.userId.value, name, user.avatarUrl, AvatarSize.RoomDetailsHeader),
                     avatarType = AvatarType.User,
                     forcedAvatarSize = 80.dp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(enabled = user.avatarUrl != null) { user.avatarUrl?.let { onOpenImage(name, it) } },
                 )
             }
             Spacer(Modifier.weight(1f))

@@ -147,6 +147,9 @@ interface SocialNavigator {
 
     /** The stock user profile screen. */
     fun openUserDetails(userId: UserId)
+
+    /** An image by its mxc:// URL (a profile picture or banner) in the stock viewer, named [name]. */
+    fun openImage(name: String, url: String)
 }
 
 @ContributesNode(SessionScope::class)
@@ -162,6 +165,7 @@ class SocialFlowNode(
     private val socialPermalinkResolver: io.element.android.features.social.api.SocialPermalinkResolver,
     // Haven: avatars, profile names and formatted names in posts' user pills
     private val mentionPillProfiles: io.element.android.libraries.textcomposer.mentions.MentionPillProfiles,
+    private val mediaViewerEntryPoint: MediaViewerEntryPoint,
 ) : BaseFlowNode<SocialFlowNode.NavTarget>(
     backstack = BackStack(
         // Haven: a matrix.to link opens Social straight at that page or post (Back then returns to where the link was)
@@ -282,6 +286,7 @@ class SocialFlowNode(
         override fun openRoomMembers(roomId: RoomId) = callback.navigateToRoomMembers(roomId)
         override fun openRoomTimeline(roomId: RoomId) = callback.navigateToRoom(roomId)
         override fun openUserDetails(userId: UserId) = callback.navigateToUser(userId)
+        override fun openImage(name: String, url: String) = backstack.push(NavTarget.Image(name, url))
 
         override fun openMedia(
             post: io.element.android.features.social.impl.data.FeedPost,
@@ -357,6 +362,21 @@ class SocialFlowNode(
                 serverNames = navTarget.via,
                 trigger = JoinedRoom.Trigger.MobilePermalink,
             ),
+        )
+        is NavTarget.Image -> mediaViewerEntryPoint.createNode(
+            parentNode = this,
+            buildContext = buildContext,
+            params = mediaViewerEntryPoint.createParamsForAvatar(filename = navTarget.name, avatarUrl = navTarget.url),
+            callback = object : MediaViewerEntryPoint.Callback {
+                override fun onDone() {
+                    backstack.pop()
+                }
+
+                // Not an event: nothing to show in a timeline or forward
+                override fun viewInTimeline(eventId: EventId) = Unit
+
+                override fun forwardEvent(eventId: EventId) = Unit
+            },
         )
         is NavTarget.User -> node(buildContext) { modifier ->
             SocialUserScreen(deps = deps, navigator = navigator, userId = navTarget.userId, modifier = modifier)
@@ -463,6 +483,10 @@ class SocialFlowNode(
 
         @Parcelize
         data class User(val userId: UserId) : NavTarget
+
+        /** A profile picture or banner, in the stock viewer. */
+        @Parcelize
+        data class Image(val name: String, val url: String) : NavTarget
 
         @Parcelize
         data class CreateRoom(val kind: SocialRoomKind) : NavTarget

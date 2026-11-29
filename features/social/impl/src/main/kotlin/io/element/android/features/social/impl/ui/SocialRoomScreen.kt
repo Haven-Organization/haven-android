@@ -15,6 +15,8 @@ import io.element.android.libraries.matrix.ui.formattedname.rawFormattedRoomName
 import io.element.android.libraries.matrix.ui.formattedname.rememberRoomFormattedName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -202,7 +204,8 @@ fun SocialRoomContent(
                         Modifier
                             .fillMaxWidth()
                             .height(120.dp)
-                            .background(ElementTheme.colors.bgSubtleSecondary),
+                            .background(ElementTheme.colors.bgSubtleSecondary)
+                            .clickable(enabled = banner != null) { banner?.let { navigator.openImage(name, it) } },
                     ) {
                         banner?.let { url ->
                             AsyncImage(
@@ -227,6 +230,9 @@ fun SocialRoomContent(
                                 avatarData = AvatarData(roomId.value, name, avatarUrl, AvatarSize.RoomDetailsHeader),
                                 avatarType = if (isProfile) AvatarType.User else AvatarType.Room(),
                                 forcedAvatarSize = 80.dp,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(enabled = avatarUrl != null) { avatarUrl?.let { navigator.openImage(name, it) } },
                             )
                         }
                         Spacer(Modifier.weight(1f))
