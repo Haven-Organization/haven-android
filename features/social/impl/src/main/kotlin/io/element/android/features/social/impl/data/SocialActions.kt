@@ -84,13 +84,13 @@ class SocialActions(
 
 
     /**
-     * A quote post from the post composer, to the user's profile. With an attachment, the media message is built here
-     * (it has to carry MSC4501's `relates_to` too), which needs a plain upload: only possible in unencrypted rooms.
+     * A quote post from the post composer, to [roomId] (picked in it, like a new post's room: the user's profile or a
+     * group). With an attachment, the media message is built here (it has to carry MSC4501's `relates_to` too), which
+     * needs a plain upload: only possible in unencrypted rooms.
      */
-    suspend fun publishQuote(original: FeedPost, markdown: String, html: String?, attachment: PostAttachment?): Result<Unit> {
-        if (attachment == null) return quotePost(original, markdown, html = html)
+    suspend fun publishQuote(original: FeedPost, markdown: String, html: String?, attachment: PostAttachment?, roomId: RoomId): Result<Unit> {
+        if (attachment == null) return quotePost(original, markdown, targetRoomId = roomId, html = html)
         return runCatching {
-            val roomId = ownProfileRoomId()
             val room = timelineStore.joinedRoom(roomId) ?: throw SocialActionException("Not a member of this room")
             if (room.info().isEncrypted != false) {
                 throw SocialActionException("Attachments on quote posts aren't supported in encrypted rooms yet")

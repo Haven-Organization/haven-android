@@ -604,6 +604,7 @@ class SocialFlowNode(
                     markdown,
                     html,
                     attachment?.let { (uri, mimeType) -> io.element.android.features.social.impl.data.PostAttachment(uri, mimeType) },
+                    roomId = target.roomId,
                 )
             }
 
@@ -615,14 +616,15 @@ class SocialFlowNode(
             @Composable
             override fun Header(currentText: () -> String) {
                 when (target.kind) {
-                    ComposeKind.Post -> io.element.android.features.social.impl.ui.NewPostComposerHeader(deps, target.roomId) { roomId ->
+                    // New posts and quote posts: the room they go to (the user's profile, or a group), like Haven Desktop's
+                    ComposeKind.Post, ComposeKind.Quote -> io.element.android.features.social.impl.ui.NewPostComposerHeader(deps, target.roomId) { roomId ->
                         // Another room: the composer is the room's own, so it opens again there, with the text so far.
                         backstack.replace(target.copy(roomId = roomId, initialText = currentText()))
                     }
                     ComposeKind.Reply -> if (targetRoomId != null && targetEventId != null) {
                         io.element.android.features.social.impl.ui.ReplyComposerHeader(deps, targetRoomId, targetEventId)
                     }
-                    ComposeKind.Quote, ComposeKind.Edit -> Unit
+                    ComposeKind.Edit -> Unit
                 }
             }
 
