@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -150,8 +150,10 @@ fun SocialThreadScreen(
                 is ThreadState.Loaded -> if (s.posts.isEmpty()) {
                     EmptyStateInline(stringResource(R.string.social_post_unavailable))
                 } else {
+                    val ordered = remember(s.posts) { threadOrder(s.posts) }
                     LazyColumn(Modifier.fillMaxSize()) {
-                        items(s.posts, key = { it.listKey }) { post ->
+                        itemsIndexed(ordered, key = { _, it -> it.post.listKey }) { index, item ->
+                            val post = item.post
                             val isFocused = post.eventId?.value == eventId
                             PostTile(
                                 post = post,
@@ -159,6 +161,8 @@ fun SocialThreadScreen(
                                 callbacks = callbacks,
                                 focused = isFocused,
                                 showReplyHeader = false,
+                                connectAbove = item.connectedToAbove,
+                                connectBelow = ordered.getOrNull(index + 1)?.connectedToAbove == true,
                                 modifier = if (isFocused) Modifier.background(ElementTheme.colors.bgSubtleSecondary) else Modifier,
                             )
                         }
@@ -180,4 +184,36 @@ private suspend fun awaitJoinedRoom(deps: SocialDeps, roomId: RoomId): JoinedRoo
         deps.timelineStore.joinedRoom(roomId)?.let { return it }
         delay(500.milliseconds)
     }
+}
+
+/** A post in a thread, in thread order, and whether a line joins it to the post above it (the one it replies to). */
+private class ThreadItem(val post: FeedPost, val connectedToAbove: Boolean)
+
+/**
+ * A thread's posts in conversation order, like Haven Desktop's thread view: the root, then each reply (oldest first)
+ * followed by the replies to it. A reply to a reply comes right under the reply it answers, joined to it by a line; the
+ * root's direct replies aren't joined to it (they're the thread's replies, each starting its own conversation).
+ * A post's parent is the post it names in `m.in_reply_to`, else its thread's root.
+ */
+private fun threadOrder(posts: List<FeedPost>): List<ThreadItem> {
+    val byId = posts.mapNotNull { p -> p.eventId?.value?.let { it to p } }.toMap()
+    fun parentOf(p: FeedPost): String? = (p.post.inReplyToId ?: p.post.threadRootId)
+        ?.takeIf { it != p.eventId?.value && it in byId }
+    val children = posts.groupBy { parentOf(it) }
+    val result = ArrayList<ThreadItem>(posts.size)
+    val placed = HashSet<String>()
+    fun place(post: FeedPost, connected: Boolean) {
+        if (!placed.add(post.listKey)) return
+        result += ThreadItem(post, connected)
+        val isRoot = parentOf(post) == null
+        children[post.eventId?.value].orEmpty().sortedBy { it.timestamp }.forEachIndexed { i, child ->
+            // Only the first reply comes straight under it; the next comes after that one's own replies.
+            place(child, connected = !isRoot && i == 0)
+        }
+    }
+    // Posts with no loaded parent start the list (normally just the root), oldest first.
+    children[null].orEmpty().sortedBy { it.timestamp }.forEach { place(it, connected = false) }
+    // Anything left (a reply cycle): oldest first, unconnected.
+    posts.sortedBy { it.timestamp }.forEach { place(it, connected = false) }
+    return result
 }

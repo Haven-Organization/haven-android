@@ -19,6 +19,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import androidx.compose.ui.platform.UriHandler
 import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.ui.text.buildAnnotatedString
@@ -151,6 +156,12 @@ fun PostTile(
     /** False in a post's thread, where it's already clear what each reply replies to. */
     showReplyHeader: Boolean = true,
     /**
+     * A post's thread, like Haven Desktop's: a line down the avatar column from the post above, which this one replies
+     * to ([connectAbove]), and on to the post below, a reply to this one ([connectBelow]). Rooms-and-threads layout only.
+     */
+    connectAbove: Boolean = false,
+    connectBelow: Boolean = false,
+    /**
      * Feed layout: the post's content and buttons span the whole tile under the author row, with larger buttons.
      * Otherwise (rooms and threads) the content sits beside the avatar, leaving room for a thread line.
      */
@@ -172,9 +183,26 @@ fun PostTile(
     }
     val haptics = LocalHapticFeedback.current
     val canOpen = !focused && post.eventId != null
+    // Where the avatar row starts in the tile, under any header lines: the thread line runs to and from the avatar.
+    var avatarRowTop by remember { mutableFloatStateOf(0f) }
+    val lineColor = ElementTheme.colors.borderInteractiveSecondary
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (!wide && (connectAbove || connectBelow)) {
+                    Modifier.drawBehind {
+                        val x = (TILE_PADDING_H + AVATAR_SIZE / 2).toPx()
+                        val avatarTop = TILE_PADDING_V.toPx() + avatarRowTop
+                        val gap = THREAD_LINE_GAP.toPx()
+                        val width = THREAD_LINE_WIDTH.toPx()
+                        if (connectAbove) drawLine(lineColor, Offset(x, 0f), Offset(x, avatarTop - gap), width)
+                        if (connectBelow) drawLine(lineColor, Offset(x, avatarTop + AVATAR_SIZE.toPx() + gap), Offset(x, size.height), width)
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .combinedClickable(
                 enabled = canOpen || showActions,
                 onClick = { if (canOpen) callbacks.onOpenPost(post) },
@@ -187,7 +215,7 @@ fun PostTile(
                     null
                 },
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = TILE_PADDING_H, vertical = TILE_PADDING_V),
     ) {
         if (roomName != null) {
             Text(
@@ -232,7 +260,7 @@ fun PostTile(
                 Avatar(
                     avatarData = AvatarData(post.sender.value, post.senderName, post.senderAvatarUrl, AvatarSize.RoomListItem),
                     avatarType = AvatarType.User,
-                    forcedAvatarSize = 40.dp,
+                    forcedAvatarSize = AVATAR_SIZE,
                 )
             }
         }
@@ -260,7 +288,7 @@ fun PostTile(
             Column(Modifier.padding(top = 4.dp)) { content() }
             if (showActions) ActionBar(deps.actions.optimistic.applyTo(post), callbacks, large = true)
         } else {
-            Row {
+            Row(Modifier.onPlaced { avatarRowTop = it.positionInParent().y }) {
                 avatar()
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -271,8 +299,15 @@ fun PostTile(
             }
         }
     }
-    HorizontalDivider()
+    // A thread line carries on into the next post, so no divider in its way.
+    if (!connectBelow || wide) HorizontalDivider()
 }
+
+private val TILE_PADDING_H = 16.dp
+private val TILE_PADDING_V = 12.dp
+private val AVATAR_SIZE = 40.dp
+private val THREAD_LINE_WIDTH = 2.dp
+private val THREAD_LINE_GAP = 4.dp
 
 @Composable
 private fun PostHeader(
