@@ -101,6 +101,14 @@ fun SocialThreadScreen(
                 ?: return@launch
             extra.update { current -> if (current.any { it.eventId == root.eventId }) current else current + root }
         }
+        // The thread's replies from the server too: the SDK's threaded timeline sometimes comes back without them (e.g.
+        // a thread it has no summary for). Encrypted replies can't be read this way and are left to the timeline.
+        launch {
+            val fromServer = deps.peek.thread(roomId, rootId).getOrNull() ?: return@launch
+            extra.update { current ->
+                current + fromServer.filter { p -> current.none { it.eventId == p.eventId } }.map { it.copy(peeked = false) }
+            }
+        }
         val thread = room.createTimeline(CreateTimelineParams.Threaded(ThreadId(rootId))).getOrNull()
         if (thread == null) {
             extra.collect { posts -> value = ThreadState.Loaded(posts.distinctBy { it.listKey }.sortedBy { it.timestamp }) }
