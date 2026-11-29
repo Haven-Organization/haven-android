@@ -8,6 +8,7 @@
 
 package io.element.android.features.messages.impl.timeline.factories.event
 
+import io.element.android.libraries.architecture.AsyncData
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
@@ -85,6 +86,9 @@ class TimelineItemEventFactory(
             is EventThreadInfo.ThreadResponse -> {
                 TimelineItemThreadInfo.ThreadResponse(threadInfo.threadRootId)
             }
+            // Haven: a "thread" without replies isn't one. The SDK has a summary for an event once a thread timeline has
+            // been opened on it (e.g. a post opened in Social, which shows its replies), even if none are ever sent
+            is EventThreadInfo.ThreadRoot if threadInfo.summary.numberOfReplies <= 0 && threadInfo.summary.latestEvent !is AsyncData.Success -> null
             is EventThreadInfo.ThreadRoot -> {
                 TimelineItemThreadInfo.ThreadRoot(
                     summary = threadInfo.summary,
