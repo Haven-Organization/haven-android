@@ -7,6 +7,15 @@
 
 package io.element.android.libraries.htmlrenderer.api.ui
 
+import io.element.android.libraries.htmlrenderer.api.LocalMentionPillExtras
+import io.element.android.libraries.htmlrenderer.api.MentionPillExtras
+import io.element.android.libraries.htmlrenderer.api.MentionDisplayNames
+import io.element.android.libraries.matrix.ui.formattedname.formattedDisplayNamesEnabled
+import io.element.android.libraries.matrix.ui.formattedname.inlineContent
+import io.element.android.libraries.matrix.ui.formattedname.toAnnotatedString
+import io.element.android.libraries.designsystem.components.avatar.Avatar
+import io.element.android.libraries.designsystem.components.avatar.AvatarData
+import io.element.android.libraries.designsystem.components.avatar.AvatarType
 import androidx.compose.runtime.compositionLocalOf
 import android.content.ClipData
 import androidx.compose.animation.core.animateFloatAsState
@@ -433,6 +442,8 @@ private fun MentionPill(
     isCurrentUser: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    look: PillLook? = null,
+    avatarSize: Dp = 0.dp,
 ) {
     val backgroundColor = if (isCurrentUser) ElementTheme.colors.bgBadgeAccent else ElementTheme.colors.bgBadgePrimary
     val textColor = if (isCurrentUser) ElementTheme.colors.textBadgeAccent else ElementTheme.colors.textOnSolidPrimary
@@ -449,14 +460,66 @@ private fun MentionPill(
             .padding(horizontal = PillPaddingHorizontal, vertical = PillPaddingVertical),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = displayText,
-            style = ElementTheme.typography.fontBodyLgMedium,
-            color = textColor,
-            maxLines = 1,
-        )
+        // Haven: the avatar first, then the name (formatted, when it has a formatted display name)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            look?.avatar?.let { avatar ->
+                Avatar(avatarData = avatar, avatarType = AvatarType.User, forcedAvatarSize = avatarSize)
+                Spacer(Modifier.width(PillAvatarGap))
+            }
+            val formatted = look?.formattedText
+            if (formatted != null) {
+                Text(
+                    text = formatted,
+                    style = ElementTheme.typography.fontBodyLgMedium,
+                    color = textColor,
+                    maxLines = 1,
+                    inlineContent = look?.formattedInlineContent ?: persistentMapOf(),
+                )
+            } else {
+                Text(
+                    text = displayText,
+                    style = ElementTheme.typography.fontBodyLgMedium,
+                    color = textColor,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
+
+/**
+ * Haven: what a pill shows: its [text], and from [MentionPillExtras] an [avatar] and a formatted name (with the "@" and
+ * any status after it, [formattedText], drawn with [formattedInlineContent]).
+ */
+@Immutable
+internal data class PillLook(
+    val text: String,
+    val avatar: AvatarData? = null,
+    val formattedText: AnnotatedString? = null,
+    val formattedInlineContent: ImmutableMap<String, InlineTextContent> = persistentMapOf(),
+)
+
+/** Haven: [mention]'s pill as [names] and [extras] have it. Reads snapshot state: call it in a `derivedStateOf` block. */
+private fun pillLookFor(mention: MentionNodeContent, names: MentionDisplayNames, extras: MentionPillExtras?, formattedNames: Boolean): PillLook {
+    val text = names.pillTextFor(mention)
+    if (mention !is MentionNodeContent.User || extras == null) return PillLook(text)
+    val resolved = names.displayTextFor(mention)
+    // The room has no name for them: their global profile's
+    val fallback = if (resolved == mention.displayText) extras.fallbackName(mention.userId) else null
+    val shown = fallback?.let { "@$it" } ?: resolved
+    val status = text.removePrefix(resolved)
+    val name = shown.removePrefix("@")
+    val formatted = name.takeIf { formattedNames && it != mention.userId.value }?.let { extras.formattedName(mention.userId, it) }
+    return PillLook(
+        text = shown + status,
+        avatar = extras.avatar(mention.userId, name),
+        formattedText = formatted?.let { buildAnnotatedString { append("@"); append(it.toAnnotatedString()); append(status) } },
+        formattedInlineContent = formatted?.inlineContent() ?: persistentMapOf(),
+    )
+}
+
+/** Haven: space between a pill's avatar and its name. */
+private val PillAvatarGap: Dp = 4.dp
 
 /**
  * Builds an [InlineTextContent] entry for each mention placeholder. Each pill is measured so
@@ -478,19 +541,22 @@ private fun rememberMentionInlineContent(
     val layoutDirection = LocalLayoutDirection.current
     val mentionDisplayNames = LocalMentionDisplayNames.current
     val emojiScale = LocalCustomEmojiScale.current
+    // Haven: avatars, global profile names and formatted display names in user pills
+    val extras = LocalMentionPillExtras.current
+    val formattedNames = formattedDisplayNamesEnabled()
     // Only the display texts of these mentions matter: since `derivedStateOf` only notifies its readers when its value changes,
     // unrelated display name changes won't recompose this text nor trigger a new measure pass
-    val displayTexts by remember(mentions, mentionDisplayNames) {
-        derivedStateOf { mentions.mapValues { (_, mention) -> mentionDisplayNames.pillTextFor(mention) } }
+    val looks by remember(mentions, mentionDisplayNames, extras, formattedNames) {
+        derivedStateOf { mentions.mapValues { (_, mention) -> pillLookFor(mention, mentionDisplayNames, extras, formattedNames) } }
     }
-    return remember(mentions, displayTexts, context, textMeasurer, pillTextStyle, density, layoutDirection, emojiScale) {
-        buildMentionInlineContent(mentions, displayTexts, context, textMeasurer, pillTextStyle, density, layoutDirection, emojiScale)
+    return remember(mentions, looks, context, textMeasurer, pillTextStyle, density, layoutDirection, emojiScale) {
+        buildMentionInlineContent(mentions, looks, context, textMeasurer, pillTextStyle, density, layoutDirection, emojiScale)
     }
 }
 
 private fun buildMentionInlineContent(
     mentions: ImmutableMap<String, MentionNodeContent>,
-    displayTexts: Map<String, String>,
+    looks: Map<String, PillLook>,
     context: RenderContext,
     textMeasurer: TextMeasurer,
     pillTextStyle: TextStyle,
@@ -500,10 +566,26 @@ private fun buildMentionInlineContent(
 ): ImmutableMap<String, InlineTextContent> {
     return mentions.mapValues { (id, mention) ->
         if (mention is MentionNodeContent.CustomEmoji) return@mapValues customEmojiInlineContent(mention, emojiScale)
-        val displayText = displayTexts[id] ?: mention.displayText
-        val textSize = PillTextSizeCache.getOrMeasure(displayText, pillTextStyle, density, layoutDirection, textMeasurer)
-        val width = with(density) { textSize.width.toDp() + PillPaddingHorizontal * 2 }
-        val height = with(density) { textSize.height.toDp() + PillPaddingVertical * 2 }
+        val look = looks[id] ?: PillLook(mention.displayText)
+        val displayText = look.text
+        val plainSize = PillTextSizeCache.getOrMeasure(displayText, pillTextStyle, density, layoutDirection, textMeasurer)
+        // Haven: a formatted name is measured with its emoji's room; the avatar is as tall as the text
+        val textSize = look.formattedText?.let { formatted ->
+            textMeasurer.measure(
+                text = formatted,
+                style = pillTextStyle,
+                maxLines = 1,
+                placeholders = formatted.getStringAnnotations(INLINE_CONTENT_TAG, 0, formatted.length).map {
+                    AnnotatedString.Range(Placeholder(1.25.em, 1.25.em, PlaceholderVerticalAlign.TextCenter), it.start, it.end)
+                },
+                density = density,
+                layoutDirection = layoutDirection,
+            ).size
+        } ?: plainSize
+        val avatarSize = with(density) { plainSize.height.toDp() }
+        val avatarWidth = if (look.avatar != null) avatarSize + PillAvatarGap else 0.dp
+        val width = with(density) { textSize.width.toDp() + avatarWidth + PillPaddingHorizontal * 2 }
+        val height = with(density) { maxOf(textSize.height, plainSize.height).toDp() + PillPaddingVertical * 2 }
         InlineTextContent(
             placeholder = Placeholder(
                 width = with(density) { width.toSp() },
@@ -515,6 +597,8 @@ private fun buildMentionInlineContent(
                 displayText = displayText,
                 isCurrentUser = mention is MentionNodeContent.User && mention.userId == context.currentUserId,
                 onClick = { context.onMentionClick(mention) },
+                look = look,
+                avatarSize = avatarSize,
             )
         }
     }.toImmutableMap()

@@ -22,6 +22,8 @@ dependencies {
     implementation(projects.libraries.uiStrings)
     // Haven: custom emoji (inline mxc images)
     implementation(projects.libraries.matrixmedia.api)
+    // Haven: formatted display names in pills (MSC4589)
+    implementation(projects.libraries.matrixui)
     implementation(libs.coil.compose)
 
     api(libs.jsoup)

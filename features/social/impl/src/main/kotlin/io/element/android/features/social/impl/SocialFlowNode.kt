@@ -160,6 +160,8 @@ class SocialFlowNode(
     @io.element.android.libraries.di.annotations.ApplicationContext private val context: android.content.Context,
     @io.element.android.libraries.di.annotations.SessionCoroutineScope private val sessionScope: kotlinx.coroutines.CoroutineScope,
     private val socialPermalinkResolver: io.element.android.features.social.api.SocialPermalinkResolver,
+    // Haven: avatars, profile names and formatted names in posts' user pills
+    private val mentionPillProfiles: io.element.android.libraries.textcomposer.mentions.MentionPillProfiles,
 ) : BaseFlowNode<SocialFlowNode.NavTarget>(
     backstack = BackStack(
         // Haven: a matrix.to link opens Social straight at that page or post (Back then returns to where the link was)
@@ -392,7 +394,16 @@ class SocialFlowNode(
                 }
             }
         }
-        CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+        // Posts' user pills: avatars, and names from the users' profiles (posts aren't shown with a room's members)
+        val mentionPillExtras = io.element.android.features.messages.impl.haven.rememberHavenMentionPillExtras(
+            pillProfiles = mentionPillProfiles,
+            roomId = null,
+            membersFlow = null,
+        )
+        CompositionLocalProvider(
+            LocalUriHandler provides uriHandler,
+            io.element.android.libraries.htmlrenderer.api.LocalMentionPillExtras provides mentionPillExtras,
+        ) {
             BackstackWithOverlayBox()
         }
     }

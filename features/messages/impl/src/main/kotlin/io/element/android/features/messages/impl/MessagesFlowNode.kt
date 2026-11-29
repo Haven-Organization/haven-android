@@ -141,6 +141,8 @@ class MessagesFlowNode(
     private val roomNamesCache: RoomNamesCache,
     private val mentionSpanUpdater: MentionSpanUpdater,
     private val mentionSpanTheme: MentionSpanTheme,
+    // Haven: avatars, profile names and formatted names in the Compose renderer's pills
+    private val mentionPillProfiles: io.element.android.libraries.textcomposer.mentions.MentionPillProfiles,
     private val pinnedEventsTimelineProvider: DefaultPinnedEventsTimelineProvider,
     private val timelineController: TimelineController,
     private val knockRequestsListEntryPoint: KnockRequestsListEntryPoint,
@@ -978,9 +980,16 @@ class MessagesFlowNode(
             MentionDisplayNames(users = userDisplayNames, rooms = roomDisplayNames, userStatuses = userStatuses)
         }
 
+        val mentionPillExtras = io.element.android.features.messages.impl.haven.rememberHavenMentionPillExtras(
+            pillProfiles = mentionPillProfiles,
+            roomId = room.roomId,
+            membersFlow = roomMemberProfilesCache.membersFlow,
+        )
+
         CompositionLocalProvider(
             LocalMentionSpanUpdater provides mentionSpanUpdater,
             LocalMentionDisplayNames provides mentionDisplayNames,
+            io.element.android.libraries.htmlrenderer.api.LocalMentionPillExtras provides mentionPillExtras,
             LocalRoomMemberProfilesCache provides roomMemberProfilesCache,
         ) {
             Box(modifier = modifier) {

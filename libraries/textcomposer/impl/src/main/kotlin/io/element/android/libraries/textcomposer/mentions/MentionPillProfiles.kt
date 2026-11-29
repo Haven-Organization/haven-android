@@ -68,6 +68,9 @@ interface MentionPillProfiles {
      */
     fun fallbackProfile(userId: UserId, members: Map<UserId, RoomMember>): MatrixUser?
 
+    /** The global profile of [userId], whatever room they're shown in (none, e.g. in Social); looked up on first use. */
+    fun profile(userId: UserId): MatrixUser?
+
     /** The bitmap for [key], loaded on first use, so null until it has. */
     fun avatar(key: PillAvatarKey): Bitmap?
 
@@ -92,6 +95,7 @@ object NoMentionPillProfiles : MentionPillProfiles {
     override val profiles: StateFlow<Map<UserId, MatrixUser>> = MutableStateFlow(emptyMap())
     override val avatars: StateFlow<Map<PillAvatarKey, Bitmap>> = MutableStateFlow(emptyMap())
     override fun fallbackProfile(userId: UserId, members: Map<UserId, RoomMember>): MatrixUser? = null
+    override fun profile(userId: UserId): MatrixUser? = null
     override fun avatar(key: PillAvatarKey): Bitmap? = null
     override val emojis: StateFlow<Map<String, Bitmap>> = MutableStateFlow(emptyMap())
     override fun emoji(url: String): Bitmap? = null
@@ -135,6 +139,11 @@ class DefaultMentionPillProfiles(
         if (member != null && (member.displayName != null || member.avatarUrl != null)) return null
         _profiles.value[userId]?.let { return it }
         if (members.isEmpty()) return null
+        return profile(userId)
+    }
+
+    override fun profile(userId: UserId): MatrixUser? {
+        _profiles.value[userId]?.let { return it }
         if (requestedProfiles.add(userId)) {
             sessionScope.launch {
                 lookups.withPermit { matrixClient.getProfile(userId) }

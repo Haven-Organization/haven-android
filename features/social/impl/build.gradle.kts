@@ -32,6 +32,8 @@ dependencies {
     implementation(projects.libraries.uiStrings)
     implementation(projects.libraries.emoji.api)
     implementation(projects.libraries.htmlrenderer.api)
+    // Haven: avatars, profile names and formatted names in posts' user pills
+    implementation(projects.libraries.textcomposer.impl)
     // Haven: emoji-only posts (its Unicode emoji check)
     implementation(projects.schildi.matrixsdk)
     // The stock message reaction pills and reaction summary sheet, reused for posts' reactions shelf (like Haven Desktop).
