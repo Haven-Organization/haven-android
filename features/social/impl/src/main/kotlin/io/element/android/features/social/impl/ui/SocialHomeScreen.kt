@@ -171,8 +171,8 @@ private fun FeedPane(deps: SocialDeps, callbacks: PostCallbacks, listState: Lazy
         snapshot?.posts.orEmpty().filter { it.sender.value !in filter.excludedUserIds }
     }
     // "↩ reply to X's post": the replied-to author, when that post is loaded.
-    val authorNames = remember(snapshot) {
-        snapshot?.posts.orEmpty().mapNotNull { p -> p.eventId?.let { it.value to nameOf(p) } }.toMap()
+    val postsById = remember(snapshot) {
+        snapshot?.posts.orEmpty().mapNotNull { p -> p.eventId?.let { it.value to p } }.toMap()
     }
     // Save the newest posts for next time, once the feed has settled.
     LaunchedEffect(snapshot) {
@@ -236,7 +236,7 @@ private fun FeedPane(deps: SocialDeps, callbacks: PostCallbacks, listState: Lazy
                     deps = deps,
                     callbacks = callbacks,
                     roomName = roomNames[post.roomId],
-                    repliedToName = post.post.inReplyToId?.let { authorNames[it] },
+                    repliedTo = post.post.inReplyToId?.let { postsById[it] },
                     wide = true,
                 )
             }

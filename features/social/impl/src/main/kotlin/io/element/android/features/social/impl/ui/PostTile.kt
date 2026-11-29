@@ -19,6 +19,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import androidx.compose.ui.platform.UriHandler
 import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
+import androidx.annotation.StringRes
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.ui.text.buildAnnotatedString
+import io.element.android.libraries.matrix.ui.formattedname.FormattedName
+import io.element.android.libraries.matrix.ui.formattedname.formattedDisplayNamesEnabled
+import io.element.android.libraries.matrix.ui.formattedname.inlineContent
+import io.element.android.libraries.matrix.ui.formattedname.toAnnotatedString
+import kotlinx.collections.immutable.toImmutableMap
 import io.element.android.libraries.matrix.ui.formattedname.rememberMemberThenProfileFormattedName
 import io.element.android.libraries.matrix.ui.formattedname.rememberProfileFormattedName
 import androidx.compose.foundation.BorderStroke
@@ -138,8 +146,10 @@ fun PostTile(
     modifier: Modifier = Modifier,
     roomName: String? = null,
     focused: Boolean = false,
-    /** Display name of the post this one replies to (in-room thread reply), when known. */
-    repliedToName: String? = null,
+    /** The post this one replies to (in-room thread reply), when the caller has it loaded. */
+    repliedTo: FeedPost? = null,
+    /** False in a post's thread, where it's already clear what each reply replies to. */
+    showReplyHeader: Boolean = true,
     /**
      * Feed layout: the post's content and buttons span the whole tile under the author row, with larger buttons.
      * Otherwise (rooms and threads) the content sits beside the avatar, leaving room for a thread line.
@@ -190,19 +200,32 @@ fun PostTile(
         // Relation header line (MSC4501: "Alice reposted Bob's post" / "Alice replied to Bob's post")
         val relation = social.relation
         when {
-            social.isPlainRepost && relation != null -> RelationLine("🔁", stringResource(R.string.social_reposted, nameOf(post), relation.authorName()), indent) {
-                callbacks.onOpenReference(relation)
-            }
-            social.isCrossPostedReply && relation != null -> RelationLine("↩", stringResource(R.string.social_replied_to, relation.authorName()), indent) {
-                callbacks.onOpenReference(relation)
-            }
-            social.inReplyToId != null && !focused -> RelationLine(
-                "↩",
-                repliedToName?.let { stringResource(R.string.social_replied_to, it) } ?: stringResource(R.string.social_reply),
+            social.isPlainRepost && relation != null -> RelationLine(
+                "🔁",
+                R.string.social_reposted,
+                listOf(posterName(post), relationAuthorName(relation)),
                 indent,
             ) {
-                callbacks.onOpenEvent(post.roomId, social.inReplyToId)
+                callbacks.onOpenReference(relation)
             }
+            social.isCrossPostedReply && relation != null -> RelationLine("↩", R.string.social_replied_to, listOf(relationAuthorName(relation)), indent) {
+                callbacks.onOpenReference(relation)
+            }
+            social.inReplyToId != null && !focused && showReplyHeader -> {
+                val author = rememberRepliedToAuthor(post, social.inReplyToId, repliedTo, deps)
+                if (author != null) {
+                    val (userId, name) = author
+                    RelationLine(
+                        "↩",
+                        R.string.social_replied_to,
+                        listOf(HeaderName(name, rememberMemberThenProfileFormattedName(post.roomId, userId, name))),
+                        indent,
+                    ) { callbacks.onOpenEvent(post.roomId, social.inReplyToId) }
+                } else {
+                    RelationLine("↩", R.string.social_reply, emptyList(), indent) { callbacks.onOpenEvent(post.roomId, social.inReplyToId) }
+                }
+            }
+            else -> Unit
         }
         val avatar = @Composable {
             Box(Modifier.clip(CircleShape).clickable { callbacks.onOpenUser(post.sender) }) {
@@ -321,10 +344,39 @@ private fun PostHeader(
     }
 }
 
+/** A name in a relation header: plain, and formatted (shown when formatted names are on). */
+private data class HeaderName(val name: String, val formatted: FormattedName?)
+
+/** The green line over a repost or reply: [textRes] with [names] in it, formatted when formatted names are on. */
 @Composable
-private fun RelationLine(emoji: String, text: String, indent: Dp, onClick: (() -> Unit)?) {
+private fun RelationLine(emoji: String, @StringRes textRes: Int, names: List<HeaderName>, indent: Dp, onClick: (() -> Unit)?) {
+    val formattedOn = formattedDisplayNamesEnabled()
+    // Each name's spot in the text is marked with a private-use character, then filled in.
+    val template = stringResource(textRes, *Array(names.size) { (NAME_MARKER + it).toString() })
+    val (text, inlineContent) = remember(template, names, formattedOn) {
+        val inline = mutableMapOf<String, InlineTextContent>()
+        val annotated = buildAnnotatedString {
+            append("$emoji ")
+            for (c in template) {
+                val index = c - NAME_MARKER
+                val name = names.getOrNull(index)
+                val formatted = name?.formatted?.takeIf { formattedOn }
+                when {
+                    name == null -> append(c)
+                    formatted == null -> append(name.name)
+                    else -> {
+                        val prefix = "haven_relation_name_${index}_"
+                        append(formatted.toAnnotatedString(prefix))
+                        inline += formatted.inlineContent(prefix)
+                    }
+                }
+            }
+        }
+        annotated to inline.toImmutableMap()
+    }
     Text(
-        text = "$emoji $text",
+        text = text,
+        inlineContent = inlineContent,
         style = ElementTheme.typography.fontBodySmMedium,
         color = ElementTheme.colors.textActionAccent,
         maxLines = 1,
@@ -333,6 +385,26 @@ private fun RelationLine(emoji: String, text: String, indent: Dp, onClick: (() -
             .padding(start = indent, bottom = 4.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     )
+}
+
+private const val NAME_MARKER = '\uE000'
+
+/** The post's author, as in its header: their name in the room, else their profile's. */
+@Composable
+private fun posterName(post: FeedPost) =
+    HeaderName(nameOf(post), rememberMemberThenProfileFormattedName(post.roomId, post.sender, post.senderName))
+
+/** The author of the post [relation] points to, by the name stored in it, formatted like its card's header. */
+@Composable
+private fun relationAuthorName(relation: PostRelation): HeaderName {
+    val name = relation.authorName()
+    val perMessage = relation.content?.perMessageProfile
+    val profileFormatted = if (perMessage == null && relation.sender.startsWith("@")) {
+        rememberProfileFormattedName(UserId(relation.sender), name)
+    } else {
+        null
+    }
+    return HeaderName(name, perMessage?.formattedDisplayname?.takeIf { it.matches(name) } ?: profileFormatted)
 }
 
 /** The text and media of a post (or of an embedded post), or its poll, with [pollSource] saying where the poll is. */
@@ -651,6 +723,20 @@ private fun ActionButton(icon: ImageVector, label: String, count: Int, active: B
             )
         }
     }
+}
+
+/**
+ * Who wrote the post [post] replies to, and their name: from [known] when the caller has that post, else the loaded post
+ * or the server.
+ */
+@Composable
+private fun rememberRepliedToAuthor(post: FeedPost, inReplyToId: String, known: FeedPost?, deps: SocialDeps): Pair<UserId, String>? {
+    val fetched by produceState<Pair<UserId, String>?>(null, post.roomId, inReplyToId, known == null) {
+        if (known != null) return@produceState
+        value = deps.timelineStore.feedPost(post.roomId, inReplyToId)?.let { it.sender to nameOf(it) }
+            ?: deps.peek.senderOf(post.roomId, inReplyToId)
+    }
+    return known?.let { it.sender to nameOf(it) } ?: fetched
 }
 
 fun nameOf(post: FeedPost) = post.senderName?.takeIf { it.isNotBlank() } ?: post.sender.value

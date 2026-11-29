@@ -34,6 +34,7 @@ class SocialPeek(
 ) {
     private val profiles = mutableMapOf<String, Pair<String?, String?>>()
     private val profilesMutex = Mutex()
+    private val eventSenders = mutableMapOf<String, String>()
 
     /** One post, or a failure if the room can't be peeked (not world-readable) or the event doesn't exist. */
     suspend fun post(roomId: RoomId, eventId: String): Result<FeedPost?> =
@@ -92,6 +93,20 @@ class SocialPeek(
             replyCount = post.bundledReplyCount,
             peeked = true,
         )
+    }
+
+    /**
+     * Whoever sent an event and their display name (or ID, without one), e.g. the author of the post a reply replies to
+     * when it isn't loaded. Null if the event can't be fetched. Cached for the session.
+     */
+    suspend fun senderOf(roomId: RoomId, eventId: String): Pair<UserId, String>? {
+        val key = roomId.value + "|" + eventId
+        val sender = profilesMutex.withLock { eventSenders[key] }
+            ?: httpApi.getRoomEvent(roomId.value, eventId).getOrNull()
+                ?.optString("sender")?.takeIf { it.startsWith("@") }
+                ?.also { profilesMutex.withLock { eventSenders[key] = it } }
+            ?: return null
+        return UserId(sender) to (profileOf(sender).first?.takeIf { it.isNotBlank() } ?: sender)
     }
 
     /** A user's current display name and avatar URL, cached for the session. */

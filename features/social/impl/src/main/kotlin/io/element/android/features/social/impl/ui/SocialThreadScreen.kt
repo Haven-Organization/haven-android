@@ -150,6 +150,7 @@ fun SocialThreadScreen(
                                 deps = deps,
                                 callbacks = callbacks,
                                 focused = isFocused,
+                                showReplyHeader = false,
                                 modifier = if (isFocused) Modifier.background(ElementTheme.colors.bgSubtleSecondary) else Modifier,
                             )
                         }

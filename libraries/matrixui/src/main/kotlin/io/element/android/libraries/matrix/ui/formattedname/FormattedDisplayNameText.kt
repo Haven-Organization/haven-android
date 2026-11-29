@@ -44,11 +44,14 @@ private const val EMOJI_THUMBNAIL_SIZE = 96L
 @Composable
 fun formattedDisplayNamesEnabled(): Boolean = ScPrefs.HAVEN_FORMATTED_DISPLAY_NAMES.value()
 
-/** [name] as styled text, with a placeholder for each custom emoji (see [inlineContent]). */
-fun FormattedName.toAnnotatedString(): AnnotatedString = buildAnnotatedString {
+/**
+ * [name] as styled text, with a placeholder for each custom emoji (see [inlineContent]). Text with more than one name
+ * gives each its own [tagPrefix].
+ */
+fun FormattedName.toAnnotatedString(tagPrefix: String = EMOJI_TAG_PREFIX): AnnotatedString = buildAnnotatedString {
     runs.forEachIndexed { index, run ->
         when (run) {
-            is FormattedNameRun.Emoji -> appendInlineContent("$EMOJI_TAG_PREFIX$index", run.description.ifEmpty { "�" })
+            is FormattedNameRun.Emoji -> appendInlineContent("$tagPrefix$index", run.description.ifEmpty { "�" })
             is FormattedNameRun.Text -> {
                 val decorations = listOfNotNull(
                     TextDecoration.Underline.takeIf { run.underline },
@@ -67,10 +70,10 @@ fun FormattedName.toAnnotatedString(): AnnotatedString = buildAnnotatedString {
 }
 
 /** The custom emoji of [FormattedName.toAnnotatedString], drawn a little taller than the text (like Haven Desktop's). */
-fun FormattedName.inlineContent(): ImmutableMap<String, InlineTextContent> = runs.withIndex()
+fun FormattedName.inlineContent(tagPrefix: String = EMOJI_TAG_PREFIX): ImmutableMap<String, InlineTextContent> = runs.withIndex()
     .filter { it.value is FormattedNameRun.Emoji }
     .associate { (index, run) ->
-        "$EMOJI_TAG_PREFIX$index" to InlineTextContent(
+        "$tagPrefix$index" to InlineTextContent(
             Placeholder(width = 1.25.em, height = 1.25.em, placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter),
         ) {
             AsyncImage(
