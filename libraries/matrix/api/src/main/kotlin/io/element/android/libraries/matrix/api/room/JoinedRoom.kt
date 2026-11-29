@@ -28,6 +28,7 @@ import io.element.android.libraries.matrix.api.widget.MatrixWidgetDriver
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * A room the current user has joined, adding to [BaseRoom] everything that requires membership: sending events, moderation and room settings.
@@ -271,6 +272,9 @@ interface JoinedRoom : BaseRoom {
         widgetSettings: MatrixWidgetSettings,
         approveCapabilities: suspend (List<String>) -> Boolean,
     ): Result<MatrixWidgetDriver> = getWidgetDriver(widgetSettings)
+
+    /** Haven: message-like events of [eventType] as syncs bring them, decrypted (e.g. webxdc game moves). */
+    fun havenMessageLikeEvents(eventType: String): Flow<HavenRawEvent> = emptyFlow()
 
     /**
      * Enables or disables the send queue of this room only; see [io.element.android.libraries.matrix.api.MatrixClient.setAllSendQueuesEnabled]

@@ -20,4 +20,7 @@ sealed interface CreateTimelineParams {
 
     /** Haven: the live timeline including thread replies (the stock live timeline hides them), for the Social feed. */
     data object HavenLiveWithThreads : CreateTimelineParams
+
+    /** Haven: like [Focused], but keeps custom message-like events (e.g. webxdc game moves). */
+    data class HavenFocusedAll(val focusedEventId: EventId) : CreateTimelineParams
 }

@@ -16,6 +16,10 @@ import uniffi.matrix_sdk_ui.MembershipChangeFilter
 import uniffi.matrix_sdk_ui.TimelineEventCondition
 import uniffi.matrix_sdk_ui.TimelineEventFilter
 import uniffi.ruma_events.TimelineEventType
+import uniffi.ruma_events.timelineEventTypeFromString
+
+/** Haven: webxdc game moves (Haven Desktop compatible), never shown as timeline rows. */
+const val HAVEN_WEBXDC_UPDATE_EVENT_TYPE = "software.haven.webxdc.update"
 
 interface TimelineEventFilterFactory {
     fun create(
@@ -50,7 +54,11 @@ class RustTimelineEventFilterFactory : TimelineEventFilterFactory {
         }
 
         // Exclude any custom state events not supported by the SDK
-        val customStateEventsFilter = listOf(TimelineEventCondition.AnyCustomStateEvent)
+        val customStateEventsFilter = listOf(
+            TimelineEventCondition.AnyCustomStateEvent,
+            // Haven: hide webxdc game moves, which would otherwise show as unsupported events
+            TimelineEventCondition.EventType(timelineEventTypeFromString(HAVEN_WEBXDC_UPDATE_EVENT_TYPE)),
+        )
         return if (excludedEventTypes.isNotEmpty() || excludedMembershipChanges.isNotEmpty()) {
             TimelineEventFilter.Exclude(customStateEventsFilter + excludedEventTypes + excludedMembershipChanges)
         } else {

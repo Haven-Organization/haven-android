@@ -25,6 +25,7 @@ import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
 import io.element.android.libraries.matrix.api.notificationsettings.NotificationSettingsService
 import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.matrix.api.room.CreateTimelineParams
+import io.element.android.libraries.matrix.api.room.HavenRawEvent
 import io.element.android.libraries.matrix.api.room.IntentionalMention
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.RoomNotificationSettingsState
@@ -51,6 +52,7 @@ import io.element.android.libraries.matrix.impl.room.location.map
 import io.element.android.libraries.matrix.impl.room.location.timedByExpiry
 import io.element.android.libraries.matrix.impl.room.member.RoomMemberListFetcher
 import io.element.android.libraries.matrix.impl.room.threads.RustThreadsListService
+import io.element.android.libraries.matrix.impl.rtc.messageLikeEvents
 import io.element.android.libraries.matrix.impl.roomdirectory.map
 import io.element.android.libraries.matrix.impl.timeline.RustTimeline
 import io.element.android.libraries.matrix.impl.timeline.item.event.TimelineEventContentMapper
@@ -91,6 +93,8 @@ import org.matrix.rustcomponents.sdk.getElementCallRequiredPermissions
 import org.matrix.rustcomponents.sdk.use
 import timber.log.Timber
 import uniffi.matrix_sdk.RoomPowerLevelChanges
+import uniffi.matrix_sdk_ui.TimelineEventCondition
+import uniffi.matrix_sdk_ui.TimelineEventFilter
 import uniffi.matrix_sdk_ui.TimelineEventFocusThreadMode
 import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import kotlin.coroutines.cancellation.CancellationException
@@ -214,6 +218,11 @@ class JoinedRustRoom(
                 rootEventId = createTimelineParams.threadRootEventId.value,
             )
             CreateTimelineParams.HavenLiveWithThreads -> TimelineFocus.Live(hideThreadedEvents = false)
+            is CreateTimelineParams.HavenFocusedAll -> TimelineFocus.Event(
+                eventId = createTimelineParams.focusedEventId.value,
+                numContextEvents = 50u,
+                threadMode = TimelineEventFocusThreadMode.Automatic(hideThreadedEvents),
+            )
         }
 
         val filter = when (createTimelineParams) {
@@ -238,6 +247,10 @@ class JoinedRustRoom(
                     excludedStateTypes = TimelineConfig.excludedEvents,
                 )?.let(TimelineFilter::EventFilter) ?: TimelineFilter.All
             }
+            // Haven: an explicit filter, since without one the SDK's default filter drops custom message-like events
+            is CreateTimelineParams.HavenFocusedAll -> TimelineFilter.EventFilter(
+                TimelineEventFilter.Exclude(listOf(TimelineEventCondition.AnyCustomStateEvent))
+            )
         }
 
         val internalIdPrefix = when (createTimelineParams) {
@@ -247,6 +260,7 @@ class JoinedRustRoom(
             is CreateTimelineParams.MediaOnlyFocused -> "MediaGallery_${createTimelineParams.focusedEventId}"
             is CreateTimelineParams.Threaded -> "Thread_${createTimelineParams.threadRootEventId}"
             CreateTimelineParams.HavenLiveWithThreads -> "haven_social_live"
+            is CreateTimelineParams.HavenFocusedAll -> "haven_focus_all_${createTimelineParams.focusedEventId}"
         }
 
         // Note that for TimelineFilter.MediaOnlyFocused, the date separator will be filtered out,
@@ -257,6 +271,7 @@ class JoinedRustRoom(
             is CreateTimelineParams.Focused,
             CreateTimelineParams.PinnedOnly,
             CreateTimelineParams.HavenLiveWithThreads,
+            is CreateTimelineParams.HavenFocusedAll,
             is CreateTimelineParams.Threaded -> DateDividerMode.DAILY
         }
 
@@ -264,7 +279,7 @@ class JoinedRustRoom(
         val trackReadReceipts = when (createTimelineParams) {
             is CreateTimelineParams.Focused, is CreateTimelineParams.Threaded -> true
             is CreateTimelineParams.MediaOnly, is CreateTimelineParams.MediaOnlyFocused, CreateTimelineParams.PinnedOnly,
-            CreateTimelineParams.HavenLiveWithThreads -> false
+            CreateTimelineParams.HavenLiveWithThreads, is CreateTimelineParams.HavenFocusedAll -> false
         }
 
         runCatchingExceptions {
@@ -285,6 +300,7 @@ class JoinedRustRoom(
                     CreateTimelineParams.PinnedOnly -> Timeline.Mode.PinnedEvents
                     is CreateTimelineParams.Threaded -> Timeline.Mode.Thread(createTimelineParams.threadRootEventId)
                     CreateTimelineParams.HavenLiveWithThreads -> Timeline.Mode.Live
+                    is CreateTimelineParams.HavenFocusedAll -> Timeline.Mode.FocusedOnEvent(createTimelineParams.focusedEventId)
                 }
                 innerTimeline.map(mode = mode)
             }
@@ -292,6 +308,7 @@ class JoinedRustRoom(
             when (createTimelineParams) {
                 is CreateTimelineParams.Focused,
                 is CreateTimelineParams.MediaOnlyFocused,
+                is CreateTimelineParams.HavenFocusedAll,
                 is CreateTimelineParams.Threaded -> it.toFocusEventException()
                 CreateTimelineParams.MediaOnly,
                 CreateTimelineParams.HavenLiveWithThreads,
@@ -502,6 +519,17 @@ class JoinedRustRoom(
             )
         }
     }
+
+    // Haven: see JoinedRoom.havenMessageLikeEvents
+    override fun havenMessageLikeEvents(eventType: String): Flow<HavenRawEvent> =
+        innerRoom.messageLikeEvents(eventType, coroutineDispatchers).map { event ->
+            HavenRawEvent(
+                eventId = EventId(event.eventId),
+                sender = UserId(event.sender),
+                timestamp = event.originServerTs.toLong(),
+                contentJson = event.contentJson,
+            )
+        }
 
     // Haven: see JoinedRoom.havenGetWidgetDriver
     override fun havenGetWidgetDriver(
