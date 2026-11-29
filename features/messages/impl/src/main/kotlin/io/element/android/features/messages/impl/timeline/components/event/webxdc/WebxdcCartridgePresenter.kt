@@ -27,6 +27,8 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.social.api.HavenAppItem
 import io.element.android.features.social.api.HavenAppsService
 import io.element.android.features.widgets.api.WEBXDC_COVER_READ_MAX_SIZE
+import io.element.android.features.widgets.api.isFlashFile
+import io.element.android.features.widgets.api.isWebxdcFile
 import io.element.android.features.widgets.api.webxdcFallbackName
 import io.element.android.features.widgets.api.webxdcGameId
 import io.element.android.features.widgets.api.webxdcIconDataUrl
@@ -47,6 +49,8 @@ import timber.log.Timber
 data class WebxdcCartridgeState(
     /** The game's name: its manifest's, or its file's. */
     val name: String,
+    /** A Flash game, rather than a webxdc one. */
+    val flash: Boolean,
     /** The game's cover, once read. */
     val cover: WebxdcTimelineCover?,
     /** Whether Apps are turned on (Settings > Apps), so a game can be added to them. */
@@ -94,12 +98,14 @@ class WebxdcCartridgePresenter(
         val roomId = room.roomId.value
         val addedEventIds = remember(gameApps, roomId) { gameApps.filter { it.roomId == roomId }.map { it.eventId }.toImmutableSet() }
         val name = cover?.cover?.name ?: webxdcFallbackName(content.filename) ?: content.filename
+        // Like Desktop: a Flash movie has no name or icon of its own, so it's only downloaded to play.
+        val flash = remember(content) { !isWebxdcFile(content.filename, content.mimeType) && isFlashFile(content.filename, content.mimeType) }
 
         fun handle(event: WebxdcCartridgeEvent) {
             when (event) {
                 WebxdcCartridgeEvent.LoadCover -> {
                     val size = content.fileSize ?: return
-                    if (cover != null || size > WEBXDC_COVER_READ_MAX_SIZE) return
+                    if (flash || cover != null || size > WEBXDC_COVER_READ_MAX_SIZE) return
                     scope.launch { covers.load(content.mediaSource, content.mimeType, content.filename)?.let { cover = it } }
                 }
                 is WebxdcCartridgeEvent.ToggleApp -> {
@@ -111,7 +117,7 @@ class WebxdcCartridgePresenter(
                             appsService.removeGameApp(HavenAppItem.gameAppId(roomId, event.eventId.value))
                         } else {
                             // Like Desktop: a game not read yet (a big one) is read now, for its icon.
-                            val read = cover ?: covers.load(content.mediaSource, content.mimeType, content.filename)
+                            val read = cover ?: if (flash) null else covers.load(content.mediaSource, content.mimeType, content.filename)
                             appsService.addGameApp(
                                 HavenAppItem.Game(
                                     roomId = roomId,
@@ -135,6 +141,7 @@ class WebxdcCartridgePresenter(
 
         return WebxdcCartridgeState(
             name = name,
+            flash = flash,
             cover = cover,
             appsEnabled = !appPreferences.disabled,
             addedEventIds = addedEventIds,

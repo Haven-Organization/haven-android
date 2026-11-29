@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import io.element.android.features.widgets.impl.R
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.InputStream
 import java.security.SecureRandom
 
 /*
@@ -80,10 +81,10 @@ internal class WebxdcSandboxClient(
         if (segments.any { it == ".." || it == "." }) return notFound()
         var path = segments.joinToString("/")
         if (path.isEmpty() || url.path.orEmpty().endsWith("/")) path = if (path.isEmpty()) "index.html" else "$path/index.html"
-        if (path == "webxdc.js") return respond("text/javascript; charset=utf-8", shimSource.withMeta(shimMeta()).toByteArray())
-        val bytes = archive.file(path) ?: return notFound()
+        if (path == "webxdc.js") return respond("text/javascript; charset=utf-8", ByteArrayInputStream(shimSource.withMeta(shimMeta()).toByteArray()))
         val type = webxdcMimeType(path)
-        if (!type.startsWith("text/html")) return respond(type, bytes)
+        if (!type.startsWith("text/html")) return archive.open(path)?.let { respond(type, it) } ?: notFound()
+        val bytes = archive.file(path) ?: return notFound()
         // Pages get the guard first, before any of the game's own scripts.
         val page = bytes.decodeToString()
         val guard = "<script>" + pageGuardSource.withMeta(guardMeta()) + "</script>"
@@ -93,7 +94,7 @@ internal class WebxdcSandboxClient(
         } else {
             guard + page
         }
-        return respond(type, body.toByteArray())
+        return respond(type, ByteArrayInputStream(body.toByteArray()))
     }
 
     private fun isGameUrl(url: Uri) = url.scheme == "https" && url.host == "$gameId.$GAME_DOMAIN" && url.port == -1
@@ -158,10 +159,10 @@ internal class WebxdcSandboxClient(
         responseHeaders = if (csp) headers() else mapOf("X-Content-Type-Options" to "nosniff")
     }
 
-    private fun respond(type: String, bytes: ByteArray): WebResourceResponse {
+    private fun respond(type: String, body: InputStream): WebResourceResponse {
         val mime = type.substringBefore(';').trim()
         val charset = type.substringAfter("charset=", "").takeIf { it.isNotEmpty() }
-        return WebResourceResponse(mime, charset, 200, "OK", headers(), ByteArrayInputStream(bytes))
+        return WebResourceResponse(mime, charset, 200, "OK", headers(), body)
     }
 
     private fun headers() = mapOf(

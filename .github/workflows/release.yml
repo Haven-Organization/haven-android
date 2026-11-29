@@ -23,6 +23,9 @@ env:
   GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8 -XX:+UseG1GC -Dkotlin.daemon.jvm.options=-Xmx3g
   # SHA-256 of the Haven release signing certificate (CN=Haven, O=Haven-Organization)
   HAVEN_RELEASE_CERT_SHA256: a5abf06836e679c545181b807e7eb9751518cc86af4c657d44e4c99e6b16d698
+  # Ruffle, the Flash player, built into every release for Flash games (see docs/haven-flash.md); the same version as
+  # Haven Desktop's releases.
+  HAVEN_RUFFLE: "0.7.1"
 
 jobs:
   release:

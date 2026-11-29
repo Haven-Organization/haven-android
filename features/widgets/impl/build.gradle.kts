@@ -3,6 +3,8 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
+import extension.FetchRuffleTask
+import extension.havenRuffle
 import extension.setupDependencyInjection
 
 plugins {
@@ -15,6 +17,20 @@ android {
 }
 
 setupDependencyInjection()
+
+// Haven: Ruffle, the Flash player, in the app's assets when the build has it (HAVEN_RUFFLE, see plugins' extension/Ruffle.kt)
+val ruffleSpec = havenRuffle()
+if (ruffleSpec.isNotEmpty()) {
+    val fetchRuffle = tasks.register<FetchRuffleTask>("fetchRuffle") {
+        ruffle.set(ruffleSpec)
+        outputDirectory.set(layout.buildDirectory.dir("generated/haven/ruffle"))
+    }
+    androidComponents {
+        onVariants { variant ->
+            variant.sources.assets?.addGeneratedSourceDirectory(fetchRuffle, FetchRuffleTask::outputDirectory)
+        }
+    }
+}
 
 dependencies {
     api(projects.features.widgets.api)

@@ -133,7 +133,7 @@ sealed interface TimelineItem {
             is TimelineItemGalleryContent -> false
             is TimelineItemAttachmentsContent -> false
             // Haven: a game's cartridge and buttons each do their own thing
-            is TimelineItemFileContent -> !io.element.android.features.widgets.api.isWebxdcFile(content.filename, content.mimeType)
+            is TimelineItemFileContent -> !io.element.android.features.widgets.api.isGameFile(content.filename, content.mimeType)
             else -> true
         }
 

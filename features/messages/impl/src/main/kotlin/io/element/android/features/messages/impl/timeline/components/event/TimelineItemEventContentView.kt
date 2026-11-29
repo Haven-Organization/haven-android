@@ -217,8 +217,8 @@ fun TimelineItemEventContentView(
                     content = content,
                     onGalleryItemClick = { index -> onGalleryItemClick(index) },
                 )
-                // Haven: a webxdc game shows as Desktop shows it, a cartridge
-                is TimelineItemFileContent if io.element.android.features.widgets.api.isWebxdcFile(content.filename, content.mimeType) &&
+                // Haven: a game (webxdc, or Flash with Ruffle) shows as Desktop shows it, a cartridge
+                is TimelineItemFileContent if io.element.android.features.widgets.api.isGameFile(content.filename, content.mimeType) &&
                     presenterFactories.has(TimelineItemFileContent::class) -> {
                     io.element.android.features.messages.impl.timeline.components.event.webxdc.WebxdcCartridgeView(
                         content = content,

@@ -52,8 +52,8 @@ import io.element.android.libraries.ui.common.layout.ContentAvoidingLayoutData
 val LocalWebxdcOpenAsFile = staticCompositionLocalOf<((EventId) -> Unit)?> { null }
 
 /**
- * Haven: a webxdc game in the timeline, as Haven Desktop shows it: the game as a cartridge (tap it to play), then its
- * name, "webxdc game", and Play, Add to Apps and Download.
+ * Haven: a webxdc game (or a Flash one, in a build with Ruffle) in the timeline, as Haven Desktop shows it: the game as
+ * a cartridge (tap it to play), then its name, "webxdc game" or "Flash game", and Play, Add to Apps and Download.
  */
 @Composable
 fun WebxdcCartridgeView(
@@ -114,7 +114,7 @@ fun WebxdcCartridgeView(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(R.string.webxdc_kind),
+                    text = stringResource(if (state.flash) R.string.webxdc_kind_flash else R.string.webxdc_kind),
                     style = ElementTheme.typography.fontBodySmRegular,
                     color = ElementTheme.colors.textSecondary,
                     maxLines = 1,

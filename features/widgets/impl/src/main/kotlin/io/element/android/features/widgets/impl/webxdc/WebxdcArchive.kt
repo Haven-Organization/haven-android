@@ -7,7 +7,9 @@
 package io.element.android.features.widgets.impl.webxdc
 
 import io.element.android.features.widgets.api.parseManifestName
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -36,23 +38,20 @@ class WebxdcArchive(
     val icon: ByteArray?,
     val iconMimeType: String?,
     private val files: Map<String, ByteArray>,
+    /** Files served from elsewhere, as they're asked for (a Flash game's player). */
+    private val extraFile: ((String) -> InputStream?)? = null,
 ) {
+    /** A file of the game's, whole: its own files only. */
     fun file(path: String): ByteArray? = files[path]
+
+    /** A file of the game's, or one served with it. */
+    fun open(path: String): InputStream? = files[path]?.let(::ByteArrayInputStream) ?: extraFile?.invoke(path)
 
     companion object {
         /** Unpacks a game file. Throws [WebxdcArchiveException] for one that isn't a game. */
         fun read(file: File): WebxdcArchive {
             if (file.length() > WEBXDC_MAX_ARCHIVE_SIZE) throw WebxdcArchiveException("too large")
-            val saveKey = file.inputStream().use { input ->
-                val digest = MessageDigest.getInstance("SHA-256")
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    digest.update(buffer, 0, read)
-                }
-                digest.digest().copyOf(16).joinToString("") { "%02x".format(it) }
-            }
+            val saveKey = webxdcSaveKey(file)
             val zip = runCatching { ZipFile(file) }.getOrElse { throw WebxdcArchiveException("not a zip") }
             zip.use {
                 val entries = zip.entries().toList().filter { !it.isDirectory }
@@ -88,6 +87,18 @@ class WebxdcArchive(
 
         private val NESTED_INDEX = Regex("^[^/]+/index\\.html$")
     }
+}
+
+/** The key a game's saves are kept under: a hash of its file (Desktop's webxdcSaveKey). */
+internal fun webxdcSaveKey(file: File): String = file.inputStream().use { input ->
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        digest.update(buffer, 0, read)
+    }
+    digest.digest().copyOf(16).joinToString("") { "%02x".format(it) }
 }
 
 /** A file's type, by its extension (Desktop's list). */

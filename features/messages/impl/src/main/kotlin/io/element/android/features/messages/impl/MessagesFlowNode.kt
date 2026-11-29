@@ -791,9 +791,9 @@ class MessagesFlowNode(
                     canUseOverlay = canUseOverlay,
                 )
             }
-            // Haven: a webxdc game plays, rather than opening as a file
+            // Haven: a game (webxdc, or Flash with Ruffle) plays, rather than opening as a file
             is TimelineItemFileContent if !asFile && event.eventId != null &&
-                io.element.android.features.widgets.api.isWebxdcFile(event.content.filename, event.content.mimeType) ->
+                io.element.android.features.widgets.api.isGameFile(event.content.filename, event.content.mimeType) ->
                 NavTarget.WebxdcGame(event.eventId)
             is TimelineItemFileContent -> {
                 buildMediaViewerNavTarget(

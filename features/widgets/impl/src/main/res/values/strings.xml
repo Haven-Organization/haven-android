@@ -30,6 +30,7 @@
     <string name="webxdc_not_a_game">This file isn\'t a game Haven can open.</string>
     <string name="webxdc_download_failed">The game couldn\'t be downloaded. Try again in a moment.</string>
     <string name="webxdc_failed">The game couldn\'t be opened.</string>
+    <string name="webxdc_player_failed">Haven couldn\'t load its Flash player. Try again in a moment.</string>
     <string name="webxdc_unsupported">This device\'s web view can\'t run games.</string>
     <string name="webxdc_send_failed">Your moves aren\'t being saved in this room.</string>
 </resources>

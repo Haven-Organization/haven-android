@@ -23,6 +23,22 @@ fun isWebxdcFile(filename: String?, mimeType: String?): Boolean {
     return filename?.trim()?.endsWith(".xdc", ignoreCase = true) == true
 }
 
+/** Haven: the file types of a Flash movie (Haven Desktop's list). */
+val FLASH_MIMETYPES = setOf("application/x-shockwave-flash", "application/vnd.adobe.flash.movie")
+
+/** Haven: whether a file message is a Flash movie (.swf), like Haven Desktop's isFlashFile. */
+fun isFlashFile(filename: String?, mimeType: String?): Boolean {
+    if (mimeType != null && mimeType.lowercase() in FLASH_MIMETYPES) return true
+    return filename?.trim()?.endsWith(".swf", ignoreCase = true) == true
+}
+
+/** Haven: whether this build plays Flash games: it has Ruffle, the Flash player (HAVEN_RUFFLE). */
+val hasFlashPlayer: Boolean get() = BuildConfig.HAS_RUFFLE
+
+/** Haven: whether a file message is a game Haven plays: a webxdc game, or Flash when the build has Ruffle (Desktop's isGameFile). */
+fun isGameFile(filename: String?, mimeType: String?): Boolean =
+    isWebxdcFile(filename, mimeType) || (hasFlashPlayer && isFlashFile(filename, mimeType))
+
 /** A game's id: the same for everyone (and on Haven Desktop, its webxdcGameId), and safe as a host name. */
 fun webxdcGameId(roomId: String, eventId: String): String =
     MessageDigest.getInstance("SHA-256").digest("$roomId|$eventId".toByteArray()).copyOf(16).joinToString("") { "%02x".format(it) }

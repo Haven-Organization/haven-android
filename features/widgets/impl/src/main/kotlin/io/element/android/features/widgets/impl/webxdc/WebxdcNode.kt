@@ -7,6 +7,7 @@
 package io.element.android.features.widgets.impl.webxdc
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.Parcelable
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
@@ -50,7 +51,9 @@ import io.element.android.features.social.api.HavenAppRemovalDialogs
 import io.element.android.features.social.api.HavenAppsService
 import io.element.android.features.social.api.rememberHavenAppRemoval
 import io.element.android.features.widgets.api.WidgetsEntryPoint
+import io.element.android.features.widgets.api.isGameFile
 import io.element.android.features.widgets.api.isWebxdcFile
+import io.element.android.features.widgets.api.webxdcFallbackName
 import io.element.android.features.widgets.api.webxdcGameId
 import io.element.android.features.widgets.api.webxdcIconDataUrl
 import io.element.android.features.widgets.impl.ImmersiveMode
@@ -69,6 +72,7 @@ import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TextButton
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.di.SessionScope
+import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -105,7 +109,7 @@ private sealed interface GameState {
 private enum class SaveState { Idle, Saving, Saved, Failed }
 
 /**
- * A webxdc game, like Haven Desktop's: a .xdc file message, played full screen in a sandbox (see WebxdcSandbox), with
+ * A webxdc game, like Haven Desktop's: a .xdc file message (or a Flash .swf one, in a build with Ruffle: see WebxdcFlash), played full screen in a sandbox (see WebxdcSandbox), with
  * its moves shared in its room and its save kept in the player's account data. The top bar, like a widget app's, has
  * Save (keeps the player's progress now), full screen, and Add to Apps.
  */
@@ -114,6 +118,7 @@ private enum class SaveState { Idle, Saving, Saved, Failed }
 class WebxdcNode(
     @Assisted buildContext: BuildContext,
     @Assisted plugins: List<Plugin>,
+    @ApplicationContext private val context: Context,
     private val matrixClient: MatrixClient,
     private val appsService: HavenAppsService,
 ) : Node(buildContext, plugins = plugins) {
@@ -240,14 +245,23 @@ class WebxdcNode(
                         }
                 }?.content.let { (it as? MessageContent)?.type as? FileMessageType }
                     ?: return GameState.Problem(R.string.webxdc_not_found)
-                if (!isWebxdcFile(file.filename, file.info?.mimetype)) return GameState.Problem(R.string.webxdc_not_a_game)
-                val archive = withContext(Dispatchers.IO) {
+                if (!isGameFile(file.filename, file.info?.mimetype)) return GameState.Problem(R.string.webxdc_not_a_game)
+                // A Flash movie (in a build with Ruffle) is packaged with the Flash player, to play like a webxdc game.
+                val flash = !isWebxdcFile(file.filename, file.info?.mimetype)
+                val fallbackName = webxdcFallbackName(file.filename) ?: file.filename
+                val read = withContext(Dispatchers.IO) {
                     val media = matrixClient.matrixMediaLoader.downloadMediaFile(file.source, file.info?.mimetype, file.filename).getOrElse {
                         Timber.w(it, "webxdc: couldn't download the game")
                         return@withContext null
                     }
-                    media.use { runCatching { WebxdcArchive.read(File(it.path())) }.onFailure { e -> Timber.w(e, "webxdc: not a game") }.getOrNull() }
-                } ?: return GameState.Problem(R.string.webxdc_failed)
+                    media.use {
+                        runCatching {
+                            if (flash) readFlashArchive(context, File(it.path()), fallbackName) else WebxdcArchive.read(File(it.path()))
+                        }.onFailure { e -> Timber.w(e, "webxdc: not a game") }
+                    }
+                }
+                val archive = read?.getOrNull()
+                    ?: return GameState.Problem(if (read?.exceptionOrNull() is FlashPlayerException) R.string.webxdc_player_failed else R.string.webxdc_failed)
                 val save = runCatching { WebxdcSaves(matrixClient).load(archive.saveKey) }.getOrNull()
                 val selfAddr = matrixClient.sessionId.value
                 val session = WebxdcSession(
@@ -265,7 +279,7 @@ class WebxdcNode(
                 keepRoom = true
                 return GameState.Ready(
                     room = room,
-                    name = archive.name ?: file.filename.removeSuffix(".xdc").ifBlank { file.filename },
+                    name = archive.name ?: fallbackName,
                     gameId = webxdcGameId(inputs.roomId.value, inputs.eventId.value),
                     archive = archive,
                     session = session,

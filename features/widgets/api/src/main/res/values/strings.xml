@@ -2,6 +2,7 @@
 <resources>
     <string name="haven_room_extensions">Extensions</string>
     <string name="webxdc_kind">webxdc game</string>
+    <string name="webxdc_kind_flash">Flash game</string>
     <string name="webxdc_play">Play</string>
     <string name="webxdc_play_game">Play %1$s</string>
     <string name="webxdc_add_to_apps">Add to Apps</string>
