@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
@@ -122,13 +121,15 @@ private fun UserFallback(user: MatrixUser, text: String, onOpenUser: () -> Unit)
                 .height(120.dp)
                 .background(ElementTheme.colors.bgSubtleSecondary),
         )
+        // The same header layout as a profile room's (see SocialRoomContent): the button on its own row under the banner,
+        // the name under both, so they can't overlap.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.Top,
         ) {
-            Box(Modifier.offset(y = (-36).dp)) {
+            Box(Modifier.overlappingBanner()) {
                 Avatar(
                     avatarData = AvatarData(user.userId.value, name, user.avatarUrl, AvatarSize.RoomDetailsHeader),
                     avatarType = AvatarType.User,
@@ -140,9 +141,10 @@ private fun UserFallback(user: MatrixUser, text: String, onOpenUser: () -> Unit)
                 text = stringResource(R.string.social_view_user),
                 onClick = onOpenUser,
                 size = ButtonSize.Medium,
+                modifier = Modifier.padding(top = HEADER_BUTTONS_TOP, bottom = HEADER_NAME_GAP),
             )
         }
-        Column(Modifier.padding(horizontal = 16.dp).offset(y = (-24).dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             DisplayNameText(
                 name = name,
                 formatted = rememberProfileFormattedName(user.userId, user.displayName),

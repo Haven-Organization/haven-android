@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -199,13 +199,16 @@ fun SocialRoomContent(
                             )
                         }
                     }
+                    // Like Twitter: the avatar overlaps the banner, and the buttons get their own row right under the banner, so
+                    // the name below starts under both and can never run into them. The name only moves down if the
+                    // buttons need more room than the avatar.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.Bottom,
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        Box(Modifier.offset(y = (-36).dp)) {
+                        Box(Modifier.overlappingBanner()) {
                             Avatar(
                                 avatarData = AvatarData(roomId.value, name, avatarUrl, AvatarSize.RoomDetailsHeader),
                                 avatarType = if (isProfile) AvatarType.User else AvatarType.Room(),
@@ -213,6 +216,10 @@ fun SocialRoomContent(
                             )
                         }
                         Spacer(Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier.padding(top = HEADER_BUTTONS_TOP, bottom = HEADER_NAME_GAP),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                         if (isJoined) {
                             IconButton(onClick = { navigator.openRoomDetails(roomId) }) {
                                 Icon(CompoundIcons.Settings(), contentDescription = stringResource(R.string.social_settings))
@@ -235,8 +242,9 @@ fun SocialRoomContent(
                                 },
                             )
                         }
+                        }
                     }
-                    Column(Modifier.padding(horizontal = 16.dp).offset(y = (-24).dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                         // Haven: the room's formatted name (MSC4591), when it has one
                         DisplayNameText(
                             name = name,
@@ -298,6 +306,26 @@ fun SocialRoomContent(
                 Icon(CompoundIcons.Compose(), contentDescription = stringResource(R.string.social_post))
             }
         }
+    }
+}
+
+private val AVATAR_BANNER_OVERLAP = 36.dp
+
+/** Space between the header's avatar or buttons and the name under them. */
+internal val HEADER_NAME_GAP = 12.dp
+
+/** Space between the banner and the header's buttons, on their own row under it. */
+internal val HEADER_BUTTONS_TOP = 12.dp
+
+/**
+ * A profile header's avatar: drawn [AVATAR_BANNER_OVERLAP] up into the banner above it, taking up only what's left
+ * below the banner, plus [HEADER_NAME_GAP] before the name.
+ */
+internal fun Modifier.overlappingBanner(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val overlap = AVATAR_BANNER_OVERLAP.roundToPx()
+    layout(placeable.width, placeable.height - overlap + HEADER_NAME_GAP.roundToPx()) {
+        placeable.place(0, -overlap)
     }
 }
 
