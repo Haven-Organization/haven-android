@@ -45,6 +45,7 @@ import io.element.android.features.messages.impl.timeline.TimelinePresenter
 import io.element.android.features.messages.impl.timeline.TimelineSelectionOwner
 import io.element.android.features.messages.impl.timeline.components.customreaction.CustomReactionBottomSheet
 import io.element.android.features.messages.impl.timeline.di.LocalTimelineItemPresenterFactories
+import io.element.android.features.messages.impl.timeline.components.event.webxdc.LocalWebxdcOpenAsFile
 import io.element.android.features.messages.impl.timeline.di.LocalUrlPreviewStateProvider
 import io.element.android.features.messages.impl.timeline.di.TimelineItemPresenterFactories
 import io.element.android.features.messages.impl.timeline.factories.event.LocalMatrixBodyDrawStyle
@@ -164,6 +165,9 @@ class MessagesNode(
         fun navigateToThreadsList()
 
         fun navigateToAvatarPreview(username: String, avatarUrl: String)
+
+        // Haven: opens a game's file as a file (in the media viewer, to save or share it), rather than playing it
+        fun openEventAsFile(timelineMode: Timeline.Mode, event: TimelineItem.Event, canUseOverlay: Boolean): Boolean = false
     }
 
     override fun onBuilt() {
@@ -291,6 +295,13 @@ class MessagesNode(
         val canUseOverlay = !isTalkbackActive() && !hasExternalKeyboard()
         CompositionLocalProvider(
             LocalTimelineItemPresenterFactories provides timelineItemPresenterFactories,
+            // Haven: a game's Download button
+            LocalWebxdcOpenAsFile provides { eventId ->
+                val event = state.timelineState.timelineItems.firstNotNullOfOrNull { item ->
+                    (item as? TimelineItem.Event)?.takeIf { it.eventId == eventId }
+                }
+                if (event != null) callback.openEventAsFile(state.timelineState.timelineMode, event, canUseOverlay)
+            },
             // SC start
             LocalUrlPreviewStateProvider provides urlPreviewStateProvider.takeIfUrlPreviewsEnabledForRoom(room),
             LocalSessionId provides room.sessionId,

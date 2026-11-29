@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="haven_room_extensions">Extensions</string>
+    <string name="webxdc_kind">webxdc game</string>
+    <string name="webxdc_play">Play</string>
+    <string name="webxdc_play_game">Play %1$s</string>
+    <string name="webxdc_add_to_apps">Add to Apps</string>
+    <string name="webxdc_remove_from_apps">Remove from Apps</string>
+    <string name="webxdc_download">Download</string>
+    <string name="webxdc_add_to_apps_failed">Couldn\'t add the game to Apps. Check your connection and try again.</string>
+    <string name="webxdc_remove_from_apps_failed">Couldn\'t remove the game from Apps. Check your connection and try again.</string>
 </resources>

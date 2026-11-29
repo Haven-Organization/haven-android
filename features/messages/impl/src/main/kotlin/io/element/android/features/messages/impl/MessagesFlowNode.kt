@@ -286,6 +286,10 @@ class MessagesFlowNode(
                         )
                     }
 
+                    override fun openEventAsFile(timelineMode: Timeline.Mode, event: TimelineItem.Event, canUseOverlay: Boolean): Boolean {
+                        return processEventClick(timelineMode = timelineMode, event = event, canUseOverlay = canUseOverlay, asFile = true)
+                    }
+
                     override fun handleGalleryItemClick(
                         event: TimelineItem.Event,
                         galleryItemIndex: Int,
@@ -763,6 +767,8 @@ class MessagesFlowNode(
         timelineMode: Timeline.Mode,
         event: TimelineItem.Event,
         canUseOverlay: Boolean,
+        // Haven: a game opens as a file, not to play
+        asFile: Boolean = false,
     ): Boolean {
         val navTarget = when (event.content) {
             is TimelineItemImageContent -> {
@@ -786,7 +792,7 @@ class MessagesFlowNode(
                 )
             }
             // Haven: a webxdc game plays, rather than opening as a file
-            is TimelineItemFileContent if event.eventId != null &&
+            is TimelineItemFileContent if !asFile && event.eventId != null &&
                 io.element.android.features.widgets.api.isWebxdcFile(event.content.filename, event.content.mimeType) ->
                 NavTarget.WebxdcGame(event.eventId)
             is TimelineItemFileContent -> {

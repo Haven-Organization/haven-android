@@ -12,6 +12,7 @@ import androidx.compose.runtime.Immutable
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemFileContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemGalleryContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemImageContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStickerContent
@@ -131,6 +132,8 @@ sealed interface TimelineItem {
             is TimelineItemVideoContent -> content.formattedCaption == null && content.caption == null
             is TimelineItemGalleryContent -> false
             is TimelineItemAttachmentsContent -> false
+            // Haven: a game's cartridge and buttons each do their own thing
+            is TimelineItemFileContent -> !io.element.android.features.widgets.api.isWebxdcFile(content.filename, content.mimeType)
             else -> true
         }
 

@@ -31,6 +31,9 @@ class TimelineItemPresenterFactories(
 ) {
     private val presenters: MutableMap<TimelineItemEventContent, Presenter<*>> = mutableMapOf()
 
+    /** Haven: whether there's a presenter for [contentClass] here (previews have only some). */
+    fun has(contentClass: KClass<out TimelineItemEventContent>): Boolean = contentClass in factories
+
     /**
      * Creates and caches a presenter for the given content.
      *
