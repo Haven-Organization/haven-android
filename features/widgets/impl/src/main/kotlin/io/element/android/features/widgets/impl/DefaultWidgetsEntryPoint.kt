@@ -12,6 +12,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.features.widgets.api.WidgetsEntryPoint
 import io.element.android.libraries.architecture.createNode
+import io.element.android.features.widgets.impl.webxdc.WebxdcNode
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 
 @ContributesBinding(AppScope::class)
@@ -28,5 +30,15 @@ class DefaultWidgetsEntryPoint : WidgetsEntryPoint {
         callback: WidgetsEntryPoint.Callback,
     ): Node {
         return parentNode.createNode<WidgetNode>(buildContext, listOf(WidgetNode.Inputs(roomId, widgetId), callback))
+    }
+
+    override fun createWebxdcNode(
+        parentNode: Node,
+        buildContext: BuildContext,
+        roomId: RoomId,
+        eventId: EventId,
+        callback: WidgetsEntryPoint.Callback,
+    ): Node {
+        return parentNode.createNode<WebxdcNode>(buildContext, listOf(WebxdcNode.Inputs(roomId, eventId), callback))
     }
 }

@@ -143,6 +143,8 @@ class MessagesFlowNode(
     private val mentionSpanTheme: MentionSpanTheme,
     // Haven: avatars, profile names and formatted names in the Compose renderer's pills
     private val mentionPillProfiles: io.element.android.libraries.textcomposer.mentions.MentionPillProfiles,
+    // Haven: webxdc games, played from their file messages
+    private val widgetsEntryPoint: io.element.android.features.widgets.api.WidgetsEntryPoint,
     private val pinnedEventsTimelineProvider: DefaultPinnedEventsTimelineProvider,
     private val timelineController: TimelineController,
     private val knockRequestsListEntryPoint: KnockRequestsListEntryPoint,
@@ -188,6 +190,10 @@ class MessagesFlowNode(
 
         @Parcelize
         data class LocationViewer(val mode: ShowLocationMode) : NavTarget
+
+        /** Haven: a webxdc game, from its file message. */
+        @Parcelize
+        data class WebxdcGame(val eventId: EventId) : NavTarget
 
         @Parcelize
         data class EventDebugInfo(val eventId: EventId?, val debugInfo: TimelineItemDebugInfo) : NavTarget
@@ -464,6 +470,24 @@ class MessagesFlowNode(
                     inputs = inputs,
                 )
             }
+            is NavTarget.WebxdcGame -> widgetsEntryPoint.createWebxdcNode(
+                parentNode = this,
+                buildContext = buildContext,
+                roomId = room.roomId,
+                eventId = navTarget.eventId,
+                callback = object : io.element.android.features.widgets.api.WidgetsEntryPoint.Callback {
+                    override fun onDone() {
+                        backstack.pop()
+                    }
+
+                    // The game is in this room: back to it.
+                    override fun navigateToRoom(roomId: RoomId) {
+                        backstack.pop()
+                    }
+
+                    override fun openWidget(roomId: RoomId, widgetId: String) = Unit
+                },
+            )
             is NavTarget.EventDebugInfo -> {
                 val inputs = EventDebugInfoNode.Inputs(navTarget.eventId, navTarget.debugInfo)
                 createNode<EventDebugInfoNode>(buildContext, listOf(inputs))
@@ -761,6 +785,10 @@ class MessagesFlowNode(
                     canUseOverlay = canUseOverlay,
                 )
             }
+            // Haven: a webxdc game plays, rather than opening as a file
+            is TimelineItemFileContent if event.eventId != null &&
+                io.element.android.features.widgets.api.isWebxdcFile(event.content.filename, event.content.mimeType) ->
+                NavTarget.WebxdcGame(event.eventId)
             is TimelineItemFileContent -> {
                 buildMediaViewerNavTarget(
                     mode = MediaViewerEntryPoint.MediaViewerMode.TimelineFilesAndAudios(timelineMode),
@@ -812,6 +840,10 @@ class MessagesFlowNode(
                 true
             }
             is NavTarget.LocationViewer -> {
+                backstack.push(navTarget)
+                true
+            }
+            is NavTarget.WebxdcGame -> {
                 backstack.push(navTarget)
                 true
             }

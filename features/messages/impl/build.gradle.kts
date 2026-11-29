@@ -39,6 +39,7 @@ dependencies {
     implementation(projects.features.enterprise.api)
     implementation(projects.features.forward.api)
     implementation(projects.features.location.api)
+    implementation(projects.features.widgets.api)
     implementation(projects.features.poll.api)
     implementation(projects.features.roomcall.api)
     implementation(projects.libraries.androidutils)

@@ -433,7 +433,7 @@ private fun hostOf(url: String) = runCatching { android.net.Uri.parse(url).host 
 
 /** Hides the system bars while [enabled] (widget full screen). */
 @Composable
-private fun ImmersiveMode(enabled: Boolean) {
+internal fun ImmersiveMode(enabled: Boolean) {
     val activity = LocalContext.current.findActivity() ?: return
     DisposableEffect(enabled) {
         val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
