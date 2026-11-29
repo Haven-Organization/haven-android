@@ -75,6 +75,19 @@ fun TimelineItemStickerView(
             ) {
                 var isThumbnailLoaded by remember { mutableStateOf(false) }
 
+                // Haven: the sticker's thumbnail (a small still) until the sticker itself has loaded: an animated sticker
+                // can be a big file (tens of MB for a long GIF), and shows nothing until it has all come in
+                val thumbnailSource = content.thumbnailSource?.takeIf { it.safeUrl.isNotEmpty() && it != content.preferredMediaSource }
+                if (!isThumbnailLoaded && thumbnailSource != null) {
+                    AsyncImage(
+                        modifier = Modifier.fillMaxSize(),
+                        model = MediaRequestData(source = thumbnailSource, kind = MediaRequestData.Kind.Content),
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.Center,
+                        contentDescription = null,
+                    )
+                }
+
                 AsyncImage(
                     modifier = Modifier
                         .fillMaxSize()
