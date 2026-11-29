@@ -30,6 +30,7 @@ class DefaultRoomSelectEntryPoint : RoomSelectEntryPoint {
                     sessionId = params.sessionId,
                     mode = params.mode,
                     maxNumberOfRooms = params.maxNumberOfRooms,
+                    preselectedRoomId = params.preselectedRoomId,
                 ),
                 callback,
             )

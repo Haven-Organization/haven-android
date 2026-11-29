@@ -23,6 +23,8 @@ interface ShareEntryPoint : FeatureEntryPoint {
     data class Params(
         val sessionId: SessionId,
         val shareIntentData: ShareIntentData,
+        /** Haven: the room of the direct share shortcut the share came from, to start with it selected. */
+        val roomId: RoomId? = null,
     )
 
     fun createNode(

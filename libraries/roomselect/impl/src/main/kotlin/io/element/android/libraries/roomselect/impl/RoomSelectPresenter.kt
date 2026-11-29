@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.roomselect.impl
 
+import io.element.android.libraries.matrix.api.core.RoomId
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +48,7 @@ class RoomSelectPresenter(
     @Assisted private val mode: RoomSelectMode,
     @Assisted private val maxNumberOfRooms: Int,
     @Assisted private val navigator: RoomSelectNavigator,
+    @Assisted private val preselectedRoomId: RoomId?,
     private val dataSourceFactory: RoomSelectSearchDataSource.Factory,
     private val matrixClientProvider: MatrixClientProvider,
     private val sessionStore: SessionStore,
@@ -58,6 +60,7 @@ class RoomSelectPresenter(
             mode: RoomSelectMode,
             maxNumberOfRooms: Int,
             navigator: RoomSelectNavigator,
+            preselectedRoomId: RoomId?,
         ): RoomSelectPresenter
     }
 
@@ -175,6 +178,16 @@ class RoomSelectPresenter(
                     else -> SearchBarResultState.Initial
                 }
             }
+        }
+
+        // Haven: sharing from a room's direct share shortcut: that room starts selected, once the list has it (in the
+        // session the share started in; only once, so it can be unselected)
+        var preselected by remember { mutableStateOf(preselectedRoomId == null) }
+        LaunchedEffect(rooms, selectedSessionId) {
+            if (preselected || selectedSessionId != initialSessionId) return@LaunchedEffect
+            val room = rooms.allRooms.firstOrNull { it.roomId == preselectedRoomId } ?: return@LaunchedEffect
+            preselected = true
+            if (selectedRooms.none { it.roomId == room.roomId }) selectedRooms = selectedRooms.adding(room)
         }
 
         fun handleEvent(event: RoomSelectEvent) {

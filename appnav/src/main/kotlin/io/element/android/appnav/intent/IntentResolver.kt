@@ -27,7 +27,8 @@ sealed interface ResolvedIntent {
     data class OAuth(val oAuthAction: OAuthAction) : ResolvedIntent
     data class Permalink(val permalinkData: PermalinkData) : ResolvedIntent
     data class Login(val params: LoginParams) : ResolvedIntent
-    data class IncomingShare(val shareIntentData: ShareIntentData) : ResolvedIntent
+    /** [shortcutId]: Haven: the direct share shortcut it was shared to (a room), if any. */
+    data class IncomingShare(val shareIntentData: ShareIntentData, val shortcutId: String? = null) : ResolvedIntent
 }
 
 @Inject
@@ -66,7 +67,7 @@ class IntentResolver(
 
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val data = shareIntentHandler.handleIncomingShareIntent(intent) ?: return null
-            return ResolvedIntent.IncomingShare(data)
+            return ResolvedIntent.IncomingShare(data, intent.getStringExtra(EXTRA_SHORTCUT_ID))
         }
 
         // Unknown intent
@@ -80,3 +81,6 @@ private fun Intent.canBeIgnored(): Boolean {
     return action == Intent.ACTION_MAIN &&
         categories?.contains(Intent.CATEGORY_LAUNCHER) == true
 }
+
+/** Haven: the direct share shortcut a share was sent to (Intent.EXTRA_SHORTCUT_ID, which needs API 29 to name). */
+private const val EXTRA_SHORTCUT_ID = "android.intent.extra.shortcut.ID"

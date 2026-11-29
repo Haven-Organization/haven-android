@@ -25,6 +25,8 @@ interface RoomSelectEntryPoint : FeatureEntryPoint {
         val sessionId: SessionId,
         val mode: RoomSelectMode,
         val maxNumberOfRooms: Int,
+        /** Haven: a room to start with selected (sharing from a room's direct share shortcut), if it's in the list. */
+        val preselectedRoomId: RoomId? = null,
     )
 
     fun createNode(

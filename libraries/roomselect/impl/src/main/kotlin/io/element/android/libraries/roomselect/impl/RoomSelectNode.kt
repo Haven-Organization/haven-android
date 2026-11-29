@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.roomselect.impl
 
+import io.element.android.libraries.matrix.api.core.RoomId
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ class RoomSelectNode(
         val sessionId: SessionId,
         val mode: RoomSelectMode,
         val maxNumberOfRooms: Int,
+        val preselectedRoomId: RoomId? = null,
     ) : NodeInputs
 
     private val inputs: Inputs = inputs()
@@ -47,6 +49,7 @@ class RoomSelectNode(
         mode = inputs.mode,
         maxNumberOfRooms = inputs.maxNumberOfRooms,
         navigator = this,
+        preselectedRoomId = inputs.preselectedRoomId,
     )
     private val stateFlow = launchMolecule { presenter.present() }
 

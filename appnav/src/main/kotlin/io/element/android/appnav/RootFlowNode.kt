@@ -390,6 +390,7 @@ class RootFlowNode(
         @Parcelize data class IncomingShare(
             val sessionId: SessionId,
             val shareIntentData: ShareIntentData,
+            val roomId: RoomId? = null,
         ) : NavTarget
 
         @Parcelize data class OtherAccountIncomingVerificationRequest(
@@ -523,6 +524,7 @@ class RootFlowNode(
                     params = ShareEntryPoint.Params(
                         sessionId = navTarget.sessionId,
                         shareIntentData = navTarget.shareIntentData,
+                        roomId = navTarget.roomId,
                     ),
                     callback = callback,
                 )
@@ -581,7 +583,7 @@ class RootFlowNode(
             is ResolvedIntent.Login -> onLoginLink(resolvedIntent.params)
             is ResolvedIntent.OAuth -> onOAuthAction(resolvedIntent.oAuthAction)
             is ResolvedIntent.Permalink -> navigateTo(resolvedIntent.permalinkData)
-            is ResolvedIntent.IncomingShare -> onIncomingShare(resolvedIntent.shareIntentData)
+            is ResolvedIntent.IncomingShare -> onIncomingShare(resolvedIntent.shareIntentData, resolvedIntent.shortcutId)
         }
     }
 
@@ -614,7 +616,7 @@ class RootFlowNode(
         }
     }
 
-    private suspend fun onIncomingShare(shareIntentData: ShareIntentData) {
+    private suspend fun onIncomingShare(shareIntentData: ShareIntentData, shortcutId: String? = null) {
         // Is there a session already?
         val latestSessionId = sessionStore.getLatestSessionId()
         if (latestSessionId == null) {
@@ -626,7 +628,12 @@ class RootFlowNode(
             // The incoming share does not belong to the current session: in case of multiple accounts, the user can switch account
             // from the room select screen, and the share is kept if the current session is signed out in the meantime.
             attachSession(latestSessionId).waitForHome()
-            backstack.push(NavTarget.IncomingShare(latestSessionId, shareIntentData))
+            // Haven: shared to a room's direct share shortcut ("<session id>-<room id>", see createShortcutId): that room
+            // starts selected, when it's the current session's
+            val shortcutRoomId = shortcutId?.takeIf { it.startsWith("${latestSessionId.value}-!") }
+                ?.removePrefix("${latestSessionId.value}-")
+                ?.let { runCatching { RoomId(it) }.getOrNull() }
+            backstack.push(NavTarget.IncomingShare(latestSessionId, shareIntentData, shortcutRoomId))
         }
     }
 

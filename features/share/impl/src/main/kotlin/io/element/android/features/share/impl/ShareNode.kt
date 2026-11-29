@@ -54,6 +54,7 @@ class ShareNode(
     data class Inputs(
         val sessionId: SessionId,
         val shareIntentData: ShareIntentData,
+        val roomId: RoomId? = null,
     ) : NodeInputs
 
     private val inputs = inputs<Inputs>()
@@ -82,6 +83,7 @@ class ShareNode(
                 sessionId = inputs.sessionId,
                 mode = RoomSelectMode.Share,
                 maxNumberOfRooms = RoomSelectEntryPoint.DEFAULT_MAX_NUMBER_OF_ROOMS,
+                preselectedRoomId = inputs.roomId,
             ),
             callback = callback,
         )
