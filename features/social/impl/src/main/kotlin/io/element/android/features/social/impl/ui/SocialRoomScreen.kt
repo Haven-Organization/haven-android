@@ -7,6 +7,11 @@
 package io.element.android.features.social.impl.ui
 
 import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
+import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.ui.formattedname.rememberProfileFormattedName
+import io.element.android.libraries.matrix.ui.formattedname.FormattedName
+import io.element.android.libraries.matrix.ui.formattedname.parseFormattedDisplayName
+import io.element.android.libraries.matrix.ui.formattedname.rawFormattedRoomName
 import io.element.android.libraries.matrix.ui.formattedname.rememberRoomFormattedName
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -245,10 +250,22 @@ fun SocialRoomContent(
                         }
                     }
                     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                        // Haven: the room's formatted name (MSC4591), when it has one
+                        // Haven: the room's formatted name (MSC4591), when it has one. Only joined rooms' are read from the
+                        // room, so for a profile or group being peeked (not followed or joined), its m.room.name from the
+                        // server; else, for a profile, its owner's formatted display name, if it's the same name.
+                        val roomFormatted = rememberRoomFormattedName(roomId, name)
+                        val peekedFormatted by produceState<FormattedName?>(null, roomId, name, canPeek) {
+                            if (!canPeek) return@produceState
+                            val content = deps.httpApi.getStateEventContent(roomId.value, "m.room.name", "").getOrNull()
+                            value = parseFormattedDisplayName(rawFormattedRoomName(content), name)
+                                ?.takeIf { content?.optString("name") == name }
+                        }
+                        val ownerFormatted = owner?.takeIf { isProfile }
+                            ?.let { runCatching { UserId(it) }.getOrNull() }
+                            ?.let { rememberProfileFormattedName(it, name) }
                         DisplayNameText(
                             name = name,
-                            formatted = rememberRoomFormattedName(roomId, name),
+                            formatted = roomFormatted ?: peekedFormatted ?: ownerFormatted,
                             style = ElementTheme.typography.fontHeadingMdBold,
                             color = ElementTheme.colors.textPrimary,
                         )
