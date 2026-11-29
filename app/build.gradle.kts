@@ -45,8 +45,8 @@ android {
     defaultConfig {
         //applicationId = BuildTimeConfig.APPLICATION_ID
         applicationId = "software.haven.HavenAndroid"
-        versionCode = 20
-        versionName = "0.2.0-ex_26_11_0"
+        versionCode = 30
+        versionName = "0.3.0-ex_26_11_0"
         targetSdk = Versions.TARGET_SDK
 
         // Used by the activity-alias ".ElementLinksActivity" in AndroidManifest.xml
@@ -231,8 +231,8 @@ android {
         // Common upstream overrides across all sc variants - only one flavor for this dimension to ensure it's picked up!
         create("sc") {
             dimension = "package"
-            versionCode = 20
-            versionName = "0.2.0-ex_26_11_0"
+            versionCode = 30
+            versionName = "0.3.0-ex_26_11_0"
             isDefault = true
         }
         // SC variants for different release tracks. Cannot do actual release types for those since fdroid build tools always want `release` builds.
