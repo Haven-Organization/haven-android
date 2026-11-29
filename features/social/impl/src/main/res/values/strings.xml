@@ -39,6 +39,8 @@
     <string name="social_follow_to_see_post">Follow to see this post.</string>
     <string name="social_open_page">Open page</string>
     <string name="social_post_unavailable">This post isn\'t available.</string>
+    <string name="social_bio_show_more">Show more</string>
+    <string name="social_bio_show_less">Show less</string>
     <string name="social_user_no_profile">%1$s hasn\'t created a profile yet.</string>
     <string name="social_user_profile_error">Couldn\'t load %1$s\'s profile right now. Try again later.</string>
     <string name="social_view_user">View user</string>

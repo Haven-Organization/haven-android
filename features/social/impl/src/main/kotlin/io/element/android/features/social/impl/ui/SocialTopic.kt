@@ -6,7 +6,24 @@
 
 package io.element.android.features.social.impl.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.stringResource
+import io.element.android.features.social.impl.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -74,3 +91,63 @@ internal fun SocialTopicText(topic: String, deps: SocialDeps, modifier: Modifier
         )
     }
 }
+
+/**
+ * A profile's or group's bio, collapsed to its first [COLLAPSED_LINES] lines (fading out) so the posts below show
+ * without scrolling. Tapping it, or "Show more", expands it; tapping again collapses it. A short bio shows in full,
+ * with nothing to tap.
+ */
+@Composable
+internal fun CollapsibleSocialTopicText(topic: String, deps: SocialDeps, modifier: Modifier = Modifier) {
+    var expanded by rememberSaveable(topic) { mutableStateOf(false) }
+    var overflows by remember(topic) { mutableStateOf(false) }
+    val style = ElementTheme.typography.fontBodyMdRegular
+    Column(modifier.clickable(enabled = overflows) { expanded = !expanded }) {
+        SocialTopicText(
+            topic = topic,
+            deps = deps,
+            modifier = if (expanded) {
+                Modifier
+            } else {
+                Modifier
+                    .clipToBounds()
+                    .layout { measurable, constraints ->
+                        // The bio's full height, cut to the collapsed height when it's taller.
+                        val placeable = measurable.measure(constraints.copy(maxHeight = Int.MAX_VALUE))
+                        // The 8dp gap above the text, then the lines.
+                        val maxHeight = 8.dp.roundToPx() + (style.lineHeight.toPx() * COLLAPSED_LINES).toInt()
+                        overflows = placeable.height > maxHeight
+                        val height = minOf(placeable.height, maxHeight)
+                        layout(placeable.width, height) { placeable.place(0, 0) }
+                    }
+                    .then(if (overflows) Modifier.fadeOutBottom() else Modifier)
+            },
+        )
+        if (overflows) {
+            Text(
+                text = stringResource(if (expanded) R.string.social_bio_show_less else R.string.social_bio_show_more),
+                style = ElementTheme.typography.fontBodyMdMedium,
+                color = ElementTheme.colors.textActionAccent,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/** Fades the bottom line out, so a cut-off bio reads as continuing. */
+private fun Modifier.fadeOutBottom(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = size.height / COLLAPSED_LINES
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Black, Color.Transparent),
+                startY = size.height - fade,
+                endY = size.height,
+            ),
+            topLeft = Offset(0f, size.height - fade),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
+private const val COLLAPSED_LINES = 3

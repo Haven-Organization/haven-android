@@ -257,7 +257,7 @@ fun SocialRoomContent(
                             Text(it, style = ElementTheme.typography.fontBodyMdRegular, color = ElementTheme.colors.textSecondary)
                         }
                         topic?.takeIf { it.isNotBlank() }?.let {
-                            SocialTopicText(topic = it, deps = deps)
+                            CollapsibleSocialTopicText(topic = it, deps = deps)
                         }
                         Text(
                             text = if (isProfile) {
