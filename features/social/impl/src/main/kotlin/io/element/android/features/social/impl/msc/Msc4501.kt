@@ -63,6 +63,9 @@ object HavenAccountData {
     const val FEED_FILTER = "software.haven.social.feed_filter"
     const val WIDGET_APPS = "software.haven.widget_apps"
 
+    /** Games added to Apps: `{"games": [{room_id, event_id, game_id, name, icon?, flash?, room_name?}]}`. */
+    const val GAME_APPS = "software.haven.game_apps"
+
     /** Settings > Apps: `{"disabled": bool, "hidden": [app ids]}`. */
     const val APP_PREFERENCES = "software.haven.app_preferences"
 }

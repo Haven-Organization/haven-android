@@ -50,15 +50,17 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Haven: Settings > Apps, like Haven Desktop's Apps tab: a switch for apps as a whole, then every app (built-in apps and
- * the widgets added from rooms), each with a switch to show or hide it. Social has a Settings button, which shows its
- * settings here instead of the list (Desktop's "Apps: Social" page); widget apps have Remove, after a confirmation.
- * Turning apps off greys out every app's controls. All of it is kept in account data, shared with Haven Desktop.
+ * Haven: Settings > Apps, like Haven Desktop's Apps tab: a switch for apps as a whole, then every app (built-in apps, and
+ * the widgets and games added from rooms), each with a switch to show or hide it. Social has a Settings button, which shows
+ * its settings here instead of the list (Desktop's "Apps: Social" page); widget and game apps have Remove, after a
+ * confirmation. Turning apps off greys out every app's controls. All of it is kept in account data, shared with Haven
+ * Desktop.
  */
 @Composable
 internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: SocialSettings) {
     val prefs by appsService.appPreferences.collectAsState()
     val widgetApps by appsService.widgetApps.collectAsState()
+    val gameApps by appsService.gameApps.collectAsState()
     val scope = rememberCoroutineScope()
     var openSocialSettings by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -86,7 +88,7 @@ internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: So
             enabled = !busy,
             onChange = { enabled -> change("turn apps on or off") { appsService.setAppsDisabled(!enabled) } },
         )
-        val apps = HavenApp.entries.map { HavenAppItem.Builtin(it) } + widgetApps
+        val apps = HavenApp.entries.map { HavenAppItem.Builtin(it) } + widgetApps + gameApps
         // Every app's row as tall as the tallest (e.g. one whose room name takes two lines), so they're evenly spaced
         val density = LocalDensity.current
         var rowHeight by remember { mutableIntStateOf(0) }
@@ -101,7 +103,7 @@ internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: So
                 enabled = !prefs.disabled,
                 onShowChange = { show -> change("show or hide an app") { appsService.setAppHidden(app.id, !show) } },
                 onOpenSettings = { openSocialSettings = true },
-                onRemove = { (app as? HavenAppItem.Widget)?.let(removal::request) },
+                onRemove = { removal.request(app) },
             )
         }
     }
@@ -134,6 +136,8 @@ private fun AppRow(
                     is HavenAppItem.Builtin -> stringResource(R.string.haven_apps_origin_builtin)
                     is HavenAppItem.Widget -> app.roomName?.let { stringResource(R.string.haven_apps_origin_widget_from, it) }
                         ?: stringResource(R.string.haven_apps_origin_widget)
+                    is HavenAppItem.Game -> app.roomName?.let { stringResource(R.string.haven_apps_origin_game_from, it) }
+                        ?: stringResource(R.string.haven_apps_origin_game)
                 }
             )
         },
@@ -149,7 +153,7 @@ private fun AppRow(
                     )
                 }
                 // Apps added from rooms can be removed (they stay in their room)
-                if (app is HavenAppItem.Widget) {
+                if (app is HavenAppItem.Widget || app is HavenAppItem.Game) {
                     OutlinedButton(
                         text = stringResource(R.string.haven_apps_settings_remove),
                         onClick = onRemove,

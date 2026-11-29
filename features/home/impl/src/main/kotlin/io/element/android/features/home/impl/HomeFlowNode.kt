@@ -231,21 +231,22 @@ class HomeFlowNode(
             }
             val havenPinnedAppIds by havenAppsService.pinnedAppIds.collectAsState()
             val havenWidgetApps by havenAppsService.widgetApps.collectAsState()
+            val havenGameApps by havenAppsService.gameApps.collectAsState()
             // Settings > Apps: apps turned off, or one hidden (shared with Haven Desktop)
             val havenAppPreferences by havenAppsService.appPreferences.collectAsState()
-            // Removing a widget app from the bars' menu: after a confirmation, like everywhere else
+            // Removing a widget or game app from the bars' menu: after a confirmation, like everywhere else
             val havenAppRemoval = io.element.android.features.social.api.rememberHavenAppRemoval(havenAppsService)
             io.element.android.features.social.api.HavenAppRemovalDialogs(havenAppRemoval)
-            val havenAllApps = (io.element.android.features.social.api.HavenApp.entries.map { io.element.android.features.social.api.HavenAppItem.Builtin(it) } + havenWidgetApps)
+            val havenAllApps = (io.element.android.features.social.api.HavenApp.entries.map { io.element.android.features.social.api.HavenAppItem.Builtin(it) } + havenWidgetApps + havenGameApps)
                 .filter { havenAppPreferences.isShown(it.id) }
             val havenAppsBar = io.element.android.features.social.api.HavenAppsBarState(
                 allApps = havenAllApps,
-                // In the Apps menu's order (built-in apps, then widget apps), not the order they were pinned in, on both
+                // In the Apps menu's order (built-in apps, then widget apps, then game apps), not the order they were pinned in, on both
                 // Element's and SchildiChat's bars
                 pinnedApps = havenAllApps.filter { it.id in havenPinnedAppIds },
                 onOpenApp = { app -> callback.navigateToHavenApp(app.id) },
                 onSetPinned = { app, pinned -> sessionCoroutineScope.launch { havenAppsService.setPinned(app.id, pinned) } },
-                onRemoveWidgetApp = havenAppRemoval::request,
+                onRemoveApp = havenAppRemoval::request,
                 onGoToRoom = { roomId -> navigateToRoom(io.element.android.libraries.matrix.api.core.RoomId(roomId), null) },
             )
             val havenAppsEnabled = !havenAppPreferences.disabled

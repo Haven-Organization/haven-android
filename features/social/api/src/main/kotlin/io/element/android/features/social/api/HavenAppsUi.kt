@@ -6,6 +6,8 @@
 
 package io.element.android.features.social.api
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -37,6 +39,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,16 +60,18 @@ import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrixmedia.api.MediaRequestData
 import kotlinx.coroutines.delay
+import timber.log.Timber
 import kotlin.time.Duration.Companion.milliseconds
 
 /** What the home screen needs to show the Apps button and pinned apps. Provided through [LocalHavenAppsBar]. */
 data class HavenAppsBarState(
-    /** Every launchable app: built-in apps, then widget apps (like Haven Desktop's picker). */
+    /** Every launchable app: built-in apps, then widget apps, then game apps (like Haven Desktop's picker). */
     val allApps: List<HavenAppItem>,
     val pinnedApps: List<HavenAppItem>,
     val onOpenApp: (HavenAppItem) -> Unit,
     val onSetPinned: (HavenAppItem, Boolean) -> Unit,
-    val onRemoveWidgetApp: (HavenAppItem.Widget) -> Unit,
+    /** Removes a widget or game app (after a confirmation). */
+    val onRemoveApp: (HavenAppItem) -> Unit,
     val onGoToRoom: (String) -> Unit,
 )
 
@@ -118,7 +125,7 @@ fun HavenAppsButton(
     }
 }
 
-/** A pinned app's button. Long-press shows the app menu (unpin, and for widgets: go to room, remove). */
+/** A pinned app's button. Long-press shows the app menu (unpin, and for widgets and games: go to room, remove). */
 @Composable
 fun HavenPinnedAppButton(
     app: HavenAppItem,
@@ -144,6 +151,7 @@ fun HavenPinnedAppButton(
 fun havenAppName(app: HavenAppItem): String = when (app) {
     is HavenAppItem.Builtin -> stringResource(app.app.nameRes)
     is HavenAppItem.Widget -> app.name
+    is HavenAppItem.Game -> app.name
 }
 
 @Composable
@@ -156,6 +164,7 @@ fun HavenAppIcon(app: HavenAppItem, size: Dp, modifier: Modifier = Modifier, sha
             contentDescription = stringResource(app.app.nameRes),
             modifier = modifier.size(size).clip(shape),
         )
+        is HavenAppItem.Game -> GameIcon(app, size, shape, modifier)
         is HavenAppItem.Widget -> if (app.avatarUrl != null) {
             // The room name's initial underneath: shown while the avatar loads, or if it can't be loaded, instead of
             // an invisible (but still full-width) button.
@@ -204,6 +213,44 @@ fun HavenAppIcon(app: HavenAppItem, size: Dp, modifier: Modifier = Modifier, sha
     }
 }
 
+/** A game's own icon (from its data: URL), or else a game controller, like Haven Desktop. */
+@Composable
+private fun GameIcon(app: HavenAppItem.Game, size: Dp, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier) {
+    val bitmap = remember(app.icon) { app.icon?.let(::decodeDataUrlImage) }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = app.name,
+            contentScale = ContentScale.Crop,
+            // Pixel art (a small icon) stays sharp, like Desktop's gameIcon.ts
+            filterQuality = if (maxOf(bitmap.width, bitmap.height) <= 64) FilterQuality.None else FilterQuality.Low,
+            modifier = modifier.size(size).clip(shape),
+        )
+    } else {
+        Icon(
+            painter = painterResource(R.drawable.haven_app_game),
+            contentDescription = app.name,
+            tint = ElementTheme.colors.iconSecondary,
+            modifier = modifier.size(size),
+        )
+    }
+}
+
+/** Decodes a base64 `data:image/...` URL, or null if it can't be. */
+private fun decodeDataUrlImage(url: String): ImageBitmap? = runCatching {
+    val comma = url.indexOf(',')
+    if (!url.startsWith("data:image/") || comma < 0 || !url.substring(0, comma).endsWith(";base64")) return null
+    val bytes = Base64.decode(url.substring(comma + 1), Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+}.onFailure { Timber.w(it, "Couldn't decode a game icon") }.getOrNull()
+
+/** The room an app added from a room came from: (roomId, roomName), or null for a built-in app. */
+private fun HavenAppItem.originRoom(): Pair<String, String?>? = when (this) {
+    is HavenAppItem.Builtin -> null
+    is HavenAppItem.Widget -> roomId to roomName
+    is HavenAppItem.Game -> roomId to roomName
+}
+
 @Composable
 private fun HavenAppMenu(
     app: HavenAppItem,
@@ -221,13 +268,14 @@ private fun HavenAppMenu(
                 state.onSetPinned(app, !isPinned)
             },
         )
-        if (app is HavenAppItem.Widget) {
+        val origin = app.originRoom()
+        if (origin != null) {
             DropdownMenuItem(
-                text = { Text(goToRoomLabel(app.roomName)) },
+                text = { Text(goToRoomLabel(origin.second)) },
                 leadingIcon = { Icon(CompoundIcons.ArrowRight(), contentDescription = null) },
                 onClick = {
                     onDismiss()
-                    state.onGoToRoom(app.roomId)
+                    state.onGoToRoom(origin.first)
                 },
             )
             DropdownMenuItem(
@@ -235,7 +283,7 @@ private fun HavenAppMenu(
                 leadingIcon = { Icon(CompoundIcons.Delete(), contentDescription = null, tint = ElementTheme.colors.iconCriticalPrimary) },
                 onClick = {
                     onDismiss()
-                    state.onRemoveWidgetApp(app)
+                    state.onRemoveApp(app)
                 },
             )
         }

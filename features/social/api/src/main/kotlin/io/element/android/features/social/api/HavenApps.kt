@@ -31,9 +31,9 @@ enum class HavenApp(
     }
 }
 
-/** Anything shown in the Apps picker or pinned to a bar: a built-in app, or a room widget added to Apps. */
+/** Anything shown in the Apps picker or pinned to a bar: a built-in app, or a room widget or game added to Apps. */
 sealed interface HavenAppItem {
-    /** Shared with Haven Desktop: "social", or "widget:<roomId>/<widgetId>". */
+    /** Shared with Haven Desktop: "social", "widget:<roomId>/<widgetId>" or "game:<roomId>/<eventId>". */
     val id: String
 
     data class Builtin(val app: HavenApp) : HavenAppItem {
@@ -53,6 +53,22 @@ sealed interface HavenAppItem {
         override val id = widgetAppId(roomId, widgetId)
     }
 
+    /** A webxdc (or Flash) game shared as a file in a room: a link to its message, like Haven Desktop's game apps. */
+    data class Game(
+        val roomId: String,
+        val eventId: String,
+        /** The game's id (Desktop's webxdcGameId). */
+        val gameId: String,
+        val name: String,
+        /** A small copy of the game's icon, as a data:image/ URL. */
+        val icon: String?,
+        val flash: Boolean = false,
+        /** The room's name when added. */
+        val roomName: String?,
+    ) : HavenAppItem {
+        override val id = gameAppId(roomId, eventId)
+    }
+
     companion object {
         /** Haven Desktop's widget app id format. */
         fun widgetAppId(roomId: String, widgetId: String) = "widget:$roomId/$widgetId"
@@ -65,13 +81,26 @@ sealed interface HavenAppItem {
             if (slash <= 0 || slash == rest.length - 1) return null
             return rest.substring(0, slash) to rest.substring(slash + 1)
         }
+
+        /** Haven Desktop's game app id format. */
+        fun gameAppId(roomId: String, eventId: String) = "game:$roomId/$eventId"
+
+        /** Parses a game app id into (roomId, eventId). */
+        fun parseGameAppId(id: String): Pair<String, String>? {
+            if (!id.startsWith("game:")) return null
+            val rest = id.removePrefix("game:")
+            val slash = rest.indexOf('/')
+            if (slash <= 0 || slash == rest.length - 1) return null
+            return rest.substring(0, slash) to rest.substring(slash + 1)
+        }
     }
 }
 
 /**
- * Pinned apps and widget apps, stored in account data shared with Haven Desktop:
+ * Pinned apps, widget apps and game apps, stored in account data shared with Haven Desktop:
  * - `software.haven.pinned_apps`: `{"pinned": ["social", "widget:!room:hs/widgetId", ...]}`
  * - `software.haven.widget_apps`: `{"widgets": [{room_id, widget_id, room_name, state_types, content, sender}, ...]}`
+ * - `software.haven.game_apps`: `{"games": [{room_id, event_id, game_id, name, icon?, flash?, room_name?}, ...]}`
  */
 interface HavenAppsService {
     /** Pinned app ids, in pin order. Unknown ids (apps Android doesn't have) are kept. */
@@ -87,6 +116,15 @@ interface HavenAppsService {
 
     /** Removes a widget app and unpins it. */
     suspend fun removeWidgetApp(appId: String): Result<Unit>
+
+    /** Games the user added to Apps, in the order they were added. */
+    val gameApps: StateFlow<List<HavenAppItem.Game>>
+
+    /** Adds a game to Apps (replacing an older entry for the same message) and pins it, like Haven Desktop. */
+    suspend fun addGameApp(game: HavenAppItem.Game): Result<Unit>
+
+    /** Removes a game app and unpins it. */
+    suspend fun removeGameApp(appId: String): Result<Unit>
 
     /**
      * Brings the apps up to date (in the background, at most every so often): the lists from the account data, which
