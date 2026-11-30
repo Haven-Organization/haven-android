@@ -8,7 +8,10 @@ package io.element.android.features.widgets.impl.webxdc
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Parcelable
+import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -34,10 +37,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -68,15 +73,22 @@ import io.element.android.features.social.api.rememberHavenAppRemoval
 import io.element.android.features.social.api.savesWith
 import io.element.android.features.social.api.settingsOf
 import io.element.android.features.social.api.targetRoom
+import io.element.android.features.widgets.api.AppPopouts
 import io.element.android.features.widgets.api.GameAppAdder
 import io.element.android.features.widgets.api.GameInMessage
+import io.element.android.features.widgets.api.PopoutHost
+import io.element.android.features.widgets.api.PopoutTarget
 import io.element.android.features.widgets.api.WidgetsEntryPoint
 import io.element.android.features.widgets.api.isWebxdcFile
 import io.element.android.features.widgets.api.webxdcFallbackName
 import io.element.android.features.widgets.api.webxdcGameId
-import io.element.android.features.widgets.impl.ImmersiveMode
 import io.element.android.features.widgets.impl.R
 import io.element.android.features.widgets.impl.apps.HavenRooms
+import io.element.android.features.widgets.impl.apps.OpenApps
+import io.element.android.features.widgets.impl.apps.OpenElsewhere
+import io.element.android.features.widgets.impl.apps.PopoutFrame
+import io.element.android.features.widgets.impl.apps.letterTaskIcon
+import io.element.android.features.widgets.impl.apps.taskIcon
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
@@ -91,6 +103,7 @@ import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TextButton
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
+import io.element.android.libraries.designsystem.utils.OnLifecycleEvent
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.MatrixClient
@@ -128,9 +141,10 @@ private enum class SaveState { Idle, Saving, Saved, Failed }
 private enum class PlaceMenu { Saves, Moves }
 
 /**
- * A webxdc game, like Haven Desktop's, played full screen in a sandbox (see WebxdcSandbox): one of the user's Apps, or a
+ * A webxdc game, like Haven Desktop's, played in a sandbox (see WebxdcSandbox): one of the user's Apps, or a
  * .xdc file message (or a Flash .swf one, in a build with Ruffle: see WebxdcFlash). Played from its message, its moves are
  * in the room and its save in the player's account. Played from Apps, they're where the player chose, in the "..." menu.
+ * Can be popped out into a window of its own.
  */
 @ContributesNode(SessionScope::class)
 @AssistedInject
@@ -147,6 +161,8 @@ class WebxdcNode(
     private val manager: GameManager,
     private val rooms: HavenRooms,
     private val adder: GameAppAdder,
+    private val openApps: OpenApps,
+    private val popouts: AppPopouts,
 ) : Node(buildContext, plugins = plugins) {
     sealed interface Inputs : NodeInputs, Parcelable {
         @Parcelize
@@ -159,10 +175,21 @@ class WebxdcNode(
     private val inputs = inputs<Inputs>()
     private val callback: WidgetsEntryPoint.Callback = callback()
 
+    /** The window it's in, when it has one of its own. */
+    private val popout: PopoutHost? = plugins.filterIsInstance<PopoutHost>().firstOrNull()
+    private val owner = OpenApps.Owner(
+        target = when (val i = inputs) {
+            is Inputs.Message -> PopoutTarget.GameMessage(i.roomId, i.eventId)
+            is Inputs.App -> PopoutTarget.App(i.appId, isGame = true)
+        },
+        isPopout = popout != null,
+    )
+
     @Composable
     override fun View(modifier: Modifier) {
         val scope = rememberCoroutineScope()
-        var fullscreen by remember { mutableStateOf(false) }
+        val viewContext = LocalContext.current
+        var menuOpen by remember { mutableStateOf(false) }
         var saveState by remember { mutableStateOf(SaveState.Idle) }
         var closing by remember { mutableStateOf(false) }
         var paused by remember { mutableStateOf(false) }
@@ -194,6 +221,9 @@ class WebxdcNode(
         val movesPlace = message?.let { GameMoves.Room(it.roomId.value, it.eventId.value) } ?: openApp?.movesWith(settings) ?: GameMoves.None
         val savesPlace = if (message != null) GameSaves.Account else savesWith(settings)
 
+        // By its save: the same game can be open from its message and from Apps
+        val claim = openApps.claim(game?.let { gameSaveSlot(it.archive.saveKey, savesPlace) }, owner)
+
         // The page relaying the game's messages; set once it has sent one.
         val replyProxy = remember { arrayOfNulls<JavaScriptReplyProxy>(1) }
         val currentApp by rememberUpdatedState(openApp)
@@ -223,9 +253,9 @@ class WebxdcNode(
                 }
             }
         }
-        val run by produceState<RunState>(RunState.Starting, game, movesPlace, savesPlace, paused, attempt) {
+        val run by produceState<RunState>(RunState.Starting, game, movesPlace, savesPlace, paused, attempt, claim.isHeld) {
             value = RunState.Starting
-            if (game == null || paused) return@produceState
+            if (game == null || paused || !claim.isHeld) return@produceState
             val moves = manager.startMoves(movesPlace, game.archive.saveKey, game.name)
             var session: WebxdcSession? = null
             replyProxy[0] = null
@@ -259,8 +289,6 @@ class WebxdcNode(
                     onUnkeptMove = { local ->
                         currentApp?.takeUnless { it.flash }?.let { current ->
                             scope.launch {
-                                // The question can't be seen well over a game that fills the screen
-                                fullscreen = false
                                 manager.offerToKeepMoves(current, local, prompts, pause)
                             }
                         }
@@ -320,48 +348,33 @@ class WebxdcNode(
                 callback.onDone()
             }
         }
-        ImmersiveMode(enabled = fullscreen)
-        BackHandler(enabled = fullscreen) { fullscreen = false }
-        BackHandler(enabled = !fullscreen) { close() }
         val name = app?.name ?: game?.name ?: stringResource(R.string.webxdc_game)
-        Scaffold(
-            modifier = modifier,
-            topBar = {
-                if (!fullscreen) {
-                    TopAppBar(
-                        titleStr = name,
-                        navigationIcon = { BackButton(onClick = ::close) },
-                        actions = {
-                            if (ready != null) {
-                                TextButton(
-                                    text = stringResource(
-                                        when (saveState) {
-                                            SaveState.Idle -> R.string.webxdc_save
-                                            SaveState.Saving -> R.string.webxdc_saving
-                                            SaveState.Saved -> R.string.webxdc_saved
-                                            SaveState.Failed -> R.string.webxdc_save_failed
-                                        }
-                                    ),
-                                    enabled = saveState != SaveState.Saving,
-                                    onClick = {
-                                        saveState = SaveState.Saving
-                                        scope.launch { saveState = if (ready.session.saveNow()) SaveState.Saved else SaveState.Failed }
-                                    },
-                                )
-                                IconButton(onClick = { fullscreen = true }) {
-                                    Icon(CompoundIcons.Expand(), contentDescription = stringResource(R.string.widgets_fullscreen))
-                                }
-                            }
-                            GameMenu(openApp, settings, game, prompts, pause)
-                        },
-                    )
-                }
-            },
-        ) { padding ->
-            Box(Modifier.padding(padding).fillMaxSize()) {
+        val saveButton: @Composable () -> Unit = {
+            if (ready != null) {
+                TextButton(
+                    text = stringResource(
+                        when (saveState) {
+                            SaveState.Idle -> R.string.webxdc_save
+                            SaveState.Saving -> R.string.webxdc_saving
+                            SaveState.Saved -> R.string.webxdc_saved
+                            SaveState.Failed -> R.string.webxdc_save_failed
+                        }
+                    ),
+                    enabled = saveState != SaveState.Saving,
+                    onClick = {
+                        saveState = SaveState.Saving
+                        scope.launch { saveState = if (ready.session.saveNow()) SaveState.Saved else SaveState.Failed }
+                    },
+                )
+            }
+        }
+        val content: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize()) {
                 val loadState = load
                 val runState = run
+                val elsewhere = claim.elsewhere
                 when {
+                    elsewhere != null -> OpenElsewhere(onShow = { popouts.open(viewContext, matrixClient.sessionId, elsewhere) })
                     loadState is LoadState.Problem -> Problem(
                         title = loadState.title?.let { stringResource(it) },
                         text = stringResource(loadState.message, app?.name ?: name, app?.origin?.roomName ?: stringResource(R.string.games_its_room)),
@@ -380,17 +393,69 @@ class WebxdcNode(
                     ready != null -> key(ready) { GameWebView(ready, onReplyProxy = { replyProxy[0] = it }) }
                     else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
-                if (fullscreen) {
-                    IconButton(
-                        onClick = { fullscreen = false },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                    ) {
-                        Icon(CompoundIcons.Collapse(), contentDescription = stringResource(R.string.widgets_exit_fullscreen))
-                    }
-                }
+            }
+        }
+        if (popout != null) {
+            val icon by produceState<Bitmap?>(null, game, app?.icon, name) { value = withContext(Dispatchers.Default) { taskIconOf(game, app, name) } }
+            LaunchedEffect(name, icon) { icon?.let { popout.describe(name, it) } }
+            PopoutFrame(
+                title = name,
+                icon = icon,
+                hideSystemBars = true,
+                keepMenu = menuOpen || saveState == SaveState.Saving,
+                // So that closing it then loses nothing
+                onMenuShown = { scope.launch { ready?.session?.saveNow() } },
+                onClose = ::close,
+                actions = {
+                    saveButton()
+                    GameMenu(openApp, settings, game, prompts, pause, onOpenChange = { menuOpen = it })
+                },
+                modifier = modifier,
+                content = content,
+            )
+        } else {
+            BackHandler { close() }
+            Scaffold(
+                modifier = modifier,
+                topBar = {
+                    TopAppBar(
+                        titleStr = name,
+                        navigationIcon = { BackButton(onClick = ::close) },
+                        actions = {
+                            saveButton()
+                            if (ready != null) {
+                                IconButton(
+                                    onClick = {
+                                        if (!closing) {
+                                            closing = true
+                                            scope.launch {
+                                                // Saved and stopped first: it goes on in the window from there
+                                                pause.stop()
+                                                popouts.open(viewContext, matrixClient.sessionId, owner.target)
+                                                callback.onDone()
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(CompoundIcons.PopOut(), contentDescription = stringResource(R.string.popout_open))
+                                }
+                            }
+                            GameMenu(openApp, settings, game, prompts, pause, onOpenChange = {})
+                        },
+                    )
+                },
+            ) { padding ->
+                Box(Modifier.padding(padding)) { content() }
             }
         }
         HavenAppPromptsHost(prompts)
+    }
+
+    /** What the window of the game is shown with in the app switcher. */
+    private fun taskIconOf(game: LoadedGame?, app: GameApp?, name: String): Bitmap {
+        val bytes = game?.archive?.icon
+            ?: app?.icon?.takeIf { it.startsWith("data:image/") && ";base64," in it }?.let { runCatching { Base64.decode(it.substringAfter(','), Base64.DEFAULT) }.getOrNull() }
+        return bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let(::taskIcon) ?: letterTaskIcon(name)
     }
 
     private fun readArchive(flash: Boolean, file: File, name: String): WebxdcArchive =
@@ -471,11 +536,12 @@ class WebxdcNode(
 
     /** The top bar's menu: where the game's save and moves are, the way to its room, resetting it, and its place in Apps. */
     @Composable
-    private fun GameMenu(app: GameApp?, settings: AppSettings, game: LoadedGame?, prompts: HavenAppPrompts, pause: GamePause) {
+    private fun GameMenu(app: GameApp?, settings: AppSettings, game: LoadedGame?, prompts: HavenAppPrompts, pause: GamePause, onOpenChange: (Boolean) -> Unit) {
         val scope = rememberCoroutineScope()
         var expanded by remember { mutableStateOf(false) }
         var placeMenu by remember { mutableStateOf<PlaceMenu?>(null) }
         var busy by remember { mutableStateOf(false) }
+        LaunchedEffect(expanded, placeMenu, busy) { onOpenChange(expanded || placeMenu != null || busy) }
         val gameApps by appsService.gameApps.collectAsState()
         val appsDisabled = appsService.appPreferences.collectAsState().value.disabled
         val removal = rememberHavenAppRemoval(appsService)
@@ -602,6 +668,15 @@ class WebxdcNode(
     @Composable
     private fun GameWebView(ready: RunState.Running, onReplyProxy: (JavaScriptReplyProxy) -> Unit) {
         val isLight = ElementTheme.isLightTheme
+        // Left for another app: it's paused, and goes on when it's back
+        var webView by remember { mutableStateOf<WebView?>(null) }
+        OnLifecycleEvent { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> webView?.onPause()
+                Lifecycle.Event.ON_START -> webView?.onResume()
+                else -> Unit
+            }
+        }
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
@@ -640,6 +715,7 @@ class WebxdcNode(
                         ready.session.handle(json)
                     }
                     loadUrl("$HOST_ORIGIN/")
+                    webView = this
                 }
             },
             onRelease = { it.destroy() },

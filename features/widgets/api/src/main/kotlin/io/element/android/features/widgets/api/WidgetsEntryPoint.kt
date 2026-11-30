@@ -24,6 +24,9 @@ interface WidgetsEntryPoint : FeatureEntryPoint {
     /** A widget or game in the user's Apps, full screen. */
     fun createAppNode(parentNode: Node, buildContext: BuildContext, appId: String, isGame: Boolean, callback: Callback): Node
 
+    /** A widget or game in a window of its own (see AppPopouts). */
+    fun createPopoutNode(parentNode: Node, buildContext: BuildContext, target: PopoutTarget, callback: Callback, host: PopoutHost): Node
+
     /** Haven: a webxdc game (a .xdc file message), full screen. */
     fun createWebxdcNode(parentNode: Node, buildContext: BuildContext, roomId: RoomId, eventId: EventId, callback: Callback): Node
 

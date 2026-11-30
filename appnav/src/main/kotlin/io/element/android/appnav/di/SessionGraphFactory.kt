@@ -12,4 +12,12 @@ import io.element.android.libraries.matrix.api.MatrixClient
 
 interface SessionGraphFactory {
     fun create(client: MatrixClient): Any
+
+    /**
+     * Haven: the session's graph, the same for everything that has it at a time: the main window, and those of the apps
+     * popped out of it. [release] it when done.
+     */
+    fun acquire(client: MatrixClient): Any = create(client)
+
+    fun release(client: MatrixClient) = Unit
 }

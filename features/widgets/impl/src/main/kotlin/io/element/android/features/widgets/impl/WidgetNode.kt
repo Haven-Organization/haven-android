@@ -10,6 +10,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Parcelable
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -19,7 +21,6 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,9 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.plugin.Plugin
@@ -72,13 +70,21 @@ import io.element.android.features.social.api.rememberHavenAppRemoval
 import io.element.android.features.social.api.roomIdWith
 import io.element.android.features.social.api.widgetNeedsRoom
 import io.element.android.features.social.api.widgetOrigin
+import io.element.android.features.widgets.api.AppPopouts
+import io.element.android.features.widgets.api.PopoutHost
+import io.element.android.features.widgets.api.PopoutTarget
 import io.element.android.features.widgets.api.WidgetsEntryPoint
 import io.element.android.features.widgets.impl.apps.HavenHttp
+import io.element.android.features.widgets.impl.apps.OpenApps
+import io.element.android.features.widgets.impl.apps.OpenElsewhere
+import io.element.android.features.widgets.impl.apps.PopoutFrame
 import io.element.android.features.widgets.impl.apps.RoomlessWidgetDriver
 import io.element.android.features.widgets.impl.apps.WidgetAppStatus
 import io.element.android.features.widgets.impl.apps.WidgetManager
 import io.element.android.features.widgets.impl.apps.WidgetRoomSheet
 import io.element.android.features.widgets.impl.apps.WidgetUpdate
+import io.element.android.features.widgets.impl.apps.letterTaskIcon
+import io.element.android.features.widgets.impl.apps.taskIcon
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
@@ -99,6 +105,7 @@ import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetDriver
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetSettings
@@ -137,7 +144,7 @@ private sealed interface WidgetLoadState {
 
 /**
  * A widget, running through the Matrix widget API: a room's, or one of the user's Apps (like Haven Desktop's widget app
- * page), in the room the user chose for it or without one. Can go full screen.
+ * page), in the room the user chose for it or without one. Can be popped out into a window of its own.
  */
 @ContributesNode(SessionScope::class)
 @AssistedInject
@@ -150,6 +157,8 @@ class WidgetNode(
     private val appsService: HavenAppsService,
     private val manager: WidgetManager,
     private val http: HavenHttp,
+    private val openApps: OpenApps,
+    private val popouts: AppPopouts,
 ) : Node(buildContext, plugins = plugins) {
     sealed interface Inputs : NodeInputs, Parcelable {
         @Parcelize
@@ -162,12 +171,24 @@ class WidgetNode(
     private val inputs = inputs<Inputs>()
     private val callback: WidgetsEntryPoint.Callback = callback()
 
+    /** The window it's in, when it has one of its own. */
+    private val popout: PopoutHost? = plugins.filterIsInstance<PopoutHost>().firstOrNull()
+    private val owner = OpenApps.Owner(
+        target = when (val i = inputs) {
+            is Inputs.RoomWidget -> PopoutTarget.RoomWidget(i.roomId, i.widgetId)
+            is Inputs.App -> PopoutTarget.App(i.appId, isGame = false)
+        },
+        isPopout = popout != null,
+    )
+
     @Composable
     override fun View(modifier: Modifier) {
         val scope = rememberCoroutineScope()
         var consentGiven by remember { mutableStateOf(false) }
         var pendingCapabilities by remember { mutableStateOf<Pair<List<String>, CompletableDeferred<Boolean>>?>(null) }
-        var fullscreen by remember { mutableStateOf(false) }
+        val viewContext = LocalContext.current
+        val claim = openApps.claim(owner.target.key, owner)
+        var menuOpen by remember { mutableStateOf(false) }
         var attempt by remember { mutableIntStateOf(0) }
         val prompts = rememberHavenAppPrompts()
         var choosingRoom by remember { mutableStateOf(false) }
@@ -194,7 +215,6 @@ class WidgetNode(
             val current = app ?: return
             if (choosingRoom) return
             choosingRoom = true
-            fullscreen = false
             scope.launch {
                 try {
                     manager.chooseRoom(current, prompts, needed = true)
@@ -203,8 +223,9 @@ class WidgetNode(
                 }
             }
         }
-        val state by produceState<WidgetLoadState>(WidgetLoadState.Loading, consentGiven, clientTheme, attempt, app?.contentJson, roomId) {
+        val state by produceState<WidgetLoadState>(WidgetLoadState.Loading, consentGiven, clientTheme, attempt, app?.contentJson, roomId, claim.isHeld) {
             value = WidgetLoadState.Loading
+            if (!claim.isHeld) return@produceState
             when (val i = inputs) {
                 is Inputs.RoomWidget -> {
                     val widget = roomWidgets.get(i.roomId, i.widgetId)
@@ -246,33 +267,15 @@ class WidgetNode(
         }
         var answered by remember { mutableIntStateOf(0) }
         val update by produceState<WidgetUpdate?>(null, app, state, answered) { value = app?.let { manager.updateToAsk(it) } }
-        ImmersiveMode(enabled = fullscreen)
-        BackHandler(enabled = fullscreen) { fullscreen = false }
         val widgetName = item?.name ?: when (val s = state) {
             is WidgetLoadState.Ready -> s.widget.name
             is WidgetLoadState.NeedsConsent -> s.widget.name
             else -> stringResource(R.string.widgets_widget)
         }
-        Scaffold(
-            modifier = modifier,
-            topBar = {
-                if (!fullscreen) {
-                    TopAppBar(
-                        titleStr = widgetName,
-                        navigationIcon = { BackButton(onClick = callback::onDone) },
-                        actions = {
-                            IconButton(onClick = { fullscreen = true }) {
-                                Icon(CompoundIcons.Expand(), contentDescription = stringResource(R.string.widgets_fullscreen))
-                            }
-                            WidgetMenu(item, prompts)
-                        },
-                    )
-                }
-            },
-        ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize()) {
+        val content: @Composable () -> Unit = {
+            Column(Modifier.fillMaxSize()) {
                 val pendingUpdate = update
-                if (app != null && pendingUpdate != null && !fullscreen) {
+                if (app != null && pendingUpdate != null) {
                     UpdateNotice(
                         app = app,
                         update = pendingUpdate,
@@ -286,7 +289,10 @@ class WidgetNode(
                     )
                 }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    when (val s = state) {
+                    val elsewhere = claim.elsewhere
+                    if (elsewhere != null) {
+                        OpenElsewhere(onShow = { popouts.open(viewContext, matrixClient.sessionId, elsewhere) })
+                    } else when (val s = state) {
                         WidgetLoadState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                         WidgetLoadState.NotJoined -> Message(stringResource(R.string.widgets_not_joined))
                         WidgetLoadState.Removed -> Message(stringResource(R.string.widgets_removed))
@@ -315,15 +321,45 @@ class WidgetNode(
                             WidgetWebView(s, onChooseRoom = if (appId != null) ::askForRoom else null)
                         }
                     }
-                    if (fullscreen) {
-                        IconButton(
-                            onClick = { fullscreen = false },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                        ) {
-                            Icon(CompoundIcons.Collapse(), contentDescription = stringResource(R.string.widgets_exit_fullscreen))
-                        }
-                    }
                 }
+            }
+        }
+        if (popout != null) {
+            val icon by produceState<Bitmap?>(null, item, widgetName) { value = withContext(Dispatchers.IO) { taskIconOf(item, widgetName) } }
+            LaunchedEffect(widgetName, icon) { icon?.let { popout.describe(widgetName, it) } }
+            PopoutFrame(
+                title = widgetName,
+                icon = icon,
+                hideSystemBars = false,
+                keepMenu = menuOpen,
+                onMenuShown = {},
+                onClose = popout::close,
+                actions = { WidgetMenu(item, prompts, onOpenChange = { menuOpen = it }) },
+                modifier = modifier,
+                content = content,
+            )
+        } else {
+            Scaffold(
+                modifier = modifier,
+                topBar = {
+                    TopAppBar(
+                        titleStr = widgetName,
+                        navigationIcon = { BackButton(onClick = callback::onDone) },
+                        actions = {
+                            IconButton(
+                                onClick = {
+                                    popouts.open(viewContext, matrixClient.sessionId, owner.target)
+                                    callback.onDone()
+                                },
+                            ) {
+                                Icon(CompoundIcons.PopOut(), contentDescription = stringResource(R.string.popout_open))
+                            }
+                            WidgetMenu(item, prompts, onOpenChange = {})
+                        },
+                    )
+                },
+            ) { padding ->
+                Box(Modifier.padding(padding)) { content() }
             }
         }
         pendingCapabilities?.let { (descriptions, answer) ->
@@ -343,6 +379,16 @@ class WidgetNode(
             )
         }
         HavenAppPromptsHost(prompts)
+    }
+
+    /** What the window of the widget is shown with in the app switcher. */
+    private suspend fun taskIconOf(item: HavenAppItem.Widget?, name: String): Bitmap {
+        val avatarUrl = item?.avatarUrl ?: (inputs as? Inputs.RoomWidget)?.let { roomWidgets.get(it.roomId, it.widgetId)?.avatarUrl }
+        val bitmap = item?.iconFile?.let { BitmapFactory.decodeFile(it) }
+            ?: avatarUrl?.takeIf { it.startsWith("mxc://") }?.let { url ->
+                matrixClient.matrixMediaLoader.loadMediaThumbnail(MediaSource(url), 192, 192).getOrNull()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            }
+        return bitmap?.let(::taskIcon) ?: letterTaskIcon(name)
     }
 
     private suspend fun runInRoom(
@@ -476,10 +522,11 @@ class WidgetNode(
 
     /** The top bar's menu: the room it runs in (for an app), the way there, and its place in Apps. */
     @Composable
-    private fun WidgetMenu(item: HavenAppItem.Widget?, prompts: HavenAppPrompts) {
+    private fun WidgetMenu(item: HavenAppItem.Widget?, prompts: HavenAppPrompts, onOpenChange: (Boolean) -> Unit) {
         val scope = rememberCoroutineScope()
         var expanded by remember { mutableStateOf(false) }
         var showRooms by remember { mutableStateOf(false) }
+        LaunchedEffect(expanded, showRooms) { onOpenChange(expanded || showRooms) }
         val widgetApps by appsService.widgetApps.collectAsState()
         val settings by appsService.appSettings.collectAsState()
         val appsDisabled = appsService.appPreferences.collectAsState().value.disabled
@@ -703,21 +750,7 @@ private fun substituteDataTemplates(widget: WidgetToRun, theme: String): String 
 
 private fun hostOf(url: String) = runCatching { android.net.Uri.parse(url).host }.getOrNull() ?: url
 
-/** Hides the system bars while [enabled] (widget full screen). */
-@Composable
-internal fun ImmersiveMode(enabled: Boolean) {
-    val activity = LocalContext.current.findActivity() ?: return
-    DisposableEffect(enabled) {
-        val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        if (enabled) {
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        }
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

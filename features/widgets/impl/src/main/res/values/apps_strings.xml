@@ -138,4 +138,10 @@
     <string name="widgets_openid_title">Share your identity?</string>
     <string name="widgets_openid_text">%1$s wants to verify who you are. Your user ID is shared with %2$s.</string>
     <string name="widgets_go_to">Go to %1$s</string>
+    <string name="popout_open">Pop out</string>
+    <string name="popout_close">Close window</string>
+    <string name="popout_hint">Press Back twice for menu</string>
+    <string name="popout_back_again">Back again for menu</string>
+    <string name="popout_elsewhere">This is open in its own window.</string>
+    <string name="popout_show">Show window</string>
 </resources>

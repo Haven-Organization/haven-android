@@ -47,7 +47,7 @@ import kotlinx.parcelize.Parcelize
 class LoggedInAppScopeFlowNode(
     @Assisted buildContext: BuildContext,
     @Assisted plugins: List<Plugin>,
-    sessionGraphFactory: SessionGraphFactory,
+    private val sessionGraphFactory: SessionGraphFactory,
     private val imageLoaderHolder: ImageLoaderHolder,
 ) : ParentNode<LoggedInAppScopeFlowNode.NavTarget>(
     navModel = PermanentNavModel(
@@ -73,7 +73,7 @@ class LoggedInAppScopeFlowNode(
     ) : NodeInputs
 
     private val inputs: Inputs = inputs()
-    override val graph = sessionGraphFactory.create(inputs.matrixClient)
+    override val graph = sessionGraphFactory.acquire(inputs.matrixClient) // Haven: shared with apps popped out
 
     override fun onBuilt() {
         super.onBuilt()
@@ -81,6 +81,7 @@ class LoggedInAppScopeFlowNode(
             onResume = {
                 SingletonImageLoader.setUnsafe(imageLoaderHolder.get(inputs.matrixClient))
             },
+            onDestroy = { sessionGraphFactory.release(inputs.matrixClient) }, // Haven
         )
     }
 

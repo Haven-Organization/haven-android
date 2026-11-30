@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Haven: what the app switcher calls the windows of popped out apps -->
+<resources>
+    <string name="haven_popout_game">Game</string>
+    <string name="haven_popout_widget">Widget</string>
+</resources>

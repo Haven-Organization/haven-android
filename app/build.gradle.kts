@@ -398,6 +398,8 @@ dependencies {
     "gplayImplementation"(libs.maplibre.compose.location.runtime.gms)
 
     implementation(libs.appyx.core)
+    implementation(libs.coil) // Haven
+    implementation(projects.libraries.matrixmedia.api) // Haven
     implementation(libs.androidx.splash)
     implementation(libs.androidx.core)
     implementation(libs.androidx.corektx)

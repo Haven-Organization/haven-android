@@ -131,6 +131,26 @@
           Element links are declared in an activity-alias of MainActivity, which can be disabled.
           See BuildTimeConfig.ELEMENT_LINKS_ENABLED and BuildTimeConfig.ELEMENT_MOBILE_LINK_PATH.
         -->
+        <!-- Haven: widgets and games in windows of their own -->
+        <activity
+            android:name=".popout.HavenGamePopoutActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:label="@string/haven_popout_game"
+            android:taskAffinity="${applicationId}.popout"
+            android:theme="@style/Theme.ElementX"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".popout.HavenWidgetPopoutActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:label="@string/haven_popout_widget"
+            android:taskAffinity="${applicationId}.popout"
+            android:theme="@style/Theme.ElementX"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity-alias
             android:name=".ElementLinksActivity"
             android:enabled="${elementLinksEnabled}"
