@@ -3,6 +3,8 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
+import extension.BundleAppsTask
+import extension.havenBundledApps
 import extension.setupDependencyInjection
 
 plugins {
@@ -15,6 +17,20 @@ android {
 }
 
 setupDependencyInjection()
+
+// Haven: the widgets and games built into the app, when the build has any (HAVEN_BUNDLED_APPS, see plugins' extension/BundledApps.kt)
+val bundledAppsFolder = havenBundledApps()
+if (bundledAppsFolder != null) {
+    val bundleApps = tasks.register<BundleAppsTask>("bundleApps") {
+        folder.set(bundledAppsFolder)
+        outputDirectory.set(layout.buildDirectory.dir("generated/haven/bundledApps"))
+    }
+    androidComponents {
+        onVariants { variant ->
+            variant.sources.assets?.addGeneratedSourceDirectory(bundleApps, BundleAppsTask::outputDirectory)
+        }
+    }
+}
 
 dependencies {
     api(projects.features.social.api)

@@ -10,6 +10,7 @@ import android.content.Context
 import io.element.android.features.social.api.AppSettings
 import io.element.android.features.social.api.GameApp
 import io.element.android.features.social.api.GameMoves
+import io.element.android.features.social.api.GameSource
 import io.element.android.features.social.api.HavenAccountDataStore
 import io.element.android.features.social.api.HavenGameData
 import io.element.android.features.social.api.WidgetApp
@@ -17,6 +18,7 @@ import io.element.android.features.social.api.WidgetRoom
 import io.element.android.features.social.api.movesWith
 import io.element.android.features.social.api.newWidgetAppId
 import io.element.android.features.social.api.roomIdWith
+import io.element.android.features.social.api.saveKeyWith
 import io.element.android.features.social.api.settingsOf
 import io.element.android.features.social.api.widgetNeedsRoom
 import io.element.android.features.social.api.widgetOrigin
@@ -252,7 +254,14 @@ class DefaultHavenAppsService(
         val ids = settingsContent?.optJSONObject("apps")?.keys()?.asSequence()?.toList().orEmpty()
         _appSettings.value = ids.associateWith { HavenAppsCodec.settings(settingsContent, it) }
         _widgetApps.value = (bundled.widgets + HavenAppsCodec.storedWidgets(widgetsContent, oldWidgets).mapNotNull(HavenAppsCodec::widget)).map { it.toItem() }
-        _gameApps.value = (bundled.games + HavenAppsCodec.storedGames(gamesContent, oldGames).mapNotNull(HavenAppsCodec::game)).map { HavenAppItem.Game(it) }
+        val added = HavenAppsCodec.storedGames(gamesContent, oldGames).mapNotNull(HavenAppsCodec::game)
+        _gameApps.value = (bundledNotAdded(added) + added).map { HavenAppItem.Game(it) }
+    }
+
+    /** The bundled games, without those the user has in their apps already. */
+    private fun bundledNotAdded(added: List<GameApp>): List<GameApp> = bundled.games.filter { game ->
+        val saveKey = game.saveKeyWith(HavenAppsCodec.settings(settingsContent, game.id))
+        added.none { saveKey != null && it.saveKey == saveKey || game.source is GameSource.Mxc && it.source == game.source }
     }
 
     /** Changes the stored widgets. [change] returns null to leave them as they are. */

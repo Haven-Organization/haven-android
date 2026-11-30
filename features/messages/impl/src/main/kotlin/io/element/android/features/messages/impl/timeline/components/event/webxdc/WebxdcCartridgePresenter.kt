@@ -106,7 +106,7 @@ class WebxdcCartridgePresenter(
         val roomId = room.roomId.value
         val removal = rememberHavenAppRemoval(appsService)
         val prompts = rememberHavenAppPrompts()
-        val apps = remember(gameApps) { gameApps.map { it.app }.toImmutableList() }
+        val apps = remember(gameApps) { gameApps.map { it.app }.filter { !it.bundled }.toImmutableList() }
         val name = cover?.cover?.name ?: webxdcFallbackName(content.filename) ?: content.filename
         // Like Desktop: a Flash movie has no name or icon of its own, so it's only downloaded to play.
         val flash = remember(content) { !isWebxdcFile(content.filename, content.mimeType) && isFlashFile(content.filename, content.mimeType) }

@@ -15,7 +15,9 @@ import io.element.android.features.social.api.widgetTemplate
 import org.json.JSONObject
 import timber.log.Timber
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.net.URLDecoder
+import java.security.MessageDigest
 
 /** The folder of the app's assets with the bundled apps: bundled.json, and the files it names. */
 internal const val BUNDLED_APPS_ASSETS = "haven_apps"
@@ -28,12 +30,33 @@ internal class BundledApps(val widgets: List<WidgetApp>, val games: List<GameApp
     companion object {
         fun read(context: Context): BundledApps = try {
             val text = context.assets.open("$BUNDLED_APPS_ASSETS/bundled.json").use { it.readBytes().decodeToString() }
-            parse(JSONObject(text)) { path -> context.assets.open("$BUNDLED_APPS_ASSETS/$path").use { it.readBytes() } }
+            val bundled = parse(JSONObject(text)) { path -> context.assets.open("$BUNDLED_APPS_ASSETS/$path").use { it.readBytes() } }
+            BundledApps(bundled.widgets, bundled.games.map { it.withSaveKey(context) })
         } catch (_: FileNotFoundException) {
             BundledApps(emptyList(), emptyList())
         } catch (e: Exception) {
             Timber.w(e, "Couldn't read the bundled apps")
             BundledApps(emptyList(), emptyList())
+        }
+
+        /** [this] with a hash of its file, for a game in the assets: what says which of the user's games is the same one. */
+        private fun GameApp.withSaveKey(context: Context): GameApp {
+            val path = (source as? GameSource.Web)?.url?.takeIf(::isAsset) ?: return this
+            return try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                context.assets.open("$BUNDLED_APPS_ASSETS/$path").use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        digest.update(buffer, 0, read)
+                    }
+                }
+                copy(saveKey = digest.digest().copyOf(16).joinToString("") { "%02x".format(it) })
+            } catch (e: IOException) {
+                Timber.w(e, "Couldn't read a bundled game")
+                this
+            }
         }
 
         fun parse(json: JSONObject, readAsset: (String) -> ByteArray): BundledApps {

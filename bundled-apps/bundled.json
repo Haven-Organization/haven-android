@@ -1,0 +1,11 @@
+{
+    "bundled": [
+        {
+            "id": "crappybird",
+            "type": "game",
+            "name": "CrappyBird",
+            "url": "games/CrappyBird_1.5.0.xdc",
+            "icon": "games/CrappyBird.png"
+        }
+    ]
+}

@@ -548,7 +548,7 @@ class WebxdcNode(
         HavenAppRemovalDialogs(removal)
         val message = inputs as? Inputs.Message
         val added = if (message != null) {
-            gameApps.map { it.app }.findFor(message.roomId.value, message.eventId.value, game?.message?.plainUrl, game?.archive?.saveKey)
+            gameApps.map { it.app }.filter { !it.bundled }.findFor(message.roomId.value, message.eventId.value, game?.message?.plainUrl, game?.archive?.saveKey)
         } else {
             app
         }

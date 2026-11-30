@@ -26,6 +26,8 @@ env:
   # Ruffle, the Flash player, built into every release for Flash games (see docs/haven-flash.md); the same version as
   # Haven Desktop's releases.
   HAVEN_RUFFLE: "0.7.1"
+  # Apps everyone gets with a release (see docs/haven-bundled-apps.md).
+  HAVEN_BUNDLED_APPS: bundled-apps
 
 jobs:
   release:
