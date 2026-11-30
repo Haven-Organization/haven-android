@@ -1,0 +1,109 @@
+/*
+ * Copyright (c) 2026 Haven
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+package io.element.android.features.social.impl.data
+
+import android.content.Context
+import android.util.Base64
+import io.element.android.features.social.api.GameApp
+import io.element.android.features.social.api.GameSource
+import io.element.android.features.social.api.WidgetApp
+import io.element.android.features.social.api.widgetTemplate
+import org.json.JSONObject
+import timber.log.Timber
+import java.io.FileNotFoundException
+import java.net.URLDecoder
+
+/** The folder of the app's assets with the bundled apps: bundled.json, and the files it names. */
+internal const val BUNDLED_APPS_ASSETS = "haven_apps"
+
+/**
+ * Haven: the widgets and games everyone gets with the app, like Haven Desktop's `haven.apps.bundled` (its bundledApps.ts),
+ * in the same format. See docs/haven-bundled-apps.md.
+ */
+internal class BundledApps(val widgets: List<WidgetApp>, val games: List<GameApp>) {
+    companion object {
+        fun read(context: Context): BundledApps = try {
+            val text = context.assets.open("$BUNDLED_APPS_ASSETS/bundled.json").use { it.readBytes().decodeToString() }
+            parse(JSONObject(text)) { path -> context.assets.open("$BUNDLED_APPS_ASSETS/$path").use { it.readBytes() } }
+        } catch (_: FileNotFoundException) {
+            BundledApps(emptyList(), emptyList())
+        } catch (e: Exception) {
+            Timber.w(e, "Couldn't read the bundled apps")
+            BundledApps(emptyList(), emptyList())
+        }
+
+        fun parse(json: JSONObject, readAsset: (String) -> ByteArray): BundledApps {
+            val entries = json.optJSONArray("bundled") ?: return BundledApps(emptyList(), emptyList())
+            val ids = HashSet<String>()
+            val widgets = ArrayList<WidgetApp>()
+            val games = ArrayList<GameApp>()
+            for (i in 0 until entries.length()) {
+                val e = entries.optJSONObject(i)
+                val id = e?.text("id")
+                val game = if (id != null && e.opt("type") == "game") game(id, e, readAsset) else null
+                val widget = if (id != null && e.opt("type") == "widget") widget(id, e) else null
+                if (id == null || game == null && widget == null || !ids.add(id)) {
+                    Timber.w("Ignoring entry %d of the bundled apps, which isn't a widget or game", i)
+                    continue
+                }
+                game?.let { games += it }
+                widget?.let { widgets += it }
+            }
+            return BundledApps(widgets, games)
+        }
+
+        private fun JSONObject.text(key: String): String? = (opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+        private fun isWeb(url: String) = url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+
+        /** Whether it's a path in the assets: not a URL, nor a way out of the folder. */
+        private fun isAsset(url: String) = !Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(url) && !url.startsWith("/") && ".." !in url.split('/')
+
+        private fun game(id: String, e: JSONObject, readAsset: (String) -> ByteArray): GameApp? {
+            val name = e.text("name") ?: return null
+            val url = e.text("url") ?: return null
+            val path = url.substringBefore('?').substringBefore('#')
+            val source = when {
+                url.startsWith("mxc://") -> GameSource.Mxc(url)
+                isWeb(url) || isAsset(url) -> GameSource.Web(url)
+                else -> return null
+            }
+            return GameApp(
+                id = "bundled:$id",
+                name = name,
+                source = source,
+                icon = e.text("icon")?.let { icon(it, readAsset) },
+                flash = e.opt("flash") as? Boolean ?: path.endsWith(".swf", ignoreCase = true),
+                fileName = if (source is GameSource.Web) decoded(path.substringAfterLast('/')).takeIf { it.isNotEmpty() } else null,
+                bundled = true,
+            )
+        }
+
+        private fun decoded(value: String) = runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault(value)
+
+        private fun icon(url: String, readAsset: (String) -> ByteArray): String? = when {
+            url.startsWith("mxc://") || isWeb(url) -> url
+            isAsset(url) -> runCatching {
+                val type = if (url.endsWith(".png", ignoreCase = true)) "png" else "jpeg"
+                "data:image/$type;base64," + Base64.encodeToString(readAsset(url), Base64.NO_WRAP)
+            }.onFailure { Timber.w(it, "Couldn't read a bundled app's icon") }.getOrNull()
+            else -> null
+        }
+
+        private fun widget(id: String, e: JSONObject): WidgetApp? {
+            val name = e.text("name") ?: return null
+            val url = e.text("url")?.takeIf(::isWeb) ?: return null
+            val content = JSONObject()
+                .put("type", e.text("widget_type") ?: "m.custom")
+                .put("url", widgetTemplate(url))
+                .put("name", name)
+            e.optJSONObject("data")?.let { content.put("data", it) }
+            e.text("avatar")?.let { content.put("avatar_url", it) }
+            return WidgetApp(id = "bundled:$id", contentJson = content.toString(), bundled = true)
+        }
+    }
+}

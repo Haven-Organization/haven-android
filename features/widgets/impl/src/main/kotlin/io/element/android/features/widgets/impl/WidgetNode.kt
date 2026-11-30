@@ -6,9 +6,6 @@
 
 package io.element.android.features.widgets.impl
 
-import io.element.android.features.social.api.HavenAppRemovalDialogs
-import io.element.android.features.social.api.rememberHavenAppRemoval
-import io.element.android.features.social.api.widgetAppOf
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -23,16 +20,21 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -56,59 +58,106 @@ import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.social.api.AppChoice
+import io.element.android.features.social.api.AppSettings
 import io.element.android.features.social.api.HavenAppItem
+import io.element.android.features.social.api.HavenAppPrompts
+import io.element.android.features.social.api.HavenAppPromptsHost
+import io.element.android.features.social.api.HavenAppRemovalDialogs
 import io.element.android.features.social.api.HavenAppsService
+import io.element.android.features.social.api.WidgetApp
+import io.element.android.features.social.api.findFor
+import io.element.android.features.social.api.rememberHavenAppPrompts
+import io.element.android.features.social.api.rememberHavenAppRemoval
+import io.element.android.features.social.api.roomIdWith
+import io.element.android.features.social.api.widgetNeedsRoom
+import io.element.android.features.social.api.widgetOrigin
 import io.element.android.features.widgets.api.WidgetsEntryPoint
+import io.element.android.features.widgets.impl.apps.HavenHttp
+import io.element.android.features.widgets.impl.apps.RoomlessWidgetDriver
+import io.element.android.features.widgets.impl.apps.WidgetAppStatus
+import io.element.android.features.widgets.impl.apps.WidgetManager
+import io.element.android.features.widgets.impl.apps.WidgetRoomSheet
+import io.element.android.features.widgets.impl.apps.WidgetUpdate
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
 import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.components.dialogs.ConfirmationDialog
 import io.element.android.libraries.designsystem.theme.components.Button
+import io.element.android.libraries.designsystem.theme.components.ButtonSize
 import io.element.android.libraries.designsystem.theme.components.CircularProgressIndicator
 import io.element.android.libraries.designsystem.theme.components.DropdownMenu
 import io.element.android.libraries.designsystem.theme.components.DropdownMenuItem
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconButton
+import io.element.android.libraries.designsystem.theme.components.OutlinedButton
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.di.SessionScope
+import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetDriver
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetSettings
+import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
+import org.json.JSONObject
 import timber.log.Timber
-import java.util.Locale
+
+/** A widget, as it's run: a room's, or an app's. */
+private class WidgetToRun(
+    val widgetId: String,
+    val name: String,
+    val url: String,
+    val data: JSONObject,
+    val waitForIframeLoad: Boolean,
+)
+
+private fun RoomWidget.toRun() = WidgetToRun(widgetId, name, url, data, waitForIframeLoad)
 
 private sealed interface WidgetLoadState {
     data object Loading : WidgetLoadState
     data object NotJoined : WidgetLoadState
     data object Removed : WidgetLoadState
+    data class Unavailable(val status: WidgetAppStatus) : WidgetLoadState
     data class NeedsConsent(val widget: RoomWidget) : WidgetLoadState
-    data class Ready(val widget: RoomWidget, val room: JoinedRoom, val driver: MatrixWidgetDriver, val url: String) : WidgetLoadState
+
+    /** [room] is null for an app without one. */
+    data class Ready(val widget: WidgetToRun, val room: JoinedRoom?, val driver: MatrixWidgetDriver, val url: String) : WidgetLoadState
     data class Failed(val message: String) : WidgetLoadState
 }
 
-/** A room widget, running through the Matrix widget API (like Haven Desktop's widget app page). Can go full screen. */
+/**
+ * A widget, running through the Matrix widget API: a room's, or one of the user's Apps (like Haven Desktop's widget app
+ * page), in the room the user chose for it or without one. Can go full screen.
+ */
 @ContributesNode(SessionScope::class)
 @AssistedInject
 class WidgetNode(
     @Assisted buildContext: BuildContext,
     @Assisted plugins: List<Plugin>,
+    @ApplicationContext private val context: Context,
     private val matrixClient: MatrixClient,
     private val roomWidgets: RoomWidgets,
     private val appsService: HavenAppsService,
+    private val manager: WidgetManager,
+    private val http: HavenHttp,
 ) : Node(buildContext, plugins = plugins) {
-    @Parcelize
-    data class Inputs(val roomId: RoomId, val widgetId: String) : NodeInputs, Parcelable
+    sealed interface Inputs : NodeInputs, Parcelable {
+        @Parcelize
+        data class RoomWidget(val roomId: RoomId, val widgetId: String) : Inputs
+
+        @Parcelize
+        data class App(val appId: String) : Inputs
+    }
 
     private val inputs = inputs<Inputs>()
     private val callback: WidgetsEntryPoint.Callback = callback()
@@ -119,62 +168,87 @@ class WidgetNode(
         var consentGiven by remember { mutableStateOf(false) }
         var pendingCapabilities by remember { mutableStateOf<Pair<List<String>, CompletableDeferred<Boolean>>?>(null) }
         var fullscreen by remember { mutableStateOf(false) }
+        var attempt by remember { mutableIntStateOf(0) }
+        val prompts = rememberHavenAppPrompts()
+        var choosingRoom by remember { mutableStateOf(false) }
+        val widgetApps by appsService.widgetApps.collectAsState()
+        val allSettings by appsService.appSettings.collectAsState()
+        val appId = (inputs as? Inputs.App)?.appId
+        val item = appId?.let { id -> widgetApps.firstOrNull { it.id == id } }
+        val app = item?.app
+        val roomId = app?.roomIdWith(allSettings[app.id] ?: AppSettings())
+        // Removed from Apps: nothing left to show
+        var hadApp by remember { mutableStateOf(false) }
+        LaunchedEffect(app == null) {
+            if (app != null) hadApp = true else if (appId != null && hadApp) callback.onDone()
+        }
         // The app's own theme (not the system's), like Haven Desktop's $org.matrix.msc2873.client_theme.
         val clientTheme = if (ElementTheme.isLightTheme) "light" else "dark"
-        val state by produceState<WidgetLoadState>(WidgetLoadState.Loading, consentGiven, clientTheme) {
-            val widget = roomWidgets.get(inputs.roomId, inputs.widgetId)
-            if (widget == null) {
-                value = WidgetLoadState.Removed
-                return@produceState
+        val approve: suspend (List<String>) -> Boolean = { descriptions ->
+            val answer = CompletableDeferred<Boolean>()
+            pendingCapabilities = descriptions to answer
+            answer.await()
+        }
+        // A widget app running now needs a room: has the user pick one. One question at a time.
+        fun askForRoom() {
+            val current = app ?: return
+            if (choosingRoom) return
+            choosingRoom = true
+            fullscreen = false
+            scope.launch {
+                try {
+                    manager.chooseRoom(current, prompts, needed = true)
+                } finally {
+                    choosingRoom = false
+                }
             }
-            val room = matrixClient.getJoinedRoom(inputs.roomId)
-            if (room == null) {
-                value = WidgetLoadState.NotJoined
-                return@produceState
+        }
+        val state by produceState<WidgetLoadState>(WidgetLoadState.Loading, consentGiven, clientTheme, attempt, app?.contentJson, roomId) {
+            value = WidgetLoadState.Loading
+            when (val i = inputs) {
+                is Inputs.RoomWidget -> {
+                    val widget = roomWidgets.get(i.roomId, i.widgetId)
+                    value = when {
+                        widget == null -> WidgetLoadState.Removed
+                        !consentGiven && !roomWidgets.isLoadAllowed(widget) -> WidgetLoadState.NeedsConsent(widget)
+                        else -> runInRoom(widget.toRun(), i.roomId, clientTheme, approve)
+                    }
+                }
+                is Inputs.App -> if (item != null) {
+                    val status = manager.status(item.app)
+                    value = if (status is WidgetAppStatus.Available) {
+                        // Its id is Haven's own, one for each room: what the user lets a widget do in one isn't let in another
+                        val content = item.app.content
+                        val data = content.optJSONObject("data") ?: JSONObject()
+                        val widget = WidgetToRun(
+                            widgetId = "haven_${item.id}" + (status.roomId?.let { "_$it" } ?: ""),
+                            name = item.name,
+                            url = item.app.url,
+                            data = data,
+                            waitForIframeLoad = data.optBoolean("waitForIframeLoad", content.optBoolean("waitForIframeLoad", true)),
+                        )
+                        status.roomId?.let { runInRoom(widget, RoomId(it), clientTheme, approve) }
+                            ?: runWithoutRoom(widget, clientTheme, prompts, onRoomNeeded = { scope.launch { askForRoom() } })
+                    } else {
+                        WidgetLoadState.Unavailable(status)
+                    }
+                }
             }
-            if (!consentGiven && !roomWidgets.isLoadAllowed(widget)) {
-                room.destroy()
-                value = WidgetLoadState.NeedsConsent(widget)
-                return@produceState
-            }
-            val settings = MatrixWidgetSettings(
-                id = widget.widgetId,
-                initAfterContentLoad = !widget.waitForIframeLoad,
-                rawUrl = substituteDataTemplates(widget, clientTheme),
-            )
-            val url = room.generateWidgetWebViewUrl(
-                widgetSettings = settings,
-                clientId = CLIENT_ID,
-                languageTag = Locale.getDefault().toLanguageTag(),
-                theme = clientTheme,
-            ).getOrElse {
-                room.destroy()
-                value = WidgetLoadState.Failed(it.message ?: it.toString())
-                return@produceState
-            }
-            val driver = room.havenGetWidgetDriver(settings) { descriptions ->
-                val answer = CompletableDeferred<Boolean>()
-                pendingCapabilities = descriptions to answer
-                answer.await()
-            }.getOrElse {
-                room.destroy()
-                value = WidgetLoadState.Failed(it.message ?: it.toString())
-                return@produceState
-            }
-            value = WidgetLoadState.Ready(widget, room, driver, url)
         }
         val ready = state as? WidgetLoadState.Ready
         DisposableEffect(ready) {
             onDispose {
                 ready?.let {
                     runCatching { it.driver.close() }
-                    it.room.destroy()
+                    it.room?.destroy()
                 }
             }
         }
+        var answered by remember { mutableIntStateOf(0) }
+        val update by produceState<WidgetUpdate?>(null, app, state, answered) { value = app?.let { manager.updateToAsk(it) } }
         ImmersiveMode(enabled = fullscreen)
         BackHandler(enabled = fullscreen) { fullscreen = false }
-        val widgetName = when (val s = state) {
+        val widgetName = item?.name ?: when (val s = state) {
             is WidgetLoadState.Ready -> s.widget.name
             is WidgetLoadState.NeedsConsent -> s.widget.name
             else -> stringResource(R.string.widgets_widget)
@@ -190,43 +264,64 @@ class WidgetNode(
                             IconButton(onClick = { fullscreen = true }) {
                                 Icon(CompoundIcons.Expand(), contentDescription = stringResource(R.string.widgets_fullscreen))
                             }
-                            WidgetMenu(appsService = appsService, onGoToRoom = { callback.navigateToRoom(inputs.roomId) }, onDone = callback::onDone)
+                            WidgetMenu(item, prompts)
                         },
                     )
                 }
             },
         ) { padding ->
-            Box(Modifier.padding(padding).fillMaxSize()) {
-                when (val s = state) {
-                    WidgetLoadState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    WidgetLoadState.NotJoined -> Message(stringResource(R.string.widgets_not_joined))
-                    WidgetLoadState.Removed -> Message(stringResource(R.string.widgets_removed))
-                    is WidgetLoadState.Failed -> Message(s.message)
-                    is WidgetLoadState.NeedsConsent -> Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.widgets_consent, s.widget.sender, hostOf(s.widget.url)),
-                            textAlign = TextAlign.Center,
-                            color = ElementTheme.colors.textPrimary,
-                        )
-                        Button(text = stringResource(R.string.widgets_continue), onClick = {
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                val pendingUpdate = update
+                if (app != null && pendingUpdate != null && !fullscreen) {
+                    UpdateNotice(
+                        app = app,
+                        update = pendingUpdate,
+                        onAccept = { scope.launch { manager.accept(app, pendingUpdate) } },
+                        onIgnore = {
                             scope.launch {
-                                roomWidgets.allowLoad(s.widget)
-                                consentGiven = true
+                                manager.ignore(app, pendingUpdate)
+                                answered++
                             }
-                        })
-                    }
-                    is WidgetLoadState.Ready -> WidgetWebView(s)
+                        },
+                    )
                 }
-                if (fullscreen) {
-                    IconButton(
-                        onClick = { fullscreen = false },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                    ) {
-                        Icon(CompoundIcons.Collapse(), contentDescription = stringResource(R.string.widgets_exit_fullscreen))
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    when (val s = state) {
+                        WidgetLoadState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        WidgetLoadState.NotJoined -> Message(stringResource(R.string.widgets_not_joined))
+                        WidgetLoadState.Removed -> Message(stringResource(R.string.widgets_removed))
+                        is WidgetLoadState.Failed -> Message(s.message)
+                        is WidgetLoadState.Unavailable -> if (app != null) {
+                            Unavailable(app, s.status, widgetName, prompts, onRetry = { attempt++ })
+                        }
+                        is WidgetLoadState.NeedsConsent -> Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.widgets_consent, s.widget.sender, hostOf(s.widget.url)),
+                                textAlign = TextAlign.Center,
+                                color = ElementTheme.colors.textPrimary,
+                            )
+                            Button(text = stringResource(R.string.widgets_continue), onClick = {
+                                scope.launch {
+                                    roomWidgets.allowLoad(s.widget)
+                                    consentGiven = true
+                                }
+                            })
+                        }
+                        is WidgetLoadState.Ready -> key(s) {
+                            WidgetWebView(s, onChooseRoom = if (appId != null) ::askForRoom else null)
+                        }
+                    }
+                    if (fullscreen) {
+                        IconButton(
+                            onClick = { fullscreen = false },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                        ) {
+                            Icon(CompoundIcons.Collapse(), contentDescription = stringResource(R.string.widgets_exit_fullscreen))
+                        }
                     }
                 }
             }
@@ -247,15 +342,150 @@ class WidgetNode(
                 },
             )
         }
+        HavenAppPromptsHost(prompts)
     }
 
+    private suspend fun runInRoom(
+        widget: WidgetToRun,
+        roomId: RoomId,
+        clientTheme: String,
+        approveCapabilities: suspend (List<String>) -> Boolean,
+    ): WidgetLoadState {
+        val room = matrixClient.getJoinedRoom(roomId) ?: return WidgetLoadState.NotJoined
+        val settings = MatrixWidgetSettings(
+            id = widget.widgetId,
+            initAfterContentLoad = !widget.waitForIframeLoad,
+            rawUrl = substituteDataTemplates(widget, clientTheme),
+        )
+        val result = room.generateWidgetWebViewUrl(
+            widgetSettings = settings,
+            clientId = CLIENT_ID,
+            languageTag = Locale.getDefault().toLanguageTag(),
+            theme = clientTheme,
+        ).mapCatching { url ->
+            WidgetLoadState.Ready(widget, room, room.havenGetWidgetDriver(settings, approveCapabilities).getOrThrow(), url)
+        }
+        return result.getOrElse {
+            room.destroy()
+            WidgetLoadState.Failed(it.message ?: it.toString())
+        }
+    }
+
+    /** Without a room, the widget has none at all: what its URL says of its room is empty. */
+    private fun runWithoutRoom(widget: WidgetToRun, clientTheme: String, prompts: HavenAppPrompts, onRoomNeeded: () -> Unit): WidgetLoadState {
+        val user = matrixClient.userProfile.value
+        val values = mapOf(
+            "matrix_room_id" to "",
+            "matrix_user_id" to matrixClient.sessionId.value,
+            "matrix_display_name" to (user.displayName ?: matrixClient.sessionId.value),
+            "matrix_avatar_url" to (user.avatarUrl ?: ""),
+            "matrix_widget_id" to widget.widgetId,
+            "org.matrix.msc2873.client_id" to CLIENT_ID,
+            "org.matrix.msc2873.client_theme" to clientTheme,
+            "org.matrix.msc2873.client_language" to Locale.getDefault().toLanguageTag(),
+            "org.matrix.msc3819.matrix_device_id" to matrixClient.deviceId.value,
+            "org.matrix.msc4039.matrix_base_url" to matrixClient.homeserverUrl,
+        )
+        var url = substituteDataTemplates(widget, clientTheme)
+        // The longest first, so one that's the start of another doesn't take its place
+        values.keys.sortedByDescending { it.length }.forEach { url = url.replace("\$$it", android.net.Uri.encode(values[it])) }
+        val driver = RoomlessWidgetDriver(
+            id = widget.widgetId,
+            startOnLoad = widget.waitForIframeLoad,
+            requestOpenId = {
+                val choice = prompts.choose(
+                    context.getString(R.string.widgets_openid_title),
+                    context.getString(R.string.widgets_openid_text, widget.name, hostOf(widget.url)),
+                    listOf(AppChoice(true, context.getString(R.string.widgets_allow), primary = true)),
+                )
+                if (choice != true) {
+                    null
+                } else {
+                    val path = "/_matrix/client/v3/user/${android.net.Uri.encode(matrixClient.sessionId.value)}/openid/request_token"
+                    runCatching { http.call("POST", path, JSONObject()) }
+                        .onFailure { Timber.w(it, "Couldn't get an OpenID token for a widget") }
+                        .getOrNull()
+                }
+            },
+            onRoomNeeded = onRoomNeeded,
+        )
+        return WidgetLoadState.Ready(widget, null, driver, url)
+    }
+
+    /** Why a widget app can't run, and what can be done about it. */
     @Composable
-    private fun WidgetMenu(appsService: HavenAppsService, onGoToRoom: () -> Unit, onDone: () -> Unit) {
+    private fun Unavailable(app: WidgetApp, status: WidgetAppStatus, name: String, prompts: HavenAppPrompts, onRetry: () -> Unit) {
+        val scope = rememberCoroutineScope()
+        val itsRoom = app.linked?.roomName ?: stringResource(R.string.games_its_room)
+        val (title, text) = when (status) {
+            is WidgetAppStatus.Available -> return
+            WidgetAppStatus.NeedsRoom -> stringResource(R.string.widgets_needs_room_title) to stringResource(R.string.widgets_needs_room_text, name)
+            is WidgetAppStatus.Removed -> {
+                val roomName = status.room.room.name
+                stringResource(R.string.widgets_removed_title) to when (status.removedBy) {
+                    null -> stringResource(R.string.widgets_removed_text, name, roomName)
+                    matrixClient.sessionId.value -> stringResource(R.string.widgets_removed_by_you, name, roomName)
+                    else -> stringResource(R.string.widgets_removed_by, name, roomName, status.removedBy)
+                }
+            }
+            is WidgetAppStatus.Upgraded -> stringResource(R.string.widgets_upgraded_title) to stringResource(R.string.widgets_upgraded_text, status.room.room.name)
+            is WidgetAppStatus.Left -> stringResource(R.string.widgets_left_title) to stringResource(R.string.widgets_left_text, name, status.roomName ?: itsRoom)
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(title, style = ElementTheme.typography.fontHeadingSmMedium, textAlign = TextAlign.Center, color = ElementTheme.colors.textPrimary)
+            Text(text, textAlign = TextAlign.Center, color = ElementTheme.colors.textSecondary)
+            if (status is WidgetAppStatus.Removed && status.canAddBack) {
+                Button(
+                    text = stringResource(R.string.widgets_add_back),
+                    onClick = { scope.launch { if (manager.confirmAdd(app, status.room, prompts)) onRetry() } },
+                )
+            }
+            if (status is WidgetAppStatus.Upgraded) {
+                Button(text = stringResource(R.string.widgets_go_to_new_room), onClick = { callback.navigateToRoom(RoomId(status.newRoomId)) })
+            }
+            OutlinedButton(text = stringResource(R.string.widgets_choose_room), onClick = { scope.launch { manager.chooseRoom(app, prompts) } })
+            if (!widgetNeedsRoom(app.type)) {
+                OutlinedButton(text = stringResource(R.string.widgets_without_room), onClick = { scope.launch { manager.setRoom(app, null, prompts) } })
+            }
+        }
+    }
+
+    /** Asks about a change to the widget that the user's adding it doesn't cover. */
+    @Composable
+    private fun UpdateNotice(app: WidgetApp, update: WidgetUpdate, onAccept: () -> Unit, onIgnore: () -> Unit) {
+        Column(
+            modifier = Modifier.fillMaxWidth().background(ElementTheme.colors.bgSubtleSecondary).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val site = update.site?.takeIf { it != widgetOrigin(app.url) }
+            Text(
+                text = stringResource(R.string.widgets_update_text, update.sender, update.roomName) +
+                    (site?.let { " " + stringResource(R.string.widgets_update_site, it) } ?: ""),
+                color = ElementTheme.colors.textPrimary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(text = stringResource(R.string.widgets_update_use), size = ButtonSize.Small, onClick = onAccept)
+                OutlinedButton(text = stringResource(R.string.widgets_update_ignore), size = ButtonSize.Small, onClick = onIgnore)
+            }
+        }
+    }
+
+    /** The top bar's menu: the room it runs in (for an app), the way there, and its place in Apps. */
+    @Composable
+    private fun WidgetMenu(item: HavenAppItem.Widget?, prompts: HavenAppPrompts) {
         val scope = rememberCoroutineScope()
         var expanded by remember { mutableStateOf(false) }
+        var showRooms by remember { mutableStateOf(false) }
         val widgetApps by appsService.widgetApps.collectAsState()
-        val appId = HavenAppItem.widgetAppId(inputs.roomId.value, inputs.widgetId)
-        val isApp = widgetApps.any { it.id == appId }
+        val settings by appsService.appSettings.collectAsState()
+        val appsDisabled = appsService.appPreferences.collectAsState().value.disabled
+        val roomWidget = inputs as? Inputs.RoomWidget
+        val url by produceState<String?>(null) { value = roomWidget?.let { roomWidgets.get(it.roomId, it.widgetId)?.url } }
+        val added = item ?: roomWidget?.let { w -> url?.let { widgetApps.findFor(w.roomId.value, w.widgetId, it) } }
         // Removing it from Apps: after a confirmation, like everywhere else
         val removal = rememberHavenAppRemoval(appsService)
         HavenAppRemovalDialogs(removal)
@@ -264,34 +494,53 @@ class WidgetNode(
                 Icon(CompoundIcons.OverflowVertical(), contentDescription = stringResource(R.string.widgets_more))
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                if (!appsService.appPreferences.collectAsState().value.disabled) {
+                if (item != null) {
+                    val label by produceState("", item.app, settings[item.id]) { value = manager.describeRoom(item.app) }
                     DropdownMenuItem(
-                        text = { Text(stringResource(if (isApp) R.string.widgets_remove_from_apps else R.string.widgets_add_to_apps)) },
+                        text = { Text(stringResource(R.string.widgets_room_menu, label)) },
                         onClick = {
                             expanded = false
-                            val app = widgetAppOf(widgetApps, appId)
-                            if (isApp && app != null) {
-                                removal.request(app)
-                            } else if (!isApp) {
-                                scope.launch { appsService.addWidgetApp(inputs.roomId.value, inputs.widgetId) }
+                            showRooms = true
+                        },
+                    )
+                }
+                val goTo by produceState(roomWidget?.roomId, item?.app, settings[item?.id]) {
+                    if (item != null) value = manager.roomToGoTo(item.app)?.let { RoomId(it.roomId) }
+                }
+                goTo?.let { roomId ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.widgets_go_to_room)) },
+                        onClick = {
+                            expanded = false
+                            callback.navigateToRoom(roomId)
+                        },
+                    )
+                }
+                if (!appsDisabled && added?.isBundled != true) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (added != null) R.string.widgets_remove_from_apps else R.string.widgets_add_to_apps)) },
+                        onClick = {
+                            expanded = false
+                            when {
+                                added != null -> removal.request(added)
+                                roomWidget != null -> scope.launch {
+                                    appsService.addWidgetApp(roomWidget.roomId.value, roomWidget.widgetId)
+                                        .onFailure { Timber.w(it, "Couldn't add a widget to Apps") }
+                                }
                             }
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.widgets_go_to_room)) },
-                    onClick = {
-                        expanded = false
-                        onGoToRoom()
-                    },
-                )
             }
+        }
+        if (showRooms && item != null) {
+            WidgetRoomSheet(manager, item.app, onDismiss = { showRooms = false }) { action -> scope.launch { action(prompts) } }
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Composable
-    private fun WidgetWebView(ready: WidgetLoadState.Ready) {
+    private fun WidgetWebView(ready: WidgetLoadState.Ready, onChooseRoom: (() -> Unit)?) {
         // A WebView reports `prefers-color-scheme` from its context's theme (isLightTheme), and Element X's Android theme
         // is light-based (Compose does the real theming): give the WebView a theme matching what the app shows.
         val isLight = ElementTheme.isLightTheme
@@ -308,7 +557,18 @@ class WidgetNode(
                 }
             }
             launch(Dispatchers.Default) {
-                fromWidget.collect { ready.driver.send(it) }
+                fromWidget.collect { message ->
+                    when {
+                        message == PAGE_LOADED -> (ready.driver as? RoomlessWidgetDriver)?.onLoaded()
+                        onChooseRoom != null && isChooseRoom(message, ready.widget.widgetId) -> withContext(Dispatchers.Main) {
+                            // Haven's own, for an app to ask for a room: the SDK doesn't know it
+                            val reply = JSONObject(message).put("response", JSONObject())
+                            webView?.evaluateJavascript("window.havenToWidget($reply)", null)
+                            onChooseRoom()
+                        }
+                        else -> ready.driver.send(message)
+                    }
+                }
             }
             launch(Dispatchers.Default) { ready.driver.run() }
         }
@@ -361,6 +621,13 @@ class WidgetNode(
         )
     }
 
+    private fun isChooseRoom(message: String, widgetId: String): Boolean {
+        if (CHOOSE_ROOM_ACTION !in message) return false
+        val json = runCatching { JSONObject(message) }.getOrNull() ?: return false
+        return json.optString("api") == "fromWidget" && json.optString("action") == CHOOSE_ROOM_ACTION &&
+            json.optString("widgetId") == widgetId && !json.has("response")
+    }
+
     /** The widget URL with the `widgetId` and `parentUrl` query parameters Element adds (matrix-widget-api reads them). */
     private fun widgetUrl(ready: WidgetLoadState.Ready): String {
         val uri = android.net.Uri.parse(ready.url)
@@ -383,6 +650,7 @@ class WidgetNode(
                 allow="encrypted-media; autoplay; clipboard-write; clipboard-read; fullscreen" allowfullscreen></iframe>
             <script>
                 var frame = document.getElementById('widget');
+                frame.addEventListener('load', function() { $LISTENER.postMessage('$PAGE_LOADED'); });
                 window.addEventListener('message', function(event) {
                     if (event.source !== frame.contentWindow) return;
                     var d = event.data;
@@ -407,6 +675,10 @@ class WidgetNode(
 
     private companion object {
         const val LISTENER = "havenWidget"
+
+        /** The page's own word that the widget has loaded. The widget's messages are always JSON. */
+        const val PAGE_LOADED = "loaded"
+        const val CHOOSE_ROOM_ACTION = "software.haven.choose_room"
         const val CLIENT_ID = "software.haven.android"
 
         /** Origin of the page hosting the widget iframe (never fetched: the page is loaded from a string). */
@@ -418,7 +690,7 @@ class WidgetNode(
  * Fills `$key` placeholders from the widget's `data` (matrix-widget-api templating), and Element's legacy `$theme`
  * (used e.g. by matrix-appservice-nostr's games hub); the SDK fills the `$matrix_*` and `$org.matrix.msc2873.*` ones.
  */
-private fun substituteDataTemplates(widget: RoomWidget, theme: String): String {
+private fun substituteDataTemplates(widget: WidgetToRun, theme: String): String {
     var url = widget.url.replace(Regex("\\\$theme(?![A-Za-z0-9_.])"), theme)
     widget.data.keys().forEach { key ->
         val value = widget.data.opt(key)

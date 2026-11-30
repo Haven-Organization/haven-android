@@ -29,7 +29,19 @@ class DefaultWidgetsEntryPoint : WidgetsEntryPoint {
         widgetId: String,
         callback: WidgetsEntryPoint.Callback,
     ): Node {
-        return parentNode.createNode<WidgetNode>(buildContext, listOf(WidgetNode.Inputs(roomId, widgetId), callback))
+        return parentNode.createNode<WidgetNode>(buildContext, listOf(WidgetNode.Inputs.RoomWidget(roomId, widgetId), callback))
+    }
+
+    override fun createAppNode(
+        parentNode: Node,
+        buildContext: BuildContext,
+        appId: String,
+        isGame: Boolean,
+        callback: WidgetsEntryPoint.Callback,
+    ): Node = if (isGame) {
+        parentNode.createNode<WebxdcNode>(buildContext, listOf(WebxdcNode.Inputs.App(appId), callback))
+    } else {
+        parentNode.createNode<WidgetNode>(buildContext, listOf(WidgetNode.Inputs.App(appId), callback))
     }
 
     override fun createWebxdcNode(
@@ -39,6 +51,6 @@ class DefaultWidgetsEntryPoint : WidgetsEntryPoint {
         eventId: EventId,
         callback: WidgetsEntryPoint.Callback,
     ): Node {
-        return parentNode.createNode<WebxdcNode>(buildContext, listOf(WebxdcNode.Inputs(roomId, eventId), callback))
+        return parentNode.createNode<WebxdcNode>(buildContext, listOf(WebxdcNode.Inputs.Message(roomId, eventId), callback))
     }
 }

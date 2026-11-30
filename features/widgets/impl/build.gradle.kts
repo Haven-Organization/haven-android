@@ -41,6 +41,7 @@ dependencies {
     implementation(projects.libraries.matrixmedia.api)
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.uiStrings)
+    implementation(projects.libraries.sessionStorage.api)
     implementation(projects.schildi.lib)
     implementation(libs.androidx.webkit)
     implementation(libs.coil.compose)

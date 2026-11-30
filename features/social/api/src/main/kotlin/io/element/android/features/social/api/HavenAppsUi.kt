@@ -73,6 +73,8 @@ data class HavenAppsBarState(
     /** Removes a widget or game app (after a confirmation). */
     val onRemoveApp: (HavenAppItem) -> Unit,
     val onGoToRoom: (String) -> Unit,
+    /** The user's settings for each app, by app id. */
+    val appSettings: Map<String, AppSettings> = emptyMap(),
 )
 
 /** How a bar lays out its items, so app buttons match the buttons next to them. */
@@ -194,7 +196,7 @@ fun HavenAppIcon(app: HavenAppItem, size: Dp, modifier: Modifier = Modifier, sha
                     AsyncImage(
                         // The icon saved on the device when there is one: no waiting for the session or network
                         model = app.iconFile?.let { java.io.File(it) }
-                            ?: MediaRequestData(MediaSource(app.avatarUrl), MediaRequestData.Kind.Thumbnail(64L, 64L)),
+                            ?: imageModel(app.avatarUrl),
                         contentDescription = app.name,
                         contentScale = ContentScale.Crop,
                         onError = { failed = true },
@@ -217,7 +219,15 @@ fun HavenAppIcon(app: HavenAppItem, size: Dp, modifier: Modifier = Modifier, sha
 @Composable
 private fun GameIcon(app: HavenAppItem.Game, size: Dp, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier) {
     val bitmap = remember(app.icon) { app.icon?.let(::decodeDataUrlImage) }
-    if (bitmap != null) {
+    val url = app.icon?.takeIf { app.app.bundled && !it.startsWith("data:") }
+    if (url != null) {
+        AsyncImage(
+            model = imageModel(url),
+            contentDescription = app.name,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.size(size).clip(shape),
+        )
+    } else if (bitmap != null) {
         Image(
             bitmap = bitmap,
             contentDescription = app.name,
@@ -236,6 +246,10 @@ private fun GameIcon(app: HavenAppItem.Game, size: Dp, shape: androidx.compose.u
     }
 }
 
+/** What Coil loads for an mxc:// or https:// image. */
+private fun imageModel(url: String): Any =
+    if (url.startsWith("mxc://")) MediaRequestData(MediaSource(url), MediaRequestData.Kind.Thumbnail(64L, 64L)) else url
+
 /** Decodes a base64 `data:image/...` URL, or null if it can't be. */
 private fun decodeDataUrlImage(url: String): ImageBitmap? = runCatching {
     val comma = url.indexOf(',')
@@ -243,13 +257,6 @@ private fun decodeDataUrlImage(url: String): ImageBitmap? = runCatching {
     val bytes = Base64.decode(url.substring(comma + 1), Base64.DEFAULT)
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
 }.onFailure { Timber.w(it, "Couldn't decode a game icon") }.getOrNull()
-
-/** The room an app added from a room came from: (roomId, roomName), or null for a built-in app. */
-private fun HavenAppItem.originRoom(): Pair<String, String?>? = when (this) {
-    is HavenAppItem.Builtin -> null
-    is HavenAppItem.Widget -> roomId to roomName
-    is HavenAppItem.Game -> roomId to roomName
-}
 
 @Composable
 private fun HavenAppMenu(
@@ -268,16 +275,18 @@ private fun HavenAppMenu(
                 state.onSetPinned(app, !isPinned)
             },
         )
-        val origin = app.originRoom()
-        if (origin != null) {
+        val target = app.targetRoom(state.appSettings[app.id] ?: AppSettings())
+        if (target != null) {
             DropdownMenuItem(
-                text = { Text(goToRoomLabel(origin.second)) },
+                text = { Text(goToRoomLabel(target.roomName)) },
                 leadingIcon = { Icon(CompoundIcons.ArrowRight(), contentDescription = null) },
                 onClick = {
                     onDismiss()
-                    state.onGoToRoom(origin.first)
+                    state.onGoToRoom(target.roomId)
                 },
             )
+        }
+        if (!app.isBundled) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.haven_apps_remove), color = ElementTheme.colors.textCriticalPrimary) },
                 leadingIcon = { Icon(CompoundIcons.Delete(), contentDescription = null, tint = ElementTheme.colors.iconCriticalPrimary) },

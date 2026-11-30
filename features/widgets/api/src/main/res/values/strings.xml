@@ -8,6 +8,4 @@
     <string name="webxdc_add_to_apps">Add to Apps</string>
     <string name="webxdc_remove_from_apps">Remove from Apps</string>
     <string name="webxdc_download">Download</string>
-    <string name="webxdc_add_to_apps_failed">Couldn\'t add the game to Apps. Check your connection and try again.</string>
-    <string name="webxdc_remove_from_apps_failed">Couldn\'t remove the game from Apps. Check your connection and try again.</string>
 </resources>

@@ -21,12 +21,16 @@ interface WidgetsEntryPoint : FeatureEntryPoint {
     /** A single widget, full screen. */
     fun createWidgetNode(parentNode: Node, buildContext: BuildContext, roomId: RoomId, widgetId: String, callback: Callback): Node
 
+    /** A widget or game in the user's Apps, full screen. */
+    fun createAppNode(parentNode: Node, buildContext: BuildContext, appId: String, isGame: Boolean, callback: Callback): Node
+
     /** Haven: a webxdc game (a .xdc file message), full screen. */
     fun createWebxdcNode(parentNode: Node, buildContext: BuildContext, roomId: RoomId, eventId: EventId, callback: Callback): Node
 
     interface Callback : Plugin {
         fun onDone()
-        fun navigateToRoom(roomId: RoomId)
+        /** Opens a room (at a message of it, such as a game's, when given). */
+        fun navigateToRoom(roomId: RoomId, eventId: EventId? = null)
 
         /** From the Extensions list: open a widget (the host pushes [createWidgetNode]). */
         fun openWidget(roomId: RoomId, widgetId: String)

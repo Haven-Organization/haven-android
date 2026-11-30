@@ -58,6 +58,8 @@ internal class WebxdcSandboxClient(
     private val archive: WebxdcArchive,
     private val details: WebxdcDetails,
     private val session: WebxdcSession,
+    /** What the page keeps its copy of the save under: one for each place a save can be (gameSaveSlot). */
+    private val saveSlot: String,
 ) : WebViewClient() {
     private val origin = gameOrigin(gameId)
     private val pageGuardSource = context.resources.openRawResource(R.raw.webxdc_page_guard).use { it.readBytes().decodeToString() }
@@ -104,7 +106,7 @@ internal class WebxdcSandboxClient(
         return JSONObject()
             .put("token", details.token)
             .put("parentOrigin", HOST_ORIGIN)
-            .put("saveKey", session.saveKey)
+            .put("saveKey", saveSlot)
             .put("save", save?.data ?: JSONObject.NULL)
             .put("saveUpdated", save?.updated ?: 0)
             .put("base", "$origin/")

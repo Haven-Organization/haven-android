@@ -378,7 +378,7 @@ class RoomDetailsFlowNode(
                         backstack.pop()
                     }
 
-                    override fun navigateToRoom(roomId: RoomId) {
+                    override fun navigateToRoom(roomId: RoomId, eventId: EventId?) {
                         callback.navigateToRoom(roomId, emptyList())
                     }
 

@@ -6,8 +6,6 @@
 
 package chat.schildi.preferences.tweaks
 
-import io.element.android.features.social.api.HavenAppRemovalDialogs
-import io.element.android.features.social.api.rememberHavenAppRemoval
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +34,7 @@ import io.element.android.features.social.api.HavenAppItem
 import io.element.android.features.social.api.HavenAppsService
 import io.element.android.features.social.api.SocialSettings
 import io.element.android.features.social.api.havenAppName
+import io.element.android.features.widgets.api.HavenAppSettingsUi
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.list.SwitchListItem
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
@@ -51,24 +50,27 @@ import timber.log.Timber
 
 /**
  * Haven: Settings > Apps, like Haven Desktop's Apps tab: a switch for apps as a whole, then every app (built-in apps, and
- * the widgets and games added from rooms), each with a switch to show or hide it. Social has a Settings button, which shows
- * its settings here instead of the list (Desktop's "Apps: Social" page); widget and game apps have Remove, after a
- * confirmation. Turning apps off greys out every app's controls. All of it is kept in account data, shared with Haven
- * Desktop.
+ * widgets and games, bundled or added), each with a switch to show or hide it, and a Settings button, which shows its
+ * settings here instead of the list. An added app is removed from its settings. Turning apps off greys out every app's
+ * controls. Below is what games keep. All of it is in account data, shared with Haven Desktop.
  */
 @Composable
-internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: SocialSettings) {
+internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: SocialSettings, appSettingsUi: HavenAppSettingsUi) {
     val prefs by appsService.appPreferences.collectAsState()
     val widgetApps by appsService.widgetApps.collectAsState()
     val gameApps by appsService.gameApps.collectAsState()
     val scope = rememberCoroutineScope()
-    var openSocialSettings by remember { mutableStateOf(false) }
+    var openAppId by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val removal = rememberHavenAppRemoval(appsService)
 
-    if (openSocialSettings) {
-        BackHandler { openSocialSettings = false }
-        SocialAppSettings(socialSettings, onBack = { openSocialSettings = false })
+    openAppId?.let { appId ->
+        val close = { openAppId = null }
+        BackHandler { close() }
+        if (appId == HavenApp.Social.id) {
+            SocialAppSettings(socialSettings, onBack = close)
+        } else {
+            AddedAppSettings((widgetApps + gameApps).firstOrNull { it.id == appId }, onBack = close) { appSettingsUi.AppSettings(appId, onRemoved = close) }
+        }
         return
     }
 
@@ -102,16 +104,14 @@ internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: So
                 // Apps turned off: every app's controls are greyed out
                 enabled = !prefs.disabled,
                 onShowChange = { show -> change("show or hide an app") { appsService.setAppHidden(app.id, !show) } },
-                onOpenSettings = { openSocialSettings = true },
-                onRemove = { removal.request(app) },
+                onOpenSettings = { openAppId = app.id },
             )
         }
+        appSettingsUi.GameData()
     }
-
-    HavenAppRemovalDialogs(removal)
 }
 
-/** One app: its icon, name and where it's from, its Settings or Remove button, and whether it shows. */
+/** One app: its icon, name and where it's from, its Settings button, and whether it shows. */
 @Composable
 private fun AppRow(
     modifier: Modifier,
@@ -120,7 +120,6 @@ private fun AppRow(
     enabled: Boolean,
     onShowChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
-    onRemove: () -> Unit,
 ) {
     ListItem(
         modifier = modifier,
@@ -136,32 +135,22 @@ private fun AppRow(
                     is HavenAppItem.Builtin -> stringResource(R.string.haven_apps_origin_builtin)
                     is HavenAppItem.Widget -> app.roomName?.let { stringResource(R.string.haven_apps_origin_widget_from, it) }
                         ?: stringResource(R.string.haven_apps_origin_widget)
-                    is HavenAppItem.Game -> app.roomName?.let { stringResource(R.string.haven_apps_origin_game_from, it) }
-                        ?: stringResource(R.string.haven_apps_origin_game)
+                    is HavenAppItem.Game -> if (app.app.flash) {
+                        app.roomName?.let { stringResource(R.string.haven_apps_origin_flash_from, it) } ?: stringResource(R.string.haven_apps_origin_flash)
+                    } else {
+                        app.roomName?.let { stringResource(R.string.haven_apps_origin_game_from, it) } ?: stringResource(R.string.haven_apps_origin_game)
+                    }
                 }
             )
         },
         trailingContent = ListItemContent.Custom {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Built-in apps with settings of their own: Social
-                if (app is HavenAppItem.Builtin && app.app == HavenApp.Social) {
-                    OutlinedButton(
-                        text = stringResource(CommonStrings.common_settings),
-                        onClick = onOpenSettings,
-                        enabled = enabled,
-                        size = ButtonSize.Small,
-                    )
-                }
-                // Apps added from rooms can be removed (they stay in their room)
-                if (app is HavenAppItem.Widget || app is HavenAppItem.Game) {
-                    OutlinedButton(
-                        text = stringResource(R.string.haven_apps_settings_remove),
-                        onClick = onRemove,
-                        enabled = enabled,
-                        size = ButtonSize.Small,
-                        destructive = true,
-                    )
-                }
+                OutlinedButton(
+                    text = stringResource(CommonStrings.common_settings),
+                    onClick = onOpenSettings,
+                    enabled = enabled,
+                    size = ButtonSize.Small,
+                )
                 Switch(checked = shown, onCheckedChange = onShowChange, enabled = enabled)
             }
         },
@@ -169,6 +158,25 @@ private fun AppRow(
 }
 
 private const val MAX_LINES = 2
+
+/** A widget or game app's settings, in place of the apps list. */
+@Composable
+private fun AddedAppSettings(app: HavenAppItem?, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Column {
+        ListItem(
+            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.ArrowLeft())),
+            content = { Text(stringResource(R.string.haven_apps_back_to_apps)) },
+            onClick = onBack,
+        )
+        if (app != null) {
+            ListItem(
+                leadingContent = ListItemContent.Custom { HavenAppIcon(app, size = 40.dp) },
+                content = { Text(havenAppName(app), maxLines = MAX_LINES, overflow = TextOverflow.Ellipsis) },
+            )
+        }
+        content()
+    }
+}
 
 /** Social's settings (Haven Desktop's "Apps: Social" page), in place of the apps list. */
 @Composable

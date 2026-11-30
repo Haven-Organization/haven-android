@@ -47,7 +47,27 @@ class WebxdcArchive(
     /** A file of the game's, or one served with it. */
     fun open(path: String): InputStream? = files[path]?.let(::ByteArrayInputStream) ?: extraFile?.invoke(path)
 
+    /**
+     * Whether the game keeps moves (sends updates), as far as its files say: whether any of its code names the function.
+     * Not the webxdc.js some come with, which Haven's own takes the place of. Desktop's usesWebxdcMoves.
+     */
+    val usesMoves: Boolean by lazy {
+        files.any { (path, bytes) -> path != "webxdc.js" && CODE_FILES.containsMatchIn(path) && bytes.contains(SEND_UPDATE) }
+    }
+
     companion object {
+        /** Files a game's code can be in. */
+        private val CODE_FILES = Regex("\\.(m?js|cjs|html?|xhtml|wasm|svg)$", RegexOption.IGNORE_CASE)
+        private val SEND_UPDATE = "sendUpdate".toByteArray()
+
+        private fun ByteArray.contains(wanted: ByteArray): Boolean {
+            outer@ for (i in 0..size - wanted.size) {
+                for (j in wanted.indices) if (this[i + j] != wanted[j]) continue@outer
+                return true
+            }
+            return false
+        }
+
         /** Unpacks a game file. Throws [WebxdcArchiveException] for one that isn't a game. */
         fun read(file: File): WebxdcArchive {
             if (file.length() > WEBXDC_MAX_ARCHIVE_SIZE) throw WebxdcArchiveException("too large")

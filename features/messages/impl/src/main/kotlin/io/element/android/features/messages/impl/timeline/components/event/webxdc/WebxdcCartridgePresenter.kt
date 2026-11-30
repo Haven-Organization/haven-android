@@ -20,31 +20,32 @@ import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.Binds
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.IntoMap
-import io.element.android.features.widgets.api.R
 import io.element.android.features.messages.impl.timeline.di.TimelineItemEventContentKey
 import io.element.android.features.messages.impl.timeline.di.TimelineItemPresenterFactory
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemFileContent
+import io.element.android.features.social.api.GameApp
 import io.element.android.features.social.api.HavenAppItem
+import io.element.android.features.social.api.HavenAppPrompts
+import io.element.android.features.social.api.HavenAppRemoval
 import io.element.android.features.social.api.HavenAppsService
+import io.element.android.features.social.api.findFor
+import io.element.android.features.social.api.rememberHavenAppPrompts
+import io.element.android.features.social.api.rememberHavenAppRemoval
+import io.element.android.features.widgets.api.GameAppAdder
+import io.element.android.features.widgets.api.GameInMessage
 import io.element.android.features.widgets.api.WEBXDC_COVER_READ_MAX_SIZE
 import io.element.android.features.widgets.api.isFlashFile
 import io.element.android.features.widgets.api.isWebxdcFile
 import io.element.android.features.widgets.api.webxdcFallbackName
-import io.element.android.features.widgets.api.webxdcGameId
-import io.element.android.features.widgets.api.webxdcIconDataUrl
-import io.element.android.libraries.androidutils.toast.ToastHelper
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.room.BaseRoom
-import kotlinx.collections.immutable.ImmutableSet
-import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import timber.log.Timber
 
 data class WebxdcCartridgeState(
     /** The game's name: its manifest's, or its file's. */
@@ -55,12 +56,19 @@ data class WebxdcCartridgeState(
     val cover: WebxdcTimelineCover?,
     /** Whether Apps are turned on (Settings > Apps), so a game can be added to them. */
     val appsEnabled: Boolean,
-    /** The games of this room in the user's Apps, by event id. */
-    val addedEventIds: ImmutableSet<String>,
+    /** The user's game apps, and what tells which of them this one is. */
+    val gameApps: ImmutableList<GameApp>,
+    val roomId: String,
+    val mxc: String,
+    val removal: HavenAppRemoval,
+    val prompts: HavenAppPrompts,
     /** Adding or removing a game from Apps. */
     val changingApps: Boolean,
     val eventSink: (WebxdcCartridgeEvent) -> Unit,
-)
+) {
+    /** The user's app for the game posted as [eventId], if there is one. */
+    fun appFor(eventId: EventId): GameApp? = gameApps.findFor(roomId, eventId.value, mxc, saveKey = null)
+}
 
 sealed interface WebxdcCartridgeEvent {
     /** Reads the game's name and icon, for a small enough game (like Desktop, which reads them when media shows). */
@@ -80,7 +88,7 @@ class WebxdcCartridgePresenter(
     private val room: BaseRoom,
     private val covers: WebxdcCovers,
     private val appsService: HavenAppsService,
-    private val toastHelper: ToastHelper,
+    private val adder: GameAppAdder,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
 ) : Presenter<WebxdcCartridgeState> {
     @AssistedFactory
@@ -96,7 +104,9 @@ class WebxdcCartridgePresenter(
         val gameApps by appsService.gameApps.collectAsState()
         val appPreferences by appsService.appPreferences.collectAsState()
         val roomId = room.roomId.value
-        val addedEventIds = remember(gameApps, roomId) { gameApps.filter { it.roomId == roomId }.map { it.eventId }.toImmutableSet() }
+        val removal = rememberHavenAppRemoval(appsService)
+        val prompts = rememberHavenAppPrompts()
+        val apps = remember(gameApps) { gameApps.map { it.app }.toImmutableList() }
         val name = cover?.cover?.name ?: webxdcFallbackName(content.filename) ?: content.filename
         // Like Desktop: a Flash movie has no name or icon of its own, so it's only downloaded to play.
         val flash = remember(content) { !isWebxdcFile(content.filename, content.mimeType) && isFlashFile(content.filename, content.mimeType) }
@@ -110,30 +120,29 @@ class WebxdcCartridgePresenter(
                 }
                 is WebxdcCartridgeEvent.ToggleApp -> {
                     if (changingApps) return
+                    val added = apps.findFor(roomId, event.eventId.value, content.mediaSource.safeUrl, saveKey = null)
+                    if (added != null) {
+                        removal.request(HavenAppItem.Game(added))
+                        return
+                    }
                     changingApps = true
-                    val added = event.eventId.value in addedEventIds
                     sessionCoroutineScope.launch {
-                        val result = if (added) {
-                            appsService.removeGameApp(HavenAppItem.gameAppId(roomId, event.eventId.value))
-                        } else {
-                            // Like Desktop: a game not read yet (a big one) is read now, for its icon.
-                            val read = cover ?: if (flash) null else covers.load(content.mediaSource, content.mimeType, content.filename)
-                            appsService.addGameApp(
-                                HavenAppItem.Game(
+                        try {
+                            adder.add(
+                                GameInMessage(
                                     roomId = roomId,
-                                    eventId = event.eventId.value,
-                                    gameId = webxdcGameId(roomId, event.eventId.value),
-                                    name = read?.cover?.name ?: name,
-                                    icon = read?.cover?.icon?.let { withContext(Dispatchers.Default) { webxdcIconDataUrl(it) } },
                                     roomName = room.info().name,
-                                )
+                                    eventId = event.eventId.value,
+                                    source = content.mediaSource,
+                                    fileName = content.filename,
+                                    mimeType = content.mimeType,
+                                    size = content.fileSize,
+                                ),
+                                prompts,
                             )
+                        } finally {
+                            changingApps = false
                         }
-                        result.onFailure {
-                            Timber.w(it, "webxdc: couldn't change the game's app")
-                            toastHelper.show(if (added) R.string.webxdc_remove_from_apps_failed else R.string.webxdc_add_to_apps_failed)
-                        }
-                        changingApps = false
                     }
                 }
             }
@@ -144,7 +153,11 @@ class WebxdcCartridgePresenter(
             flash = flash,
             cover = cover,
             appsEnabled = !appPreferences.disabled,
-            addedEventIds = addedEventIds,
+            gameApps = apps,
+            roomId = roomId,
+            mxc = content.mediaSource.safeUrl,
+            removal = removal,
+            prompts = prompts,
             changingApps = changingApps,
             eventSink = ::handle,
         )

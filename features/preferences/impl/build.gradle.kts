@@ -85,6 +85,7 @@ dependencies {
     implementation(projects.libraries.emoji.api)
     // Haven: Settings > Apps
     implementation(projects.features.social.api)
+    implementation(projects.features.widgets.api)
     implementation(projects.libraries.matrixmedia.api) // Haven: pack images
     implementation(projects.services.analytics.api)
     implementation(projects.services.analytics.compose)

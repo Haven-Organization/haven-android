@@ -6,6 +6,23 @@
 
 package io.element.android.features.social.impl.data
 
+import android.content.Context
+import io.element.android.features.social.api.AppSettings
+import io.element.android.features.social.api.GameApp
+import io.element.android.features.social.api.GameMoves
+import io.element.android.features.social.api.HavenAccountDataStore
+import io.element.android.features.social.api.HavenGameData
+import io.element.android.features.social.api.WidgetApp
+import io.element.android.features.social.api.WidgetRoom
+import io.element.android.features.social.api.movesWith
+import io.element.android.features.social.api.newWidgetAppId
+import io.element.android.features.social.api.roomIdWith
+import io.element.android.features.social.api.settingsOf
+import io.element.android.features.social.api.widgetNeedsRoom
+import io.element.android.features.social.api.widgetOrigin
+import io.element.android.features.social.api.widgetTemplate
+import io.element.android.features.social.api.widgetUsesRoomId
+import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.features.social.api.HavenAppPreferences
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.zacsweers.metro.ContributesBinding
@@ -25,12 +42,11 @@ import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.room.havenStateEventRaw
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,13 +55,8 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * Pinned apps, widget apps and game apps, in account data shared with Haven Desktop:
- * - `software.haven.pinned_apps`: `{"pinned": [...]}`
- * - `software.haven.widget_apps`: `{"widgets": [{room_id, widget_id, room_name, state_types, content, sender}]}`
- * - `software.haven.game_apps`: `{"games": [{room_id, event_id, game_id, name, icon?, flash?, room_name?}]}`
- *
- * A widget app links to the room's live widget (`im.vector.modular.widgets` state), it isn't a copy. A game app links to
- * the message the game was shared in, with its name and a small data: URL copy of its icon.
+ * Pinned apps, widget apps and game apps, in account data shared with Haven Desktop (see HavenAppsCodec), and the apps
+ * bundled with Haven (see BundledApps).
  *
  * The lists, and the widgets' icons, are also saved to the cache directory, so after a restart the pinned apps and their
  * icons show straight away (from the saved copy, without waiting for the session or the network) and are then brought
@@ -59,25 +70,35 @@ class DefaultHavenAppsService(
     socialRepository: SocialRepository,
     socialTimelineStore: SocialTimelineStore,
     @CacheDirectory cacheDirectory: File,
-    private val httpApi: SocialHttpApi,
+    private val accountData: HavenAccountDataStore,
+    private val lazyGameData: Lazy<HavenGameData>,
+    @ApplicationContext context: Context,
 ) : HavenAppsService {
-    private val writeMutex = Mutex()
+    private val bundled = BundledApps.read(context)
+    override val gameData: HavenGameData get() = lazyGameData.value
+
+    /** The lists before these, for an account not converted yet. */
+    @Volatile private var oldWidgets: JSONObject? = null
+    @Volatile private var oldGames: JSONObject? = null
     private val cacheDir = File(cacheDirectory, "haven_apps")
     private val iconDir = File(cacheDir, "icons")
     private val savedFile = File(cacheDir, sha(matrixClient.sessionId.value) + ".json")
 
-    /** The valid widget entries, as last read or written (what the saved copy holds). */
-    @Volatile private var widgetEntries: List<JSONObject> = emptyList()
+    /** The account data, as last read or written (what the saved copy holds). */
+    @Volatile private var widgetsContent: JSONObject? = null
+    @Volatile private var gamesContent: JSONObject? = null
+    @Volatile private var settingsContent: JSONObject? = null
     private val _pinnedAppIds = MutableStateFlow<List<String>>(emptyList())
     override val pinnedAppIds: StateFlow<List<String>> = _pinnedAppIds.asStateFlow()
 
     private val _widgetApps = MutableStateFlow<List<HavenAppItem.Widget>>(emptyList())
     override val widgetApps: StateFlow<List<HavenAppItem.Widget>> = _widgetApps.asStateFlow()
 
-    /** The valid game entries, as last read or written. */
-    @Volatile private var gameEntries: List<JSONObject> = emptyList()
     private val _gameApps = MutableStateFlow<List<HavenAppItem.Game>>(emptyList())
     override val gameApps: StateFlow<List<HavenAppItem.Game>> = _gameApps.asStateFlow()
+
+    private val _appSettings = MutableStateFlow<Map<String, AppSettings>>(emptyMap())
+    override val appSettings: StateFlow<Map<String, AppSettings>> = _appSettings.asStateFlow()
 
     private val _appPreferences = MutableStateFlow(HavenAppPreferences())
     override val appPreferences: StateFlow<HavenAppPreferences> = _appPreferences.asStateFlow()
@@ -114,7 +135,9 @@ class DefaultHavenAppsService(
      * away (the bar shows them already: everything it needs is in the account data).
      */
     private suspend fun syncWidgetRoomsFirst() {
-        val unknown = (widgetEntries + gameEntries).mapNotNull { it.optStringOrNull("room_id") }.distinct()
+        val rooms = _widgetApps.value.flatMap { listOfNotNull(it.app.roomIdWith(settingsOf(it.id)), it.app.linked?.roomId) } +
+            _gameApps.value.mapNotNull { (it.app.movesWith(settingsOf(it.id)) as? GameMoves.Room)?.roomId }
+        val unknown = rooms.distinct()
             .mapNotNull { runCatching { RoomId(it) }.getOrNull() }
             .filter { roomId -> matrixClient.getRoom(roomId)?.use { true } != true }
         if (unknown.isNotEmpty()) matrixClient.roomListService.subscribeToVisibleRooms(unknown)
@@ -139,67 +162,57 @@ class DefaultHavenAppsService(
     }
 
     /**
-     * Like Haven Desktop's refreshWidgetAppEntry: brings each widget app's entry in step with the widget as its room has
-     * it now (a new icon, name or URL), so the bar shows its current look and "Add it back" restores its latest version.
-     *
-     * A rewrite by another account only carries over when it's the same account that set the widget before, on the same
-     * site (Desktop's widgetAppConsentCarriesOver); otherwise the entry keeps its last version. The room name is left as
-     * it is: Desktop computes it differently, and the two would keep overwriting each other's.
+     * Keeps widget apps in step with their rooms, like Haven Desktop (its useWidgetAppsWatcher and widgetUpdates):
+     *  - a change to the copy a widget was added from is taken when the same account (or the user) made it, and it's still
+     *    loaded from the same site. Others are asked about on the widget's page;
+     *  - a widget the user removed from the room its app runs in goes on without a room.
      */
     private suspend fun refreshFromRooms() {
         val me = matrixClient.sessionId.value
-        val updates = mutableMapOf<Pair<String, String>, JSONObject>()
-        widgetEntries.groupBy { it.getString("room_id") }.forEach { (roomId, entries) ->
-            val room = runCatching { RoomId(roomId) }.getOrNull()?.let { matrixClient.getRoom(it) } ?: return@forEach
+        val apps = _widgetApps.value.map { it.app }
+        val rooms = apps.flatMap { listOfNotNull(it.linked?.roomId, it.roomIdWith(settingsOf(it.id))) }.distinct()
+        for (roomId in rooms) {
+            val room = runCatching { RoomId(roomId) }.getOrNull()?.let { matrixClient.getRoom(it) } ?: continue
             // Widgets aren't in what sliding sync stores for a room, so its state comes from the server
-            val state = room.use { it.fetchFullRoomState().getOrNull() } ?: return@forEach
-            val events = state.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
-            entries.forEach { entry ->
-                val current = currentEntry(events, entry) ?: return@forEach
-                if (jsonEquals(entry, current)) return@forEach
-                val sender = current.optString("sender")
-                val origin = originOf(entry.optJSONObject("content")?.optStringOrNull("url"))
-                val carriesOver = origin != null && sender == entry.optString("sender") &&
-                    originOf(current.optJSONObject("content")?.optStringOrNull("url")) == origin
-                if (sender != me && !carriesOver) return@forEach
-                updates[roomId to entry.getString("widget_id")] = current
+            val state = room.use { it.fetchFullRoomState().getOrNull() } ?: continue
+            val widgets = state.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
+                .filter { it.optString("type") == HavenAppsCodec.LEGACY_WIDGET_TYPE }
+            for (app in apps) {
+                if (app.linked?.roomId == roomId) followCopy(app, widgets, me)
+                if (app.roomIdWith(settingsOf(app.id)) == roomId) followRemoval(app, roomId, widgets, me)
             }
         }
-        if (updates.isEmpty()) return
-        writeMutex.withLock {
-            // Re-read, so changes made on another device meanwhile aren't lost
-            val latest = runCatching { readWidgetEntries() }.getOrElse { return@withLock }
-            val updated = latest.map { e -> updates[e.getString("room_id") to e.getString("widget_id")] ?: e }
-            if (updated.zip(latest).all { (a, b) -> a === b }) return@withLock
-            matrixClient.setAccountData(HavenAccountData.WIDGET_APPS, JSONObject().put("widgets", JSONArray(updated)).toString())
-                .onSuccess {
-                    setWidgetEntries(updated)
-                    save()
-                }
-                .onFailure { Timber.w(it, "Couldn't update the widget apps") }
+    }
+
+    private suspend fun followCopy(app: WidgetApp, widgets: List<JSONObject>, me: String) {
+        val event = widgets.firstOrNull { it.optString("state_key") == app.linked?.widgetId } ?: return
+        val content = HavenAppsCodec.widgetContent(event.optJSONObject("content"))?.takeIf { it.optString("url").isNotEmpty() } ?: return
+        val before = JSONObject(app.contentJson)
+        val sender = event.optString("sender")
+        val origin = widgetOrigin(before.optString("url"))
+        if (jsonEquals(before, content) || origin == null || widgetOrigin(content.optString("url")) != origin) return
+        if (sender != app.sender && sender != me) return
+        updateWidgetApp(app.id) { it.copy(contentJson = content.toString(), sender = sender) }
+            .onFailure { Timber.w(it, "Couldn't update a widget app") }
+    }
+
+    private suspend fun followRemoval(app: WidgetApp, roomId: String, widgets: List<JSONObject>, me: String) {
+        // One that can't do without a room: its page asks for another
+        if (widgetNeedsRoom(JSONObject(app.contentJson).optString("type"))) return
+        val template = JSONObject(app.contentJson).optString("url")
+        fun urlOf(event: JSONObject) = event.optJSONObject("content")?.optStringOrNull("url")
+        fun isLinked(event: JSONObject) = app.linked?.roomId == roomId && app.linked?.widgetId == event.optString("state_key")
+        if (widgets.any { event -> urlOf(event)?.let { widgetTemplate(it) == template || isLinked(event) } == true }) return
+        val removed = widgets.any { event ->
+            val previous = event.optJSONObject("unsigned")?.optJSONObject("prev_content")?.optStringOrNull("url")
+            event.optString("sender") == me && urlOf(event) == null &&
+                (if (previous != null) widgetTemplate(previous) == template else isLinked(event))
+        }
+        if (removed) {
+            changeSettings(app.id) { it.copy(room = WidgetRoom.NoRoom) }
+                .onFailure { Timber.w(it, "Couldn't take a removed widget's app out of its room") }
         }
     }
-
-    /** [entry] as its room's widget is now ([events], the room's state), or null when the room no longer has it. */
-    private fun currentEntry(events: List<JSONObject>, entry: JSONObject): JSONObject? {
-        val widgetId = entry.getString("widget_id")
-        fun widget(type: String) = events.firstOrNull { it.optString("type") == type && it.optString("state_key") == widgetId }
-        val legacy = widget(WIDGET_LEGACY) ?: return null
-        val content = legacy.optJSONObject("content")?.takeIf { it.optStringOrNull("url") != null } ?: return null
-        val stateTypes = JSONArray().put(WIDGET_LEGACY)
-        if (widget(WIDGET_STABLE)?.optJSONObject("content")?.optStringOrNull("url") != null) stateTypes.put(WIDGET_STABLE)
-        return JSONObject()
-            .put("room_id", entry.getString("room_id"))
-            .put("widget_id", widgetId)
-            .apply { entry.optStringOrNull("room_name")?.let { put("room_name", it) } }
-            .put("state_types", stateTypes)
-            .put("content", content)
-            .put("sender", legacy.optString("sender"))
-    }
-
-    private fun originOf(url: String?): String? = url?.let { runCatching { java.net.URI(it) }.getOrNull() }
-        ?.takeIf { it.scheme != null && it.host != null }
-        ?.let { "${it.scheme}://${it.host}${if (it.port != -1) ":${it.port}" else ""}" }
 
     /** Whether two JSON values are the same, whatever order their keys are in. */
     private fun jsonEquals(a: Any?, b: Any?): Boolean = when {
@@ -209,125 +222,89 @@ class DefaultHavenAppsService(
         else -> a == b
     }
 
-    /** Returns whether both lists could be read (from the session's store, or else from the server). */
+    /** Returns whether it could all be read (from the session's store, or else from the server). */
     private suspend fun readAccountData(): Boolean {
-        val pinned = readContentOrError(HavenAccountData.PINNED_APPS)
+        val pinned = accountData.read(HavenAccountData.PINNED_APPS)
             .onSuccess { content -> content?.let { _pinnedAppIds.value = it.optJSONArray("pinned").toStringList() } }
-        val widgets = readContentOrError(HavenAccountData.WIDGET_APPS)
-            .onSuccess { content -> content?.let { setWidgetEntries(validEntries(it)) } }
-        val games = readContentOrError(HavenAccountData.GAME_APPS)
-            .onSuccess { content -> content?.let { setGameEntries(validGameEntries(it)) } }
-        readContentOrError(HavenAccountData.APP_PREFERENCES)
-            .onSuccess { content -> _appPreferences.value = preferencesFrom(content) }
-        return pinned.isSuccess && widgets.isSuccess && games.isSuccess
-    }
-
-    /**
-     * The account data of [type]: from the session's store, or else from the server. After clearing the cache the store
-     * doesn't have it, and the lists mustn't look empty meanwhile (pinning or adding an app then would save over them).
-     * Null when it has never been set; fails when it's not known whether there is any (offline with nothing stored).
-     */
-    private suspend fun readContentOrError(type: String): Result<JSONObject?> {
-        matrixClient.getAccountData(type).getOrNull()
-            ?.let { runCatching { JSONObject(it) }.getOrNull() }
-            ?.let { return Result.success(unwrap(it)) }
-        return httpApi.getAccountData(type)
-            .map { it?.let(::unwrap) }
-            .onFailure { Timber.w(it, "Couldn't read the %s account data", type) }
-    }
-
-    // Accept both the bare content and a whole event.
-    private fun unwrap(json: JSONObject): JSONObject =
-        if (json.has("content") && json.optJSONObject("content") != null && !json.has("pinned") && !json.has("widgets") && !json.has("games")) {
-            json.getJSONObject("content")
-        } else {
-            json
+        val widgets = accountData.read(HavenAccountData.APPS_WIDGETS)
+        val games = accountData.read(HavenAccountData.APPS_GAMES)
+        val settings = accountData.read(HavenAccountData.APP_SETTINGS)
+        // The lists before these only matter until these are first written
+        var oldRead = true
+        if (widgets.isSuccess && widgets.getOrNull()?.optJSONArray("widgets") == null) {
+            accountData.read(HavenAccountData.WIDGET_APPS).onSuccess { oldWidgets = it }.onFailure { oldRead = false }
         }
+        if (games.isSuccess && games.getOrNull()?.optJSONArray("games") == null) {
+            accountData.read(HavenAccountData.GAME_APPS).onSuccess { oldGames = it }.onFailure { oldRead = false }
+        }
+        if (oldRead) {
+            settings.onSuccess { settingsContent = it }
+            widgets.onSuccess { widgetsContent = it }
+            games.onSuccess { gamesContent = it }
+            publish()
+        }
+        accountData.read(HavenAccountData.APP_PREFERENCES).onSuccess { content -> _appPreferences.value = preferencesFrom(content) }
+        return pinned.isSuccess && widgets.isSuccess && games.isSuccess && settings.isSuccess && oldRead
+    }
 
-    private suspend fun readPinned(): List<String> =
-        readContentOrError(HavenAccountData.PINNED_APPS).getOrThrow()?.optJSONArray("pinned").toStringList()
+    /** Shows what the account data holds. */
+    private fun publish() {
+        val ids = settingsContent?.optJSONObject("apps")?.keys()?.asSequence()?.toList().orEmpty()
+        _appSettings.value = ids.associateWith { HavenAppsCodec.settings(settingsContent, it) }
+        _widgetApps.value = (bundled.widgets + HavenAppsCodec.storedWidgets(widgetsContent, oldWidgets).mapNotNull(HavenAppsCodec::widget)).map { it.toItem() }
+        _gameApps.value = (bundled.games + HavenAppsCodec.storedGames(gamesContent, oldGames).mapNotNull(HavenAppsCodec::game)).map { HavenAppItem.Game(it) }
+    }
 
-    private suspend fun readWidgetEntries(): List<JSONObject> =
-        readContentOrError(HavenAccountData.WIDGET_APPS).getOrThrow()?.let { validEntries(it) }.orEmpty()
-
-    /** Valid entries only, like Haven Desktop's `isEntry`. */
-    private fun validEntries(content: JSONObject): List<JSONObject> {
-        val array = content.optJSONArray("widgets") ?: return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
-            array.optJSONObject(i)?.takeIf { entry ->
-                entry.optStringOrNull("room_id") != null &&
-                    entry.optStringOrNull("widget_id") != null &&
-                    entry.optStringOrNull("sender") != null &&
-                    entry.optJSONArray("state_types") != null &&
-                    entry.optJSONObject("content") != null
-            }
+    /** Changes the stored widgets. [change] returns null to leave them as they are. */
+    private suspend fun changeWidgets(change: (List<Any?>) -> List<Any?>?): Result<Unit> {
+        // Read before the change: an account not converted yet starts from its old list
+        val old = accountData.read(HavenAccountData.WIDGET_APPS).getOrElse { return Result.failure(it) }
+        return accountData.change(HavenAccountData.APPS_WIDGETS) { content ->
+            change(HavenAppsCodec.storedWidgets(content, old))?.let { HavenAppsCodec.withList(content, "widgets", it) }
+        }.map {
+            oldWidgets = old
+            widgetsContent = it
+            publish()
+            save()
         }
     }
 
-    private fun setWidgetEntries(entries: List<JSONObject>) {
-        widgetEntries = entries
-        _widgetApps.value = entries.map { it.toItem() }
-    }
-
-    private suspend fun readGameEntries(): List<JSONObject> =
-        readContentOrError(HavenAccountData.GAME_APPS).getOrThrow()?.let { validGameEntries(it) }.orEmpty()
-
-    /** Valid entries only, like Haven Desktop's game apps `isEntry`: the icon, if any, must be a data:image/ URL. */
-    private fun validGameEntries(content: JSONObject): List<JSONObject> {
-        val array = content.optJSONArray("games") ?: return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
-            array.optJSONObject(i)?.takeIf { entry ->
-                listOf("room_id", "event_id", "game_id", "name").all { entry.opt(it) is String } &&
-                    (!entry.has("icon") || (entry.opt("icon") as? String)?.startsWith("data:image/") == true)
-            }
+    private suspend fun changeGames(change: (List<Any?>) -> List<Any?>?): Result<Unit> {
+        val old = accountData.read(HavenAccountData.GAME_APPS).getOrElse { return Result.failure(it) }
+        return accountData.change(HavenAccountData.APPS_GAMES) { content ->
+            change(HavenAppsCodec.storedGames(content, old))?.let { HavenAppsCodec.withList(content, "games", it) }
+        }.map {
+            oldGames = old
+            gamesContent = it
+            publish()
+            save()
         }
     }
-
-    private fun setGameEntries(entries: List<JSONObject>) {
-        gameEntries = entries
-        _gameApps.value = entries.map { it.toGameItem() }
-    }
-
-    private fun JSONObject.toGameItem() = HavenAppItem.Game(
-        roomId = getString("room_id"),
-        eventId = getString("event_id"),
-        gameId = getString("game_id"),
-        name = getString("name"),
-        icon = opt("icon") as? String,
-        flash = opt("flash") == true,
-        roomName = opt("room_name") as? String,
-    )
-
-    private fun HavenAppItem.Game.toEntry(): JSONObject = JSONObject()
-        .put("room_id", roomId)
-        .put("event_id", eventId)
-        .put("game_id", gameId)
-        .put("name", name)
-        .apply {
-            icon?.let { put("icon", it) }
-            if (flash) put("flash", true)
-            roomName?.let { put("room_name", it) }
-        }
-
-    private fun JSONObject.isGame(roomId: String, eventId: String) = getString("room_id") == roomId && getString("event_id") == eventId
 
     private fun readSaved() {
         runCatching {
-            if (!savedFile.exists()) return
+            if (!savedFile.exists()) return@runCatching
             val saved = JSONObject(savedFile.readText())
             _pinnedAppIds.value = saved.optJSONArray("pinned").toStringList()
-            setWidgetEntries(validEntries(saved))
-            setGameEntries(validGameEntries(saved))
+            widgetsContent = saved.optJSONObject("apps_widgets")
+            gamesContent = saved.optJSONObject("apps_games")
+            settingsContent = saved.optJSONObject("app_settings")
+            oldWidgets = saved.optJSONObject("old_widgets")
+            oldGames = saved.optJSONObject("old_games")
             _appPreferences.value = preferencesFrom(saved.optJSONObject("preferences"))
         }.onFailure { Timber.w(it, "Couldn't read the saved apps") }
+        publish()
     }
 
     private suspend fun save() = withContext(Dispatchers.IO) {
         runCatching {
             val json = JSONObject()
                 .put("pinned", JSONArray(_pinnedAppIds.value))
-                .put("widgets", JSONArray(widgetEntries))
-                .put("games", JSONArray(gameEntries))
+                .put("apps_widgets", widgetsContent)
+                .put("apps_games", gamesContent)
+                .put("app_settings", settingsContent)
+                .put("old_widgets", oldWidgets)
+                .put("old_games", oldGames)
                 .put(
                     "preferences",
                     JSONObject().put("disabled", _appPreferences.value.disabled).put("hidden", JSONArray(_appPreferences.value.hidden)),
@@ -346,7 +323,7 @@ class DefaultHavenAppsService(
 
     /** Downloads the icons not saved yet (once each: an icon's mxc URL never changes what it points to). */
     private suspend fun cacheIcons() {
-        val missing = _widgetApps.value.mapNotNull { it.avatarUrl }.distinct().filter { !iconFile(it).exists() }
+        val missing = _widgetApps.value.mapNotNull { it.avatarUrl }.filter { it.startsWith("mxc://") }.distinct().filter { !iconFile(it).exists() }
         if (missing.isEmpty()) return
         var added = false
         missing.forEach { url ->
@@ -364,36 +341,32 @@ class DefaultHavenAppsService(
                 }
                 .onFailure { Timber.w(it, "Couldn't save an app icon") }
         }
-        if (added) setWidgetEntries(widgetEntries)
+        if (added) publish()
     }
 
-    private fun JSONObject.toItem(): HavenAppItem.Widget {
-        val content = getJSONObject("content")
+    private fun WidgetApp.toItem(): HavenAppItem.Widget {
+        val content = JSONObject(contentJson)
         val name = content.optStringOrNull("name")?.trim()?.takeIf { it.isNotEmpty() }
             ?: content.optJSONObject("data")?.optStringOrNull("title")?.trim()?.takeIf { it.isNotEmpty() }
             ?: "Widget"
-        val avatarUrl = content.optStringOrNull("avatar_url")?.takeIf { it.startsWith("mxc://") }
+        val avatarUrl = content.optStringOrNull("avatar_url")?.takeIf { it.startsWith("mxc://") || bundled && it.startsWith("https://") }
         return HavenAppItem.Widget(
-            roomId = getString("room_id"),
-            widgetId = getString("widget_id"),
+            app = this,
             name = name,
             avatarUrl = avatarUrl,
-            roomName = optStringOrNull("room_name"),
             iconFile = avatarUrl?.let { iconFile(it) }?.takeIf { it.exists() }?.path,
         )
     }
 
-    override suspend fun setPinned(appId: String, pinned: Boolean): Result<Unit> = writeMutex.withLock {
-        // Like Haven Desktop: re-read so pins made on another device aren't lost, then remove and (when pinning) append.
-        // When the current list can't be read, nothing is saved rather than saving over it.
-        val current = runCatching { readPinned() }.getOrElse { return@withLock Result.failure(it) }.filter { it != appId }
-        val updated = if (pinned) current + appId else current
-        matrixClient.setAccountData(HavenAccountData.PINNED_APPS, JSONObject().put("pinned", JSONArray(updated)).toString())
-            .onSuccess {
-                _pinnedAppIds.value = updated
-                save()
-            }
-    }
+    override suspend fun setPinned(appId: String, pinned: Boolean): Result<Unit> =
+        // Like Haven Desktop: removed, then (when pinning) appended
+        accountData.change(HavenAccountData.PINNED_APPS) { content ->
+            val others = content?.optJSONArray("pinned").toStringList().filter { it != appId }
+            (content ?: JSONObject()).put("pinned", JSONArray(if (pinned) others + appId else others))
+        }.map {
+            _pinnedAppIds.value = it?.optJSONArray("pinned").toStringList()
+            save()
+        }
 
     override suspend fun setAppsDisabled(disabled: Boolean): Result<Unit> = writePreferences { it.put("disabled", disabled) }
 
@@ -402,89 +375,83 @@ class DefaultHavenAppsService(
         content.put("hidden", JSONArray(if (hidden) others + appId else others))
     }
 
-    /**
-     * Like Haven Desktop: changes the latest preferences (re-read, so changes made on another device aren't lost), keeping
-     * any fields a newer version added. When they can't be read, nothing is saved rather than saving over them.
-     */
-    private suspend fun writePreferences(change: (JSONObject) -> Unit): Result<Unit> = writeMutex.withLock {
-        val content = readContentOrError(HavenAccountData.APP_PREFERENCES).getOrElse { return@withLock Result.failure(it) } ?: JSONObject()
-        change(content)
-        matrixClient.setAccountData(HavenAccountData.APP_PREFERENCES, content.toString())
-            .onSuccess {
-                _appPreferences.value = preferencesFrom(content)
-                save()
-            }
-    }
+    /** Like Haven Desktop: changes the latest preferences, keeping any fields a newer version added. */
+    private suspend fun writePreferences(change: (JSONObject) -> Unit): Result<Unit> =
+        accountData.change(HavenAccountData.APP_PREFERENCES) { content -> (content ?: JSONObject()).also(change) }.map {
+            _appPreferences.value = preferencesFrom(it)
+            save()
+        }
 
     private fun preferencesFrom(content: JSONObject?) = HavenAppPreferences(
         disabled = content?.optBoolean("disabled") == true,
         hidden = content?.optJSONArray("hidden").toStringList(),
     )
 
-    override suspend fun addWidgetApp(roomId: String, widgetId: String): Result<Unit> = runCatching {
+    /**
+     * Runs a change of more than one step to its end, even if what asked for it goes away meanwhile: an app's page closes as
+     * soon as the app is gone from the list.
+     */
+    private suspend fun toTheEnd(change: suspend () -> Unit): Result<Unit> = sessionScope.async { runCatching { change() } }.await()
+
+    override suspend fun addWidgetApp(roomId: String, widgetId: String): Result<Unit> = toTheEnd {
         val room = matrixClient.getRoom(RoomId(roomId)) ?: error("Room not found")
-        val entry = room.use {
-            val legacy = it.havenStateEventRaw(WIDGET_LEGACY, widgetId)?.let { json -> JSONObject(json) }
-                ?: error("Widget not found")
-            val content = (legacy.optJSONObject("content") ?: legacy).takeIf { c -> c.optStringOrNull("url") != null } ?: error("Widget was removed")
-            val stateTypes = JSONArray().put(WIDGET_LEGACY)
-            val stable = it.havenStateEventRaw(WIDGET_STABLE, widgetId)?.let { json -> runCatching { JSONObject(json) }.getOrNull() }
-            if ((stable?.optJSONObject("content") ?: stable)?.optStringOrNull("url") != null) stateTypes.put(WIDGET_STABLE)
-            JSONObject()
-                .put("room_id", roomId)
-                .put("widget_id", widgetId)
-                .apply { it.info().name?.let { name -> put("room_name", name) } }
-                .put("state_types", stateTypes)
-                .put("content", content)
-                .put("sender", legacy.optString("sender"))
+        val app = room.use {
+            val legacy = it.havenStateEventRaw(HavenAppsCodec.LEGACY_WIDGET_TYPE, widgetId)?.let { json -> JSONObject(json) } ?: error("Widget not found")
+            val content = HavenAppsCodec.widgetContent(legacy.optJSONObject("content") ?: legacy)
+                ?.takeIf { c -> c.optStringOrNull("url") != null } ?: error("Widget was removed")
+            val stable = it.havenStateEventRaw(HavenAppsCodec.WIDGET_TYPE, widgetId)?.let { json -> runCatching { JSONObject(json) }.getOrNull() }
+            val hasStable = (stable?.optJSONObject("content") ?: stable)?.optStringOrNull("url") != null
+            val url = content.getString("url")
+            WidgetApp(
+                id = newWidgetAppId(url),
+                contentJson = content.toString(),
+                sender = legacy.optStringOrNull("sender"),
+                linked = WidgetApp.Linked(roomId, widgetId, it.info().name),
+                stateTypes = listOfNotNull(HavenAppsCodec.LEGACY_WIDGET_TYPE, HavenAppsCodec.WIDGET_TYPE.takeIf { hasStable }),
+                // One that says which room it's in starts in the room it came from
+                defaultRoomId = roomId.takeIf { widgetUsesRoomId(url) },
+            )
         }
-        writeMutex.withLock {
-            val others = readWidgetEntries().filter { e -> !(e.getString("room_id") == roomId && e.getString("widget_id") == widgetId) }
-            val updated = others + entry
-            matrixClient.setAccountData(HavenAccountData.WIDGET_APPS, JSONObject().put("widgets", JSONArray(updated)).toString()).getOrThrow()
-            setWidgetEntries(updated)
-            save()
-        }
+        changeWidgets { widgets -> widgets.filter { !HavenAppsCodec.hasId(it, app.id) } + HavenAppsCodec.storeWidget(app) }.getOrThrow()
         sessionScope.launch { cacheIcons() }
-        setPinned(HavenAppItem.widgetAppId(roomId, widgetId), true).getOrThrow()
+        setPinned(app.id, true).getOrThrow()
     }
 
-    override suspend fun removeWidgetApp(appId: String): Result<Unit> = runCatching {
-        val (roomId, widgetId) = HavenAppItem.parseWidgetAppId(appId) ?: error("Not a widget app")
-        writeMutex.withLock {
-            val updated = readWidgetEntries().filter { e -> !(e.getString("room_id") == roomId && e.getString("widget_id") == widgetId) }
-            matrixClient.setAccountData(HavenAccountData.WIDGET_APPS, JSONObject().put("widgets", JSONArray(updated)).toString()).getOrThrow()
-            setWidgetEntries(updated)
+    override suspend fun addGameApp(app: GameApp): Result<Unit> = toTheEnd {
+        require(app.icon?.startsWith("data:image/") != false) { "Not a data:image/ URL" }
+        changeGames { games -> games.filter { !HavenAppsCodec.hasId(it, app.id) } + HavenAppsCodec.storeGame(app) }.getOrThrow()
+        setPinned(app.id, true).getOrThrow()
+    }
+
+    override suspend fun updateWidgetApp(appId: String, change: (WidgetApp) -> WidgetApp): Result<Unit> = changeWidgets { widgets ->
+        val at = widgets.indexOfFirst { HavenAppsCodec.hasId(it, appId) }
+        val app = widgets.getOrNull(at)?.let(HavenAppsCodec::widget) ?: return@changeWidgets null
+        widgets.toMutableList().also { it[at] = HavenAppsCodec.storeWidget(change(app), widgets[at] as JSONObject) }
+    }
+
+    override suspend fun updateGameApp(appId: String, change: (GameApp) -> GameApp): Result<Unit> = changeGames { games ->
+        val at = games.indexOfFirst { HavenAppsCodec.hasId(it, appId) }
+        val app = games.getOrNull(at)?.let(HavenAppsCodec::game) ?: return@changeGames null
+        games.toMutableList().also { it[at] = HavenAppsCodec.storeGame(change(app), games[at] as JSONObject) }
+    }
+
+    override suspend fun changeSettings(appId: String, change: (AppSettings) -> AppSettings): Result<Unit> =
+        writeSettings { content -> HavenAppsCodec.withSettings(content, appId, change) }
+
+    private suspend fun writeSettings(change: (JSONObject?) -> JSONObject?): Result<Unit> =
+        accountData.change(HavenAccountData.APP_SETTINGS, change).map {
+            settingsContent = it
+            publish()
             save()
         }
-        setPinned(appId, false).getOrThrow()
-    }
 
-    override suspend fun addGameApp(game: HavenAppItem.Game): Result<Unit> = runCatching {
-        require(game.icon?.startsWith("data:image/") != false) { "Not a data:image/ URL" }
-        writeMutex.withLock {
-            // Like Haven Desktop: an older entry for the same message is replaced, at the end
-            val others = readGameEntries().filter { !it.isGame(game.roomId, game.eventId) }
-            val updated = others + game.toEntry()
-            matrixClient.setAccountData(HavenAccountData.GAME_APPS, JSONObject().put("games", JSONArray(updated)).toString()).getOrThrow()
-            setGameEntries(updated)
-            save()
-        }
-        setPinned(game.id, true).getOrThrow()
-    }
-
-    override suspend fun removeGameApp(appId: String): Result<Unit> = runCatching {
-        val (roomId, eventId) = HavenAppItem.parseGameAppId(appId) ?: error("Not a game app")
-        writeMutex.withLock {
-            val latest = readGameEntries()
-            if (latest.any { it.isGame(roomId, eventId) }) {
-                val updated = latest.filter { !it.isGame(roomId, eventId) }
-                matrixClient.setAccountData(HavenAccountData.GAME_APPS, JSONObject().put("games", JSONArray(updated)).toString()).getOrThrow()
-                setGameEntries(updated)
-                save()
-            }
-        }
+    override suspend fun removeApp(appId: String): Result<Unit> = toTheEnd {
+        fun without(list: List<Any?>) = if (list.any { HavenAppsCodec.hasId(it, appId) }) list.filter { !HavenAppsCodec.hasId(it, appId) } else null
+        val isGame = _gameApps.value.any { it.id == appId }
+        if (isGame) changeGames(::without).getOrThrow() else changeWidgets(::without).getOrThrow()
         setPinned(appId, false).getOrThrow()
+        writeSettings { HavenAppsCodec.withoutSettings(it, appId) }.getOrThrow()
+        if (isGame) gameData.forget(appId)
     }
 
     private companion object {
@@ -496,8 +463,5 @@ class DefaultHavenAppsService(
 
         fun sha(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
             .joinToString("") { "%02x".format(it) }.take(32)
-
-        const val WIDGET_LEGACY = "im.vector.modular.widgets"
-        const val WIDGET_STABLE = "m.widget"
     }
 }

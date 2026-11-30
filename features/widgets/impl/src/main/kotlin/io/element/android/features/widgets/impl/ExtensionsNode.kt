@@ -8,7 +8,8 @@ package io.element.android.features.widgets.impl
 
 import io.element.android.features.social.api.HavenAppRemovalDialogs
 import io.element.android.features.social.api.rememberHavenAppRemoval
-import io.element.android.features.social.api.widgetAppOf
+import io.element.android.features.social.api.WidgetApp
+import io.element.android.features.social.api.findFor
 import android.os.Parcelable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -109,19 +110,18 @@ class ExtensionsNode(
                     )
                     else -> LazyColumn {
                         items(list, key = { it.widgetId }) { widget ->
-                            val appId = HavenAppItem.widgetAppId(widget.roomId.value, widget.widgetId)
-                            val isApp = widgetApps.any { it.id == appId }
+                            val app = widgetApps.findFor(widget.roomId.value, widget.widgetId, widget.url)
                             ExtensionRow(
                                 widget = widget,
-                                isApp = isApp,
-                                showAppToggle = appsEnabled,
+                                isApp = app != null,
+                                // One of Haven's own is everyone's already
+                                showAppToggle = appsEnabled && app?.isBundled != true,
                                 onOpen = { callback.openWidget(widget.roomId, widget.widgetId) },
                                 onToggleApp = {
-                                    val app = widgetAppOf(widgetApps, appId)
                                     // Removing it from Apps: after a confirmation, like everywhere else
-                                    if (isApp && app != null) {
+                                    if (app != null) {
                                         removal.request(app)
-                                    } else if (!isApp) {
+                                    } else {
                                         scope.launch {
                                             appsService.addWidgetApp(widget.roomId.value, widget.widgetId).onSuccess {
                                                 // Adding to Apps also counts as consent to load it, like Haven Desktop.
@@ -159,7 +159,7 @@ private fun ExtensionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HavenAppIcon(
-            app = HavenAppItem.Widget(widget.roomId.value, widget.widgetId, widget.name, widget.avatarUrl, null),
+            app = HavenAppItem.Widget(WidgetApp(id = widget.widgetId, contentJson = "{}"), widget.name, widget.avatarUrl),
             size = 40.dp,
         )
         Spacer(Modifier.width(12.dp))

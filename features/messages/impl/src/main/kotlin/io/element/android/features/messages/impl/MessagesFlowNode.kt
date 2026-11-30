@@ -485,7 +485,7 @@ class MessagesFlowNode(
                     }
 
                     // The game is in this room: back to it.
-                    override fun navigateToRoom(roomId: RoomId) {
+                    override fun navigateToRoom(roomId: RoomId, eventId: EventId?) {
                         backstack.pop()
                     }
 

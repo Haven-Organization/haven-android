@@ -311,13 +311,13 @@ class LoggedInFlowNode(
             val initialTarget: io.element.android.features.social.api.SocialEntryPoint.InitialTarget? = null,
         ) : NavTarget
 
-        // Haven: a room widget added to Apps
+        // Haven: a widget or game in Apps
         @Parcelize
-        data class WidgetApp(val roomId: RoomId, val widgetId: String) : NavTarget
+        data class HavenApp(val appId: String, val isGame: Boolean) : NavTarget
 
-        // Haven: a webxdc game added to Apps
+        // Haven: a room's widget
         @Parcelize
-        data class WebxdcGame(val roomId: RoomId, val eventId: EventId) : NavTarget
+        data class RoomWidget(val roomId: RoomId, val widgetId: String) : NavTarget
 
         @Parcelize
         data class IncomingVerificationRequest(val data: VerificationRequest.Incoming) : NavTarget
@@ -391,14 +391,11 @@ class LoggedInFlowNode(
                     }
 
                     // Haven
-                    override fun navigateToHavenApp(appId: String) {
-                        val widget = io.element.android.features.social.api.HavenAppItem.parseWidgetAppId(appId)
-                        val game = io.element.android.features.social.api.HavenAppItem.parseGameAppId(appId)
+                    override fun navigateToHavenApp(appId: String, isGame: Boolean) {
                         when {
-                            widget != null -> backstack.push(NavTarget.WidgetApp(RoomId(widget.first), widget.second))
-                            game != null -> backstack.push(NavTarget.WebxdcGame(RoomId(game.first), EventId(game.second)))
                             io.element.android.features.social.api.HavenApp.fromId(appId) == io.element.android.features.social.api.HavenApp.Social ->
                                 backstack.push(NavTarget.Social())
+                            else -> backstack.push(NavTarget.HavenApp(appId, isGame))
                         }
                     }
                 }
@@ -613,43 +610,26 @@ class LoggedInFlowNode(
                 }
                 linkNewDeviceEntryPoint.createNode(this, buildContext, callback)
             }
-            is NavTarget.WidgetApp -> {
+            is NavTarget.HavenApp,
+            is NavTarget.RoomWidget -> {
                 val widgetsCallback = object : io.element.android.features.widgets.api.WidgetsEntryPoint.Callback {
                     override fun onDone() {
                         backstack.pop()
                     }
 
-                    override fun navigateToRoom(roomId: RoomId) {
-                        backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias()))
+                    override fun navigateToRoom(roomId: RoomId, eventId: EventId?) {
+                        backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Root(eventId)))
                     }
 
                     override fun openWidget(roomId: RoomId, widgetId: String) {
-                        backstack.push(NavTarget.WidgetApp(roomId, widgetId))
+                        backstack.push(NavTarget.RoomWidget(roomId, widgetId))
                     }
                 }
-                widgetsEntryPoint.createWidgetNode(this, buildContext, navTarget.roomId, navTarget.widgetId, widgetsCallback)
-            }
-            is NavTarget.WebxdcGame -> {
-                val widgetsCallback = object : io.element.android.features.widgets.api.WidgetsEntryPoint.Callback {
-                    override fun onDone() {
-                        backstack.pop()
-                    }
-
-                    override fun navigateToRoom(roomId: RoomId) {
-                        backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias()))
-                    }
-
-                    override fun openWidget(roomId: RoomId, widgetId: String) {
-                        backstack.push(NavTarget.WidgetApp(roomId, widgetId))
-                    }
+                when (navTarget) {
+                    is NavTarget.HavenApp -> widgetsEntryPoint.createAppNode(this, buildContext, navTarget.appId, navTarget.isGame, widgetsCallback)
+                    is NavTarget.RoomWidget -> widgetsEntryPoint.createWidgetNode(this, buildContext, navTarget.roomId, navTarget.widgetId, widgetsCallback)
+                    else -> error("Not a widget or game")
                 }
-                widgetsEntryPoint.createWebxdcNode(
-                    parentNode = this,
-                    buildContext = buildContext,
-                    roomId = navTarget.roomId,
-                    eventId = navTarget.eventId,
-                    callback = widgetsCallback,
-                )
             }
             is NavTarget.Social -> {
                 socialEntryPoint.createNode(

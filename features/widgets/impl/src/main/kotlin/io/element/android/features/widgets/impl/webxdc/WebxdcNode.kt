@@ -15,22 +15,25 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,22 +49,39 @@ import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.social.api.AppSettings
+import io.element.android.features.social.api.AppTarget
+import io.element.android.features.social.api.GameApp
+import io.element.android.features.social.api.GameMoves
+import io.element.android.features.social.api.GameSaves
+import io.element.android.features.social.api.GameSource
 import io.element.android.features.social.api.HavenAppItem
+import io.element.android.features.social.api.HavenAppPrompts
+import io.element.android.features.social.api.HavenAppPromptsHost
 import io.element.android.features.social.api.HavenAppRemovalDialogs
 import io.element.android.features.social.api.HavenAppsService
+import io.element.android.features.social.api.findFor
+import io.element.android.features.social.api.gameSaveSlot
+import io.element.android.features.social.api.movesWith
+import io.element.android.features.social.api.rememberHavenAppPrompts
 import io.element.android.features.social.api.rememberHavenAppRemoval
+import io.element.android.features.social.api.savesWith
+import io.element.android.features.social.api.settingsOf
+import io.element.android.features.social.api.targetRoom
+import io.element.android.features.widgets.api.GameAppAdder
+import io.element.android.features.widgets.api.GameInMessage
 import io.element.android.features.widgets.api.WidgetsEntryPoint
-import io.element.android.features.widgets.api.isGameFile
 import io.element.android.features.widgets.api.isWebxdcFile
 import io.element.android.features.widgets.api.webxdcFallbackName
 import io.element.android.features.widgets.api.webxdcGameId
-import io.element.android.features.widgets.api.webxdcIconDataUrl
 import io.element.android.features.widgets.impl.ImmersiveMode
 import io.element.android.features.widgets.impl.R
+import io.element.android.features.widgets.impl.apps.HavenRooms
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
 import io.element.android.libraries.designsystem.components.button.BackButton
+import io.element.android.libraries.designsystem.theme.components.Button
 import io.element.android.libraries.designsystem.theme.components.CircularProgressIndicator
 import io.element.android.libraries.designsystem.theme.components.DropdownMenu
 import io.element.android.libraries.designsystem.theme.components.DropdownMenuItem
@@ -76,44 +96,41 @@ import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
-import io.element.android.libraries.matrix.api.room.CreateTimelineParams
-import io.element.android.libraries.matrix.api.room.JoinedRoom
-import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
-import io.element.android.libraries.matrix.api.timeline.item.event.FileMessageType
-import io.element.android.libraries.matrix.api.timeline.item.event.MessageContent
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.parcelize.Parcelize
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import timber.log.Timber
-import java.io.File
-import kotlin.time.Duration.Companion.seconds
 
-private sealed interface GameState {
-    data object Loading : GameState
-    data class Problem(val messageRes: Int) : GameState
-    class Ready(
-        val room: JoinedRoom,
-        val name: String,
-        val gameId: String,
-        val archive: WebxdcArchive,
-        val session: WebxdcSession,
-        val details: WebxdcDetails,
-    ) : GameState
+/** The game's file, read. */
+private class LoadedGame(val name: String, val flash: Boolean, val gameId: String, val archive: WebxdcArchive, val message: GameMessage?)
+
+private sealed interface LoadState {
+    data object Loading : LoadState
+    class Problem(val title: Int?, val message: Int, val retry: Boolean = false) : LoadState
+    class Loaded(val game: LoadedGame) : LoadState
+}
+
+private sealed interface RunState {
+    data object Starting : RunState
+    class Problem(val title: Int?, val message: Int, val retry: Boolean = false) : RunState
+    class Running(val game: LoadedGame, val session: WebxdcSession, val details: WebxdcDetails, val saveSlot: String) : RunState
 }
 
 private enum class SaveState { Idle, Saving, Saved, Failed }
 
+private enum class PlaceMenu { Saves, Moves }
+
 /**
- * A webxdc game, like Haven Desktop's: a .xdc file message (or a Flash .swf one, in a build with Ruffle: see
- * WebxdcFlash), played full screen in a sandbox (see WebxdcSandbox), with its moves shared in its room, its live packets
- * sent to the players in it (see WebxdcRealtime), and its save kept in the player's account data. The top bar, like a
- * widget app's, has Save (keeps the player's progress now), full screen, and Add to Apps.
+ * A webxdc game, like Haven Desktop's, played full screen in a sandbox (see WebxdcSandbox): one of the user's Apps, or a
+ * .xdc file message (or a Flash .swf one, in a build with Ruffle: see WebxdcFlash). Played from its message, its moves are
+ * in the room and its save in the player's account. Played from Apps, they're where the player chose, in the "..." menu.
  */
 @ContributesNode(SessionScope::class)
 @AssistedInject
@@ -124,36 +141,169 @@ class WebxdcNode(
     private val matrixClient: MatrixClient,
     private val appsService: HavenAppsService,
     private val okHttpClient: OkHttpClient,
+    private val files: GameFiles,
+    private val saves: WebxdcSaves,
+    private val storage: GameStorage,
+    private val manager: GameManager,
+    private val rooms: HavenRooms,
+    private val adder: GameAppAdder,
 ) : Node(buildContext, plugins = plugins) {
-    @Parcelize
-    data class Inputs(val roomId: RoomId, val eventId: EventId) : NodeInputs, Parcelable
+    sealed interface Inputs : NodeInputs, Parcelable {
+        @Parcelize
+        data class Message(val roomId: RoomId, val eventId: EventId) : Inputs
+
+        @Parcelize
+        data class App(val appId: String) : Inputs
+    }
 
     private val inputs = inputs<Inputs>()
     private val callback: WidgetsEntryPoint.Callback = callback()
 
     @Composable
     override fun View(modifier: Modifier) {
-        val context = LocalContext.current
         val scope = rememberCoroutineScope()
         var fullscreen by remember { mutableStateOf(false) }
         var saveState by remember { mutableStateOf(SaveState.Idle) }
         var closing by remember { mutableStateOf(false) }
+        var paused by remember { mutableStateOf(false) }
+        var attempt by remember { mutableIntStateOf(0) }
+        val prompts = rememberHavenAppPrompts()
+        val gameApps by appsService.gameApps.collectAsState()
+        val allSettings by appsService.appSettings.collectAsState()
+        val message = inputs as? Inputs.Message
+        val appId = (inputs as? Inputs.App)?.appId
+        val app = appId?.let { id -> gameApps.firstOrNull { it.id == id }?.app }
+        val settings = appId?.let { allSettings[it] } ?: AppSettings()
+        // Removed from Apps: nothing left to show
+        var hadApp by remember { mutableStateOf(false) }
+        LaunchedEffect(app == null) {
+            if (app != null) hadApp = true else if (appId != null && hadApp) callback.onDone()
+        }
+
+        val load by produceState<LoadState>(LoadState.Loading, attempt, appId != null && app == null) {
+            value = LoadState.Loading
+            value = when {
+                message != null -> load(message)
+                app != null -> load(app)
+                else -> return@produceState
+            }
+        }
+        val game = (load as? LoadState.Loaded)?.game
+        // As opening it says it is, so learning that doesn't start it again
+        val openApp = app?.let { a -> game?.let { a.copy(usesMoves = if (a.flash) a.usesMoves else a.usesMoves ?: it.archive.usesMoves, saveKey = it.archive.saveKey) } ?: a }
+        val movesPlace = message?.let { GameMoves.Room(it.roomId.value, it.eventId.value) } ?: openApp?.movesWith(settings) ?: GameMoves.None
+        val savesPlace = if (message != null) GameSaves.Account else savesWith(settings)
+
         // The page relaying the game's messages; set once it has sent one.
         val replyProxy = remember { arrayOfNulls<JavaScriptReplyProxy>(1) }
-        val state by produceState<GameState>(GameState.Loading) {
-            value = load(
-                post = { message -> replyProxy[0]?.postMessage(message.toString()) },
-                onSendFailed = {
-                    Toast.makeText(context, R.string.webxdc_send_failed, Toast.LENGTH_SHORT).show()
-                },
-            )
-        }
-        val ready = state as? GameState.Ready
-        DisposableEffect(ready) {
-            onDispose {
-                ready?.session?.stop()
-                ready?.room?.destroy()
+        val currentApp by rememberUpdatedState(openApp)
+        val running = remember { arrayOfNulls<WebxdcSession>(1) }
+        val pause = remember {
+            object : GamePause {
+                override suspend fun flush() {
+                    running[0]?.saveNow()
+                }
+
+                override suspend fun stop() {
+                    running[0]?.let {
+                        it.saveNow()
+                        it.settle()
+                        it.stop()
+                    }
+                    paused = true
+                }
+
+                override suspend fun whilePaused(change: suspend () -> Unit) {
+                    stop()
+                    try {
+                        change()
+                    } finally {
+                        paused = false
+                    }
+                }
             }
+        }
+        val run by produceState<RunState>(RunState.Starting, game, movesPlace, savesPlace, paused, attempt) {
+            value = RunState.Starting
+            if (game == null || paused) return@produceState
+            val moves = manager.startMoves(movesPlace, game.archive.saveKey, game.name)
+            var session: WebxdcSession? = null
+            replyProxy[0] = null
+            try {
+                if (savesPlace is GameSaves.Room && rooms.isIn(savesPlace.roomId) == false) {
+                    value = RunState.Problem(R.string.games_save_left_title, R.string.games_save_left_text)
+                    return@produceState
+                }
+                saves.whenSaved(game.archive.saveKey)
+                val save = saves.load(game.archive.saveKey, savesPlace)
+                moves.start()
+                val room = (moves as? RoomMoves)?.room
+                val selfAddr = matrixClient.sessionId.value
+                session = WebxdcSession(
+                    scope = scope,
+                    moves = moves,
+                    saves = saves,
+                    saveKey = game.archive.saveKey,
+                    savesPlace = savesPlace,
+                    name = game.name,
+                    save = save,
+                    post = { replyProxy[0]?.postMessage(it.toString()) },
+                    onSendFailed = { full ->
+                        val text = when {
+                            full -> R.string.games_moves_full
+                            movesPlace is GameMoves.Room -> R.string.webxdc_send_failed
+                            else -> R.string.games_moves_not_kept
+                        }
+                        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                    },
+                    onUnkeptMove = { local ->
+                        currentApp?.takeUnless { it.flash }?.let { current ->
+                            scope.launch {
+                                // The question can't be seen well over a game that fills the screen
+                                fullscreen = false
+                                manager.offerToKeepMoves(current, local, prompts, pause)
+                            }
+                        }
+                    },
+                    realtime = (movesPlace as? GameMoves.Room)?.let { place ->
+                        room?.let { WebxdcRealtime(scope, matrixClient, it, EventId(place.eventId), okHttpClient) }
+                    },
+                )
+                running[0] = session
+                value = RunState.Running(
+                    game = game,
+                    session = session,
+                    details = WebxdcDetails(
+                        token = newWebxdcToken(),
+                        selfAddr = selfAddr,
+                        selfName = room?.userDisplayName(matrixClient.sessionId)?.getOrNull()
+                            ?: matrixClient.userProfile.value.displayName
+                            ?: selfAddr,
+                    ),
+                    saveSlot = gameSaveSlot(game.archive.saveKey, savesPlace),
+                )
+                awaitCancellation()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GameUnavailableException) {
+                value = if (message != null) {
+                    RunState.Problem(null, R.string.webxdc_not_joined)
+                } else {
+                    RunState.Problem(R.string.games_moves_left_title, R.string.games_moves_left_text)
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "webxdc: couldn't start a game")
+                value = RunState.Problem(null, R.string.games_data_unreadable, retry = true)
+            } finally {
+                if (running[0] === session) running[0] = null
+                session?.stop() ?: moves.stop()
+            }
+        }
+        // Not for the one that was paused: it has been stopped
+        val ready = (run as? RunState.Running)?.takeIf { !paused }
+
+        if (app != null && game != null) {
+            LaunchedEffect(game) { learn(app, game) }
         }
         if (saveState == SaveState.Saved || saveState == SaveState.Failed) {
             LaunchedEffect(saveState) {
@@ -173,12 +323,13 @@ class WebxdcNode(
         ImmersiveMode(enabled = fullscreen)
         BackHandler(enabled = fullscreen) { fullscreen = false }
         BackHandler(enabled = !fullscreen) { close() }
+        val name = app?.name ?: game?.name ?: stringResource(R.string.webxdc_game)
         Scaffold(
             modifier = modifier,
             topBar = {
                 if (!fullscreen) {
                     TopAppBar(
-                        titleStr = ready?.name ?: stringResource(R.string.webxdc_game),
+                        titleStr = name,
                         navigationIcon = { BackButton(onClick = ::close) },
                         actions = {
                             if (ready != null) {
@@ -201,17 +352,33 @@ class WebxdcNode(
                                     Icon(CompoundIcons.Expand(), contentDescription = stringResource(R.string.widgets_fullscreen))
                                 }
                             }
-                            GameMenu(ready)
+                            GameMenu(openApp, settings, game, prompts, pause)
                         },
                     )
                 }
             },
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
-                when (val s = state) {
-                    GameState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    is GameState.Problem -> Message(stringResource(s.messageRes))
-                    is GameState.Ready -> GameWebView(s, onReplyProxy = { replyProxy[0] = it })
+                val loadState = load
+                val runState = run
+                when {
+                    loadState is LoadState.Problem -> Problem(
+                        title = loadState.title?.let { stringResource(it) },
+                        text = stringResource(loadState.message, app?.name ?: name, app?.origin?.roomName ?: stringResource(R.string.games_its_room)),
+                        onRetry = if (loadState.retry) ({ attempt += 1 }) else null,
+                    )
+                    runState is RunState.Problem && !paused -> Problem(
+                        title = runState.title?.let { stringResource(it) },
+                        text = stringResource(runState.message, name),
+                        onRetry = if (runState.retry) ({ attempt += 1 }) else null,
+                        action = if (runState.title == R.string.games_save_left_title && openApp != null) {
+                            stringResource(R.string.games_use_account_save) to { scope.launch { manager.switchSaves(openApp, GameSaves.Account, prompts, pause) } }
+                        } else {
+                            null
+                        },
+                    )
+                    ready != null -> key(ready) { GameWebView(ready, onReplyProxy = { replyProxy[0] = it }) }
+                    else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
                 if (fullscreen) {
                     IconButton(
@@ -223,137 +390,217 @@ class WebxdcNode(
                 }
             }
         }
+        HavenAppPromptsHost(prompts)
     }
 
-    /** Finds the game's message, downloads and unpacks it, reads the save, and starts the session. */
-    private suspend fun kotlinx.coroutines.CoroutineScope.load(
-        post: (JSONObject) -> Unit,
-        onSendFailed: () -> Unit,
-    ): GameState {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return GameState.Problem(R.string.webxdc_unsupported)
-        val room = matrixClient.getJoinedRoom(inputs.roomId) ?: return GameState.Problem(R.string.webxdc_not_joined)
-        var keepRoom = false
-        try {
-            // A timeline around the game's message: the message itself (decrypted), then the moves after it.
-            val timeline = room.createTimeline(CreateTimelineParams.HavenFocusedAll(inputs.eventId)).getOrElse {
-                Timber.w(it, "webxdc: couldn't open the game's timeline")
-                return GameState.Problem(R.string.webxdc_not_found)
-            }
-            var timelineHandedOver = false
-            try {
-                val file = withTimeoutOrNull(20.seconds) {
-                    timeline.timelineItems.first { items -> items.any { (it as? MatrixTimelineItem.Event)?.eventId == inputs.eventId } }
-                        .firstNotNullOf { item ->
-                            (item as? MatrixTimelineItem.Event)?.event?.takeIf { it.eventId == inputs.eventId }
-                        }
-                }?.content.let { (it as? MessageContent)?.type as? FileMessageType }
-                    ?: return GameState.Problem(R.string.webxdc_not_found)
-                if (!isGameFile(file.filename, file.info?.mimetype)) return GameState.Problem(R.string.webxdc_not_a_game)
-                // A Flash movie (in a build with Ruffle) is packaged with the Flash player, to play like a webxdc game.
-                val flash = !isWebxdcFile(file.filename, file.info?.mimetype)
-                val fallbackName = webxdcFallbackName(file.filename) ?: file.filename
-                val read = withContext(Dispatchers.IO) {
-                    val media = matrixClient.matrixMediaLoader.downloadMediaFile(file.source, file.info?.mimetype, file.filename).getOrElse {
-                        Timber.w(it, "webxdc: couldn't download the game")
-                        return@withContext null
-                    }
-                    media.use {
-                        runCatching {
-                            if (flash) readFlashArchive(context, File(it.path()), fallbackName) else WebxdcArchive.read(File(it.path()))
-                        }.onFailure { e -> Timber.w(e, "webxdc: not a game") }
-                    }
+    private fun readArchive(flash: Boolean, file: File, name: String): WebxdcArchive =
+        if (flash) readFlashArchive(context, file, name) else WebxdcArchive.read(file)
+
+    /** Reads a game, from its file. */
+    private suspend fun loading(read: suspend () -> LoadedGame): LoadState {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return LoadState.Problem(null, R.string.webxdc_unsupported)
+        return try {
+            LoadState.Loaded(withContext(Dispatchers.IO) { read() })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "webxdc: couldn't open a game")
+            when (e) {
+                is GameUnavailableException -> when (e.problem) {
+                    GameProblem.Left -> LoadState.Problem(R.string.games_left_title, R.string.games_left_text)
+                    GameProblem.Deleted -> LoadState.Problem(R.string.games_deleted_title, R.string.games_deleted_text)
+                    GameProblem.Missing -> LoadState.Problem(R.string.games_missing_title, R.string.games_missing_text, retry = true)
+                    GameProblem.Download -> LoadState.Problem(null, R.string.webxdc_download_failed, retry = true)
                 }
-                val archive = read?.getOrNull()
-                    ?: return GameState.Problem(if (read?.exceptionOrNull() is FlashPlayerException) R.string.webxdc_player_failed else R.string.webxdc_failed)
-                val save = runCatching { WebxdcSaves(matrixClient).load(archive.saveKey) }.getOrNull()
-                val selfAddr = matrixClient.sessionId.value
-                val session = WebxdcSession(
-                    scope = this,
-                    room = room,
-                    gameEventId = inputs.eventId,
-                    saves = WebxdcSaves(matrixClient),
-                    saveKey = archive.saveKey,
-                    save = save,
-                    post = post,
-                    onSendFailed = onSendFailed,
-                    realtime = WebxdcRealtime(this, matrixClient, room, inputs.eventId, okHttpClient),
-                )
-                session.start(timeline)
-                timelineHandedOver = true
-                keepRoom = true
-                return GameState.Ready(
-                    room = room,
-                    name = archive.name ?: fallbackName,
-                    gameId = webxdcGameId(inputs.roomId.value, inputs.eventId.value),
-                    archive = archive,
-                    session = session,
-                    details = WebxdcDetails(
-                        token = newWebxdcToken(),
-                        selfAddr = selfAddr,
-                        selfName = room.userDisplayName(matrixClient.sessionId).getOrNull() ?: selfAddr,
-                    ),
-                )
-            } finally {
-                if (!timelineHandedOver) runCatching { timeline.close() }
+                is FlashPlayerException -> LoadState.Problem(null, R.string.webxdc_player_failed, retry = true)
+                is WebxdcArchiveException -> LoadState.Problem(null, R.string.webxdc_failed)
+                else -> LoadState.Problem(null, R.string.webxdc_download_failed, retry = true)
             }
-        } finally {
-            if (!keepRoom) room.destroy()
         }
     }
 
-    /** The top bar's menu: Add to (or Remove from) Apps, and Go to room. */
+    private suspend fun load(inputs: Inputs.Message): LoadState = loading {
+        val message = files.message(inputs.roomId.value, inputs.eventId.value)
+        val fileName = message.file.filename
+        val mimeType = message.file.info?.mimetype
+        // A Flash movie (in a build with Ruffle) is packaged with the Flash player, to play like a webxdc game.
+        val flash = !isWebxdcFile(fileName, mimeType)
+        val fallbackName = webxdcFallbackName(fileName) ?: fileName
+        val file = File.createTempFile("game", null, context.cacheDir)
+        try {
+            files.download(message.file.source, mimeType, fileName, file)
+            val archive = readArchive(flash, file, fallbackName)
+            LoadedGame(archive.name ?: fallbackName, flash, webxdcGameId(inputs.roomId.value, inputs.eventId.value), archive, message)
+        } finally {
+            file.delete()
+        }
+    }
+
+    // In the user's apps, a game is the same one wherever its file came from
+    private suspend fun load(app: GameApp): LoadState = loading {
+        val archive = files.withFile(app) { readArchive(app.flash, it, app.name) }
+        LoadedGame(app.name, app.flash, archive.saveKey, archive, null)
+    }
+
+    /** Keeps what's learned about a game by opening it: what it's known by, and where else its file is. */
+    private suspend fun learn(app: GameApp, game: LoadedGame) {
+        val saveKey = game.archive.saveKey
+        val usesMoves = !app.flash && game.archive.usesMoves
+        val result = if (app.bundled) {
+            val known = appsService.settingsOf(app.id)
+            if (known.saveKey == saveKey && known.usesMoves == usesMoves) return
+            appsService.changeSettings(app.id) { it.copy(saveKey = saveKey, usesMoves = usesMoves) }
+        } else {
+            if (app.saveKey == saveKey && app.usesMoves == usesMoves) return
+            // A game from an old link to its message: from now on, only an encrypted one needs the message
+            val source = app.source
+            val message = if (source is GameSource.Event) runCatching { files.message(source.roomId, source.eventId) }.getOrNull() else null
+            appsService.updateGameApp(app.id) {
+                it.copy(
+                    saveKey = saveKey,
+                    usesMoves = usesMoves,
+                    fileName = message?.file?.filename ?: it.fileName,
+                    mimeType = message?.file?.info?.mimetype ?: it.mimeType,
+                    size = message?.file?.info?.size ?: it.size,
+                    source = message?.plainUrl?.let { url -> GameSource.Mxc(url) } ?: it.source,
+                )
+            }
+        }
+        result.onFailure { Timber.w(it, "webxdc: couldn't update a game app") }
+    }
+
+    /** The top bar's menu: where the game's save and moves are, the way to its room, resetting it, and its place in Apps. */
     @Composable
-    private fun GameMenu(ready: GameState.Ready?) {
+    private fun GameMenu(app: GameApp?, settings: AppSettings, game: LoadedGame?, prompts: HavenAppPrompts, pause: GamePause) {
         val scope = rememberCoroutineScope()
         var expanded by remember { mutableStateOf(false) }
+        var placeMenu by remember { mutableStateOf<PlaceMenu?>(null) }
+        var busy by remember { mutableStateOf(false) }
         val gameApps by appsService.gameApps.collectAsState()
         val appsDisabled = appsService.appPreferences.collectAsState().value.disabled
-        val appId = HavenAppItem.gameAppId(inputs.roomId.value, inputs.eventId.value)
-        val app = gameApps.firstOrNull { it.id == appId }
         val removal = rememberHavenAppRemoval(appsService)
         HavenAppRemovalDialogs(removal)
+        val message = inputs as? Inputs.Message
+        val added = if (message != null) {
+            gameApps.map { it.app }.findFor(message.roomId.value, message.eventId.value, game?.message?.plainUrl, game?.archive?.saveKey)
+        } else {
+            app
+        }
+        fun change(action: suspend () -> Unit) {
+            if (busy) return
+            busy = true
+            scope.launch {
+                try {
+                    action()
+                } finally {
+                    busy = false
+                }
+            }
+        }
         Box {
             IconButton(onClick = { expanded = true }) {
                 Icon(CompoundIcons.OverflowVertical(), contentDescription = stringResource(R.string.widgets_more))
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                if (!appsDisabled && (app != null || ready != null)) {
+                if (app != null) {
+                    val saveLabel by produceState("", settings) { value = manager.describe(manager.savesOf(app)) }
                     DropdownMenuItem(
-                        text = { Text(stringResource(if (app != null) R.string.widgets_remove_from_apps else R.string.widgets_add_to_apps)) },
+                        text = { Text(stringResource(R.string.games_save_menu, saveLabel)) },
+                        enabled = !busy,
                         onClick = {
                             expanded = false
-                            when {
-                                app != null -> removal.request(app)
-                                ready != null -> scope.launch {
-                                    appsService.addGameApp(
-                                        HavenAppItem.Game(
-                                            roomId = inputs.roomId.value,
-                                            eventId = inputs.eventId.value,
-                                            gameId = ready.gameId,
-                                            name = ready.name,
-                                            icon = withContext(Dispatchers.Default) { ready.archive.icon?.let(::webxdcIconDataUrl) },
-                                            roomName = ready.room.info().name,
-                                        )
-                                    )
-                                }
+                            placeMenu = PlaceMenu.Saves
+                        },
+                    )
+                    if (!app.flash) {
+                        val movesLabel by produceState("", settings, app) { value = manager.describe(manager.movesOf(app)) }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.games_moves_menu, movesLabel)) },
+                            enabled = !busy,
+                            onClick = {
+                                expanded = false
+                                placeMenu = PlaceMenu.Moves
+                            },
+                        )
+                    }
+                }
+                if (!appsDisabled && message != null && game?.message != null && added == null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.widgets_add_to_apps)) },
+                        enabled = !busy,
+                        onClick = {
+                            expanded = false
+                            val file = game.message.file
+                            change {
+                                adder.add(
+                                    GameInMessage(
+                                        roomId = message.roomId.value,
+                                        roomName = matrixClient.getRoom(message.roomId)?.use { it.info().name },
+                                        eventId = message.eventId.value,
+                                        source = file.source,
+                                        fileName = file.filename,
+                                        mimeType = file.info?.mimetype,
+                                        size = file.info?.size,
+                                    ),
+                                    prompts,
+                                )
                             }
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.widgets_go_to_room)) },
-                    onClick = {
-                        expanded = false
-                        callback.navigateToRoom(inputs.roomId)
-                    },
-                )
+                val target = message?.let { AppTarget(it.roomId.value, it.eventId.value, null) }
+                    ?: app?.let { HavenAppItem.Game(it).targetRoom(settings) }
+                if (target != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.widgets_go_to_room)) },
+                        onClick = {
+                            expanded = false
+                            scope.launch {
+                                pause.flush()
+                                callback.navigateToRoom(RoomId(target.roomId), target.eventId?.let(::EventId))
+                            }
+                        },
+                    )
+                }
+                if (app != null) {
+                    val changes by storage.changes.collectAsState()
+                    val canReset by produceState(false, settings, changes) { value = storage.inUse(app).isNotEmpty() }
+                    if (canReset) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.games_reset)) },
+                            enabled = !busy,
+                            onClick = {
+                                expanded = false
+                                change { manager.reset(app, prompts, pause) }
+                            },
+                        )
+                    }
+                }
+                if (!appsDisabled && added != null && !added.bundled) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.widgets_remove_from_apps), color = ElementTheme.colors.textCriticalPrimary) },
+                        enabled = !busy,
+                        onClick = {
+                            expanded = false
+                            // Stopped first: a game left running would write its save back
+                            removal.request(HavenAppItem.Game(added), before = { if (app != null) pause.stop() })
+                        },
+                    )
+                }
+            }
+        }
+        if (app != null) {
+            when (placeMenu) {
+                PlaceMenu.Saves -> GameSavesSheet(manager, app, onDismiss = { placeMenu = null }) { action -> change { action(prompts, pause) } }
+                PlaceMenu.Moves -> GameMovesSheet(manager, app, onDismiss = { placeMenu = null }) { action -> change { action(prompts, pause) } }
+                null -> Unit
             }
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Composable
-    private fun GameWebView(ready: GameState.Ready, onReplyProxy: (JavaScriptReplyProxy) -> Unit) {
+    private fun GameWebView(ready: RunState.Running, onReplyProxy: (JavaScriptReplyProxy) -> Unit) {
         val isLight = ElementTheme.isLightTheme
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -380,10 +627,11 @@ class WebxdcNode(
                     }
                     webViewClient = WebxdcSandboxClient(
                         context = context,
-                        gameId = ready.gameId,
-                        archive = ready.archive,
+                        gameId = ready.game.gameId,
+                        archive = ready.game.archive,
                         details = ready.details,
                         session = ready.session,
+                        saveSlot = ready.saveSlot,
                     )
                     WebViewCompat.addWebMessageListener(this, BRIDGE, setOf(HOST_ORIGIN)) { _, message, _, isMainFrame, replyProxy ->
                         if (!isMainFrame) return@addWebMessageListener
@@ -399,9 +647,16 @@ class WebxdcNode(
     }
 
     @Composable
-    private fun Message(text: String) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    private fun Problem(title: String?, text: String, onRetry: (() -> Unit)?, action: Pair<String, () -> Unit>? = null) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            title?.let { Text(it, style = ElementTheme.typography.fontHeadingSmMedium, textAlign = TextAlign.Center, color = ElementTheme.colors.textPrimary) }
             Text(text, textAlign = TextAlign.Center, color = ElementTheme.colors.textSecondary)
+            action?.let { (label, onClick) -> Button(text = label, onClick = onClick) }
+            onRetry?.let { Button(text = stringResource(R.string.games_try_again), onClick = it) }
         }
     }
 

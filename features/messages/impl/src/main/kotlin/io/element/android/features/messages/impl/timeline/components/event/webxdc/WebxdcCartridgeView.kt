@@ -37,6 +37,8 @@ import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.messages.impl.timeline.di.LocalTimelineItemPresenterFactories
 import io.element.android.features.messages.impl.timeline.di.rememberPresenter
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemFileContent
+import io.element.android.features.social.api.HavenAppPromptsHost
+import io.element.android.features.social.api.HavenAppRemovalDialogs
 import io.element.android.features.widgets.api.R
 import io.element.android.features.widgets.api.WebxdcCartridge
 import io.element.android.libraries.architecture.Presenter
@@ -75,6 +77,8 @@ fun WebxdcCartridgeView(
         // The buttons are where the timestamp would go: it goes under them.
         onContentLayoutChange(ContentAvoidingLayoutData.NotOverlapping)
     }
+    HavenAppRemovalDialogs(state.removal)
+    HavenAppPromptsHost(state.prompts)
     val openAsFile = LocalWebxdcOpenAsFile.current
     // Not for a message that hasn't been sent yet: it has no id to link to.
     val sentEventId = eventId?.takeIf { it.value.startsWith("$") }
@@ -129,12 +133,12 @@ fun WebxdcCartridgeView(
                 )
             }
             if (sentEventId != null && state.appsEnabled) {
-                val added = sentEventId.value in state.addedEventIds
+                val added = state.appFor(sentEventId)
                 RoundIconButton(
                     icon = CompoundIcons.Grid(),
-                    contentDescription = stringResource(if (added) R.string.webxdc_remove_from_apps else R.string.webxdc_add_to_apps),
-                    filled = added,
-                    enabled = !state.changingApps,
+                    contentDescription = stringResource(if (added != null) R.string.webxdc_remove_from_apps else R.string.webxdc_add_to_apps),
+                    filled = added != null,
+                    enabled = !state.changingApps && added?.bundled != true,
                     onClick = { state.eventSink(WebxdcCartridgeEvent.ToggleApp(sentEventId)) },
                 )
             }

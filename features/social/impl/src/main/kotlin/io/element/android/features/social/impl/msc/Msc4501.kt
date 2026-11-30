@@ -66,6 +66,11 @@ object HavenAccountData {
     /** Games added to Apps: `{"games": [{room_id, event_id, game_id, name, icon?, flash?, room_name?}]}`. */
     const val GAME_APPS = "software.haven.game_apps"
 
+    /** The widget and game apps, and the user's settings for each (see HavenAppsCodec). The two above are from before these. */
+    const val APPS_WIDGETS = "software.haven.apps.widgets"
+    const val APPS_GAMES = "software.haven.apps.games"
+    const val APP_SETTINGS = "software.haven.app_settings"
+
     /** Settings > Apps: `{"disabled": bool, "hidden": [app ids]}`. */
     const val APP_PREFERENCES = "software.haven.app_preferences"
 }

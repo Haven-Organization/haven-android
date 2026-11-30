@@ -37,6 +37,6 @@ interface HomeEntryPoint : FeatureEntryPoint {
         fun navigateToSession(sessionId: SessionId)
 
         /** Haven: open an app from the Apps button or a pinned app (see HavenApp). */
-        fun navigateToHavenApp(appId: String) {}
+        fun navigateToHavenApp(appId: String, isGame: Boolean) {}
     }
 }

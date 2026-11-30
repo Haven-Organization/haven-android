@@ -13,7 +13,8 @@
     <string name="haven_apps_origin_widget_from">Widget from %1$s</string>
     <string name="haven_apps_origin_game">Game</string>
     <string name="haven_apps_origin_game_from">Game from %1$s</string>
-    <string name="haven_apps_settings_remove">Remove</string>
+    <string name="haven_apps_origin_flash">Flash game</string>
+    <string name="haven_apps_origin_flash_from">Flash game from %1$s</string>
     <string name="haven_apps_back_to_apps">Back to Apps</string>
     <string name="haven_apps_social_posting">Social: Posting</string>
     <string name="haven_social_cross_post_replies">Cross-post replies to your profile</string>
