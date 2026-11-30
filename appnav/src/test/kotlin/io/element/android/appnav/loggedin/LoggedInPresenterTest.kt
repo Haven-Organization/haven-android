@@ -51,6 +51,7 @@ import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -145,6 +146,7 @@ class LoggedInPresenterTest {
             encryptionService = encryptionService,
             networkMonitor = networkMonitor,
             localNetworkPermissionAdvisor = FakeLocalNetworkPermissionAdvisor(),
+            appNotificationsAllowed = FakeAppNotificationsAllowed(),
             permissionsPresenterFactory = FakePermissionsPresenterFactory(),
         ).test {
             encryptionService.emitRecoveryState(RecoveryState.UNKNOWN)
@@ -361,6 +363,25 @@ class LoggedInPresenterTest {
         }
     }
 
+    @Test
+    fun `present - the pusher is registered only once notifications are allowed`() = runTest {
+        val register = lambdaRecorder<Result<Unit>> { Result.success(Unit) }
+        val notificationsAllowed = FakeAppNotificationsAllowed(initial = false)
+        createLoggedInPresenter(
+            sessionVerificationService = FakeSessionVerificationService(initialSessionVerifiedStatus = SessionVerifiedStatus.Verified),
+            pushService = FakePushService(ensurePusherIsRegisteredResult = register),
+            appNotificationsAllowed = notificationsAllowed,
+        ).test {
+            assertThat(awaitItem().pusherRegistrationState.isUninitialized()).isTrue()
+            advanceUntilIdle()
+            register.assertions().isNeverCalled()
+            notificationsAllowed.allowed.value = true
+            consumeItemsUntilPredicate { it.pusherRegistrationState.isSuccess() }
+            register.assertions().isCalledOnce()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private suspend fun <T> ReceiveTurbine<T>.awaitFirstItem(): T {
         skipItems(1)
         return awaitItem()
@@ -376,6 +397,7 @@ class LoggedInPresenterTest {
             accountManagementUrlResult = { Result.success(null) },
         ),
         networkMonitor: FakeNetworkMonitor = FakeNetworkMonitor(),
+        appNotificationsAllowed: AppNotificationsAllowed = FakeAppNotificationsAllowed(),
     ): LoggedInPresenter {
         return LoggedInPresenter(
             matrixClient = matrixClient,
@@ -386,7 +408,13 @@ class LoggedInPresenterTest {
             encryptionService = encryptionService,
             networkMonitor = networkMonitor,
             localNetworkPermissionAdvisor = FakeLocalNetworkPermissionAdvisor(),
+            appNotificationsAllowed = appNotificationsAllowed,
             permissionsPresenterFactory = FakePermissionsPresenterFactory(),
         )
     }
+}
+
+private class FakeAppNotificationsAllowed(initial: Boolean = true) : AppNotificationsAllowed {
+    val allowed = MutableStateFlow(initial)
+    override fun asFlow() = allowed
 }

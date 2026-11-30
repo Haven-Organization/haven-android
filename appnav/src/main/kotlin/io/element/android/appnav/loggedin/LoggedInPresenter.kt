@@ -63,6 +63,7 @@ class LoggedInPresenter(
     private val encryptionService: EncryptionService,
     private val networkMonitor: NetworkMonitor,
     private val localNetworkPermissionAdvisor: LocalNetworkPermissionAdvisor,
+    private val appNotificationsAllowed: AppNotificationsAllowed,
     permissionsPresenterFactory: PermissionsPresenter.Factory,
 ) : Presenter<LoggedInState> {
     private val localNetworkPermissionsPresenter: PermissionsPresenter =
@@ -77,8 +78,18 @@ class LoggedInPresenter(
         val pusherRegistrationState = remember<MutableState<AsyncData<Unit>>> { mutableStateOf(AsyncData.Uninitialized) }
         LaunchedEffect(Unit) { preloadAccountManagementUrl() }
         LaunchedEffect(Unit) {
-            sessionVerificationService.sessionVerifiedStatus
-                .onEach { sessionVerifiedStatus ->
+            // Haven: no pusher (and so no error about it) while the system doesn't let the app show notifications.
+            // It's registered once it does.
+            combine(
+                sessionVerificationService.sessionVerifiedStatus,
+                appNotificationsAllowed.asFlow(),
+            ) { sessionVerifiedStatus, notificationsAllowed -> sessionVerifiedStatus to notificationsAllowed }
+                .onEach { (sessionVerifiedStatus, notificationsAllowed) ->
+                    if (!notificationsAllowed) {
+                        Timber.tag(pusherTag.value).d("Notifications are off for the app, not registering a pusher")
+                        pusherRegistrationState.value = AsyncData.Uninitialized
+                        return@onEach
+                    }
                     when (sessionVerifiedStatus) {
                         SessionVerifiedStatus.Unknown -> Unit
                         SessionVerifiedStatus.Verified -> {
