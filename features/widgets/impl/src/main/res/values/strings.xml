@@ -21,7 +21,7 @@
     <string name="webxdc_save">Save</string>
     <string name="webxdc_saving">Saving…</string>
     <string name="webxdc_saved">Saved</string>
-    <string name="webxdc_save_failed">Couldn\'t save</string>
+    <string name="webxdc_save_failed">Error when saving</string>
     <string name="webxdc_loading">Loading the game…</string>
     <string name="webxdc_not_joined">You\'re not in this game\'s room.</string>
     <string name="webxdc_not_found">This game\'s message couldn\'t be found. It may have been deleted.</string>

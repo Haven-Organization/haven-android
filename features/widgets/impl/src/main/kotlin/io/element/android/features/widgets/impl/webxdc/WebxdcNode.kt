@@ -101,7 +101,6 @@ import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
-import io.element.android.libraries.designsystem.theme.components.TextButton
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.designsystem.utils.OnLifecycleEvent
 import io.element.android.libraries.di.SessionScope
@@ -135,8 +134,6 @@ private sealed interface RunState {
     class Problem(val title: Int?, val message: Int, val retry: Boolean = false) : RunState
     class Running(val game: LoadedGame, val session: WebxdcSession, val details: WebxdcDetails, val saveSlot: String) : RunState
 }
-
-private enum class SaveState { Idle, Saving, Saved, Failed }
 
 private enum class PlaceMenu { Saves, Moves }
 
@@ -351,19 +348,15 @@ class WebxdcNode(
         val name = app?.name ?: game?.name ?: stringResource(R.string.webxdc_game)
         val saveButton: @Composable () -> Unit = {
             if (ready != null) {
-                TextButton(
-                    text = stringResource(
-                        when (saveState) {
-                            SaveState.Idle -> R.string.webxdc_save
-                            SaveState.Saving -> R.string.webxdc_saving
-                            SaveState.Saved -> R.string.webxdc_saved
-                            SaveState.Failed -> R.string.webxdc_save_failed
-                        }
-                    ),
-                    enabled = saveState != SaveState.Saving,
+                SaveGameButton(
+                    state = saveState,
                     onClick = {
                         saveState = SaveState.Saving
-                        scope.launch { saveState = if (ready.session.saveNow()) SaveState.Saved else SaveState.Failed }
+                        scope.launch {
+                            val saved = ready.session.saveNow()
+                            saveState = if (saved) SaveState.Saved else SaveState.Failed
+                            Toast.makeText(context, if (saved) R.string.webxdc_saved else R.string.webxdc_save_failed, Toast.LENGTH_SHORT).show()
+                        }
                     },
                 )
             }
