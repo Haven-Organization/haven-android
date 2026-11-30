@@ -15,16 +15,24 @@ import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.core.extensions.normalized
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.matrix.api.SdkMetadata
+import io.element.android.libraries.matrix.api.auth.HavenDeviceInfoPrivacy
+
+/** Chrome's own reduced user agent: the same on every Android device ("Android 10; K" is what it always says). */
+private const val HAVEN_GENERIC_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 class DefaultUserAgentProvider(
     private val buildMeta: BuildMeta,
     private val sdkMeta: SdkMetadata,
+    private val havenDeviceInfoPrivacy: HavenDeviceInfoPrivacy,
 ) : UserAgentProvider {
     private val userAgent: String by lazy { buildUserAgent() }
 
     override fun provide(): String = userAgent
+
+    override fun provideForWebView(): String = if (havenDeviceInfoPrivacy.isHiddenForAny) HAVEN_GENERIC_USER_AGENT else userAgent
 
     /**
      * Create a user agent with the application version.

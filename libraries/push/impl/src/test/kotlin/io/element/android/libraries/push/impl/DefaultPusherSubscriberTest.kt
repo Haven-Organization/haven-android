@@ -15,6 +15,7 @@ import io.element.android.libraries.matrix.api.pusher.UnsetHttpPusherData
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_SECRET
 import io.element.android.libraries.matrix.test.FakeMatrixClient
+import io.element.android.libraries.matrix.test.auth.FakeHavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.matrix.test.pushers.FakePushersService
 import io.element.android.libraries.pushstore.api.UserPushStoreFactory
@@ -180,6 +181,7 @@ class DefaultPusherSubscriberTest {
             buildMeta = buildMeta,
             pushClientSecret = pushClientSecret,
             userPushStoreFactory = userPushStoreFactory,
+            havenDeviceInfoPrivacy = FakeHavenDeviceInfoPrivacy(),
         )
     }
 }

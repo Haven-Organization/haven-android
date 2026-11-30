@@ -62,6 +62,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.collections.immutable)
     implementation(libs.serialization.json)
+    implementation(platform(libs.network.okhttp.bom)) // Haven
+    implementation(libs.network.okhttp) // Haven
     implementation(libs.androidx.lifecycle.process)
 
     testCommonDependencies(libs)

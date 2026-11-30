@@ -71,7 +71,7 @@ class CallScreenPresenter(
         fun create(callData: CallData, navigator: CallScreenNavigator): CallScreenPresenter
     }
 
-    private val userAgent = userAgentProvider.provide()
+    private val userAgent = userAgentProvider.provideForWebView()
 
     @Composable
     override fun present(): CallScreenState {

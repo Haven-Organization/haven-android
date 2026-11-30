@@ -9,5 +9,11 @@
 package io.element.android.libraries.network.useragent
 
 interface UserAgentProvider {
+    /**
+     * Haven: for a web view, which can't go without one: it would use one that names the device. Says nothing of the device or
+     * app when they're hidden from a server.
+     */
+    fun provideForWebView(): String = provide()
+
     fun provide(): String
 }

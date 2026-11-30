@@ -14,6 +14,7 @@ import io.element.android.libraries.core.extensions.mapFailure
 import io.element.android.libraries.core.log.logger.LoggerTag
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.matrix.api.auth.HavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.exception.ClientException
 import io.element.android.libraries.matrix.api.pusher.SetHttpPusherData
@@ -31,6 +32,7 @@ class DefaultPusherSubscriber(
     private val buildMeta: BuildMeta,
     private val pushClientSecret: PushClientSecret,
     private val userPushStoreFactory: UserPushStoreFactory,
+    private val havenDeviceInfoPrivacy: HavenDeviceInfoPrivacy,
 ) : PusherSubscriber {
     /**
      * Register a pusher to the server if not done yet.
@@ -75,9 +77,10 @@ class DefaultPusherSubscriber(
             profileTag = null,
             // TODO localeProvider.current().language
             lang = "en",
-            appDisplayName = buildMeta.applicationName,
+            // Haven: these are shown as the device's, so not when it's hidden
+            appDisplayName = if (havenDeviceInfoPrivacy.isHidden(userId.value)) "" else buildMeta.applicationName,
             // TODO getDeviceInfoUseCase.execute().displayName().orEmpty()
-            deviceDisplayName = "Haven",
+            deviceDisplayName = if (havenDeviceInfoPrivacy.isHidden(userId.value)) "" else "Haven",
             url = gateway,
             defaultPayload = createDefaultPayload(pushClientSecret.getSecretForUser(userId)),
             append = false,

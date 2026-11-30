@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Haven -->
+<resources>
+    <string name="haven_login_advanced">Advanced</string>
+    <string name="haven_login_hide_device_info">Hide device info from server</string>
+    <string name="haven_login_hide_device_info_description">Sends no user agent, and keeps the app and device out of this session\'s name.</string>
+</resources>

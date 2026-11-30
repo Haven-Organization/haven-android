@@ -24,6 +24,7 @@ import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.auth.AuthenticationException
 import io.element.android.libraries.matrix.api.auth.ElementClassicSession
+import io.element.android.libraries.matrix.api.auth.HavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.api.auth.MatrixAuthenticationService
 import io.element.android.libraries.matrix.api.auth.MatrixHomeServerDetails
 import io.element.android.libraries.matrix.api.auth.OAuthDetails
@@ -78,6 +79,8 @@ class RustMatrixAuthenticationService(
     private val enterpriseService: EnterpriseService,
     private val featureFlagService: FeatureFlagService,
     private val clientEnterpriseHook: ClientEnterpriseHook,
+    private val havenDeviceInfoPrivacy: HavenDeviceInfoPrivacy,
+    private val havenDeviceName: HavenDeviceName,
 ) : MatrixAuthenticationService {
     // Any existing Element Classic session that we want to try to import secrets from during login.
     private var elementClassicSession: ElementClassicSession? = null
@@ -90,6 +93,9 @@ class RustMatrixAuthenticationService(
     // Ideally it would be possible to get the sessionPath from the Client to avoid doing this.
     private var sessionPaths: SessionPaths? = null
     private var currentClient: Client? = null
+
+    // Haven: whether the current client was made with "Hide device info from server" on
+    private var havenHideDeviceInfo = false
 
     private val newMatrixClientObservers = mutableListOf<(MatrixClient) -> Unit>()
     override fun listenToNewMatrixClients(lambda: (MatrixClient) -> Unit) {
@@ -160,7 +166,8 @@ class RustMatrixAuthenticationService(
                 client.login(
                     username = username,
                     password = password,
-                    initialDeviceName = "${buildMeta.applicationName} (${Build.MANUFACTURER} ${Build.MODEL})",
+                    // Haven: the server leaves the device without a name
+                    initialDeviceName = if (havenHideDeviceInfo) null else "${buildMeta.applicationName} (${Build.MANUFACTURER} ${Build.MODEL})",
                     deviceId = null,
                 )
                 // Ensure that the user is not already logged in with the same account
@@ -237,7 +244,7 @@ class RustMatrixAuthenticationService(
             runCatchingExceptions {
                 val client = currentClient ?: error("You need to call `setHomeserver()` first")
                 val oAuthAuthorizationData = client.urlForOauth(
-                    oauthConfiguration = oAuthConfigurationProvider.get(),
+                    oauthConfiguration = oAuthConfigurationProvider.get(havenHideDeviceInfo),
                     prompt = prompt.toRustPrompt(),
                     loginHint = loginHint,
                     // If we want to restore a previous session for which we have encryption keys, we can pass the deviceId here. At the moment, we don't
@@ -329,7 +336,6 @@ class RustMatrixAuthenticationService(
         withContext(coroutineDispatchers.io) {
             val sdkQrCodeLoginData = (qrCodeData as SdkQrCodeLoginData).rustQrCodeData
             val emptySessionPaths = rotateSessionPath()
-            val oAuthConfiguration = oAuthConfigurationProvider.get()
             val progressListener = object : QrLoginProgressListener {
                 override fun onUpdate(state: QrLoginProgress) {
                     Timber.d("QR Code login progress: $state")
@@ -343,7 +349,7 @@ class RustMatrixAuthenticationService(
                 )
                 currentClient = client
                 client.newLoginWithQrCodeHandler(
-                    oauthConfiguration = oAuthConfiguration,
+                    oauthConfiguration = oAuthConfigurationProvider.get(havenHideDeviceInfo),
                 ).use {
                     it.scan(
                         qrCodeData = qrCodeData.rustQrCodeData,
@@ -395,7 +401,16 @@ class RustMatrixAuthenticationService(
         // The login client does not set up the backup and the cross-signing, the final client will do it.
         clear()
 
-        val matrixClient = restoreSession(sessionData)
+        // Haven: from now on too. Before the final client is created, as that's when it's given its user agent
+        havenDeviceInfoPrivacy.setHidden(sessionData.userId, havenHideDeviceInfo)
+        val matrixClient = try {
+            restoreSession(sessionData)
+        } catch (e: Exception) {
+            havenDeviceInfoPrivacy.setHidden(sessionData.userId, false)
+            throw e
+        }
+        // Haven: logging in with a password, it was never given a name
+        if (havenHideDeviceInfo && sessionData.loginType != LoginType.PASSWORD) havenDeviceName.clear(sessionData)
         // Apply enterprise hooks to the newly created client as soon as possible
         clientEnterpriseHook(matrixClient)
 
@@ -406,6 +421,7 @@ class RustMatrixAuthenticationService(
 
         newMatrixClientObservers.forEach { it.invoke(matrixClient) }
         sessionStore.addSession(sessionData)
+        havenDeviceInfoPrivacy.setHideForNextLogin(false)
 
         // The session paths now hold the data of the account which has just been logged in, so forget
         // them: they must not be deleted by the rotateSessionPath() of the next login attempt.
@@ -419,6 +435,7 @@ class RustMatrixAuthenticationService(
         config: suspend ClientBuilder.() -> ClientBuilder,
     ): Client {
         Timber.d("Creating client with simplified sliding sync")
+        havenHideDeviceInfo = havenDeviceInfoPrivacy.hideForNextLogin.value
         return rustMatrixClientFactory
             .getBaseClientBuilder(
                 sessionPaths = sessionPaths,
@@ -427,6 +444,7 @@ class RustMatrixAuthenticationService(
                 isMessageSearchAvailable = isMessageSearchAvailable(),
                 sessionDelegate = NoOpClientSessionDelegate,
                 autoEnableEncryption = false,
+                havenHideDeviceInfo = havenHideDeviceInfo,
             )
             .config()
             .build()
@@ -437,6 +455,7 @@ class RustMatrixAuthenticationService(
         qrCodeData: QrCodeData,
     ): Client {
         Timber.d("Creating client for QR Code login with simplified sliding sync")
+        havenHideDeviceInfo = havenDeviceInfoPrivacy.hideForNextLogin.value
         // The 2025 version of MSC4108 provides baseUrl; the 2024 version has null baseUrl and uses
         // serverName instead, which can be null or malformed. We only enforce presence/non-blankness
         // here and rely on serverNameOrHomeserverUrl()/the Rust builder layer to validate structure.
@@ -462,6 +481,7 @@ class RustMatrixAuthenticationService(
                 isMessageSearchAvailable = isMessageSearchAvailable(),
                 sessionDelegate = NoOpClientSessionDelegate,
                 autoEnableEncryption = false,
+                havenHideDeviceInfo = havenHideDeviceInfo,
             )
             .serverNameOrHomeserverUrl(baseUrlOrServerName)
             .build()

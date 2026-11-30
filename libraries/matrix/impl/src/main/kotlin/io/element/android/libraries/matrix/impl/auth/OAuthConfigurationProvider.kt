@@ -19,8 +19,9 @@ class OAuthConfigurationProvider(
     private val buildMeta: BuildMeta,
     private val oAuthRedirectUrlProvider: OAuthRedirectUrlProvider,
 ) {
-    fun get(): OAuthConfiguration = OAuthConfiguration(
-        clientName = buildMeta.applicationName,
+    fun get(havenHideDeviceInfo: Boolean = false): OAuthConfiguration = OAuthConfiguration(
+        // Haven: the server puts it in the device's name
+        clientName = buildMeta.applicationName.takeIf { !havenHideDeviceInfo },
         redirectUri = oAuthRedirectUrlProvider.provide(),
         clientUri = OAuthConfig.CLIENT_URI,
         logoUri = OAuthConfig.LOGO_URI,

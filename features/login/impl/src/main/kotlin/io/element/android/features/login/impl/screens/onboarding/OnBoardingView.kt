@@ -8,6 +8,7 @@
 
 package io.element.android.features.login.impl.screens.onboarding
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.CenterHorizontally
 import androidx.compose.ui.BiasAlignment
@@ -42,9 +46,11 @@ import io.element.android.libraries.designsystem.atomic.molecules.ButtonColumnMo
 import io.element.android.libraries.designsystem.atomic.pages.FlowStepPage
 import io.element.android.libraries.designsystem.atomic.pages.OnBoardingPage
 import io.element.android.libraries.designsystem.components.BigIcon
+import io.element.android.libraries.designsystem.components.list.SwitchListItem
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Button
+import io.element.android.libraries.designsystem.theme.components.ButtonSize
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.IconSource
@@ -318,6 +324,7 @@ private fun OnBoardingButtons(
                     .fillMaxWidth()
             )
         }
+        HavenAdvancedLogin(state)
         if (state.isAddingAccount.not()) {
             if (state.canReportBug) {
                 // Add a report problem text button. Use a Text since we need a special theme here.
@@ -342,6 +349,26 @@ private fun OnBoardingButtons(
                 )
             }
         }
+    }
+}
+
+/** Haven: the "Advanced" link, and the option it expands to. Open to start with when that's on, so it can't go unseen. */
+@Composable
+private fun HavenAdvancedLogin(state: OnBoardingState) {
+    var expanded by rememberSaveable { mutableStateOf(state.hideDeviceInfo) }
+    TextButton(
+        text = stringResource(R.string.haven_login_advanced),
+        size = ButtonSize.Small,
+        leadingIcon = IconSource.Vector(if (expanded) CompoundIcons.ChevronUp() else CompoundIcons.ChevronDown()),
+        onClick = { expanded = !expanded },
+    )
+    AnimatedVisibility(visible = expanded) {
+        SwitchListItem(
+            headline = stringResource(R.string.haven_login_hide_device_info),
+            supportingText = stringResource(R.string.haven_login_hide_device_info_description),
+            value = state.hideDeviceInfo,
+            onChange = { state.eventSink(OnBoardingEvent.SetHideDeviceInfo(it)) },
+        )
     }
 }
 

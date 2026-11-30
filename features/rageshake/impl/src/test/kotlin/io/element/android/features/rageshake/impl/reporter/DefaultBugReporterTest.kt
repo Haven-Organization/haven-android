@@ -21,6 +21,7 @@ import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.FakeMatrixClientProvider
 import io.element.android.libraries.matrix.test.FakeSdkMetadata
+import io.element.android.libraries.matrix.test.auth.FakeHavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.libraries.matrix.test.notificationsettings.FakeNotificationSettingsService
@@ -480,7 +481,7 @@ class DefaultBugReporterTest : RobolectricTest() {
             crashDataStore = crashDataStore,
             coroutineDispatchers = testCoroutineDispatchers(),
             okHttpClient = { OkHttpClient.Builder().build() },
-            userAgentProvider = DefaultUserAgentProvider(buildMeta, FakeSdkMetadata("123456789")),
+            userAgentProvider = DefaultUserAgentProvider(buildMeta, FakeSdkMetadata("123456789"), FakeHavenDeviceInfoPrivacy()),
             sessionStore = sessionStore,
             buildMeta = buildMeta,
             bugReporterUrlProvider = { flowOf(server.url("/")) },

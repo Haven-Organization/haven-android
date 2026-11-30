@@ -15,6 +15,9 @@ sealed interface OnBoardingEvent {
         val defaultAccountProvider: AccountProvider
     ) : OnBoardingEvent
 
+    /** Haven: "Hide device info from server". */
+    data class SetHideDeviceInfo(val hide: Boolean) : OnBoardingEvent
+
     data object OnVersionClick : OnBoardingEvent
     data object ClearError : OnBoardingEvent
 }

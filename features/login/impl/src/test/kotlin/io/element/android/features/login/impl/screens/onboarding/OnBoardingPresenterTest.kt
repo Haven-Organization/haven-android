@@ -32,6 +32,7 @@ import io.element.android.libraries.matrix.test.A_HOMESERVER_URL
 import io.element.android.libraries.matrix.test.A_HOMESERVER_URL_2
 import io.element.android.libraries.matrix.test.A_LOGIN_HINT
 import io.element.android.libraries.matrix.test.accountprovider.anAccountProviderManaged
+import io.element.android.libraries.matrix.test.auth.FakeHavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.test.auth.FakeMatrixAuthenticationService
 import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.oauth.api.OAuthActionFlow
@@ -367,6 +368,7 @@ private fun createPresenter(
     onBoardingLogoResIdProvider = onBoardingLogoResIdProvider,
     sessionStore = sessionStore,
     accountProviderDataSource = accountProviderDataSource,
+    havenDeviceInfoPrivacy = FakeHavenDeviceInfoPrivacy(),
 )
 
 fun createLoginModePresenter(

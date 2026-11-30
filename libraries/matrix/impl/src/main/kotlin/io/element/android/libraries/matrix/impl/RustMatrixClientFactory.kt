@@ -18,6 +18,7 @@ import io.element.android.libraries.di.CacheDirectory
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.matrix.api.auth.HavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.paths.SessionPaths
 import io.element.android.libraries.matrix.impl.analytics.UtdTracker
@@ -58,6 +59,7 @@ class RustMatrixClientFactory(
     private val coroutineDispatchers: CoroutineDispatchers,
     private val sessionStore: SessionStore,
     private val userAgentProvider: UserAgentProvider,
+    private val havenDeviceInfoPrivacy: HavenDeviceInfoPrivacy,
     private val proxyProvider: ProxyProvider,
     private val analyticsService: AnalyticsService,
     private val featureFlagService: FeatureFlagService,
@@ -100,6 +102,7 @@ class RustMatrixClientFactory(
             isMessageSearchAvailable = isMessageSearchAvailable,
             sessionDelegate = sessionDelegate,
             autoEnableEncryption = true,
+            havenHideDeviceInfo = havenDeviceInfoPrivacy.isHidden(sessionData.userId),
         )
             .homeserverUrl(sessionData.homeserverUrl)
             .enableAutomaticBackPagination(featureFlagService.isFeatureEnabled(FeatureFlags.AutomaticBackPagination))
@@ -155,6 +158,8 @@ class RustMatrixClientFactory(
         isMessageSearchAvailable: Boolean,
         sessionDelegate: ClientSessionDelegate,
         autoEnableEncryption: Boolean,
+        // Haven: not for an account in particular
+        havenHideDeviceInfo: Boolean = havenDeviceInfoPrivacy.isHiddenForAny,
     ): ClientBuilder {
         return clientBuilderProvider.provide()
             .run {
@@ -163,7 +168,8 @@ class RustMatrixClientFactory(
                     .setupClientBuilder(this)
             }
             .setSessionDelegate(sessionDelegate)
-            .userAgent(userAgentProvider.provide())
+            // Haven: without one, the SDK sends its own name
+            .userAgent(if (havenHideDeviceInfo) "" else userAgentProvider.provide())
             // Only the final client must set up the backup and the cross-signing. A client used to login shares the same store,
             // and its SDK initialization task could still be running when the final client is created.
             .autoEnableBackups(autoEnableEncryption)

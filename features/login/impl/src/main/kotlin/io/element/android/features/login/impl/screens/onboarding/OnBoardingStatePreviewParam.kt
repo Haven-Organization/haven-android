@@ -38,6 +38,7 @@ open class OnBoardingStatePreviewParam : PreviewParameterProvider<OnBoardingStat
                 showBackButton = true,
                 showDeveloperSettings = true,
             ),
+            anOnBoardingState(canLoginWithQrCode = true, hideDeviceInfo = true),
         )
 }
 
@@ -55,6 +56,7 @@ fun anOnBoardingState(
     @DrawableRes
     customLogoResId: Int? = null,
     loginModeState: LoginModeState = aLoginModeState(),
+    hideDeviceInfo: Boolean = false,
     eventSink: (OnBoardingEvent) -> Unit = {},
 ) = OnBoardingState(
     isAddingAccount = isAddingAccount,
@@ -68,6 +70,7 @@ fun anOnBoardingState(
     canReportBug = canReportBug,
     version = version,
     loginModeState = loginModeState,
+    hideDeviceInfo = hideDeviceInfo,
     onBoardingLogoResId = customLogoResId,
     eventSink = eventSink,
 )

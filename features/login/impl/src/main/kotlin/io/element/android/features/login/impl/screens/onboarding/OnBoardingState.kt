@@ -27,6 +27,8 @@ data class OnBoardingState(
     @DrawableRes
     val onBoardingLogoResId: Int?,
     val loginModeState: LoginModeState,
+    /** Haven: "Hide device info from server" is on, for the next login. */
+    val hideDeviceInfo: Boolean,
     val eventSink: (OnBoardingEvent) -> Unit,
 ) {
     val submitEnabled: Boolean

@@ -32,6 +32,7 @@ import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.core.meta.BuildType
 import io.element.android.libraries.core.meta.isGplayBuild
 import io.element.android.libraries.matrix.api.accountprovider.AccountProvider
+import io.element.android.libraries.matrix.api.auth.HavenDeviceInfoPrivacy
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.libraries.ui.utils.MultipleTapToUnlock
 import kotlinx.coroutines.launch
@@ -48,6 +49,7 @@ class OnBoardingPresenter(
     private val onBoardingLogoResIdProvider: OnBoardingLogoResIdProvider,
     private val sessionStore: SessionStore,
     private val accountProviderDataSource: AccountProviderDataSource,
+    private val havenDeviceInfoPrivacy: HavenDeviceInfoPrivacy,
 ) : Presenter<OnBoardingState> {
     @AssistedFactory
     interface Factory {
@@ -110,6 +112,7 @@ class OnBoardingPresenter(
         }
 
         val loginModeState = loginModePresenter.present()
+        val hideDeviceInfo by havenDeviceInfoPrivacy.hideForNextLogin.collectAsState()
 
         fun handleEvent(event: OnBoardingEvent) {
             when (event) {
@@ -125,6 +128,7 @@ class OnBoardingPresenter(
                         )
                     )
                 }
+                is OnBoardingEvent.SetHideDeviceInfo -> havenDeviceInfoPrivacy.setHideForNextLogin(event.hide)
                 OnBoardingEvent.ClearError -> loginModeState.eventSink(LoginModeEvent.ClearError)
                 OnBoardingEvent.OnVersionClick -> {
                     if (canReportBug) {
@@ -147,6 +151,7 @@ class OnBoardingPresenter(
             canCreateAccount = !buildMeta.isGplayBuild && defaultAccountProvider == null && canConnectToAnyAccountProvider && OnBoardingConfig.CAN_CREATE_ACCOUNT,
             canReportBug = canReportBug && showReportBug,
             loginModeState = loginModeState,
+            hideDeviceInfo = hideDeviceInfo,
             version = buildMeta.versionName,
             onBoardingLogoResId = onBoardingLogoResId,
             eventSink = ::handleEvent,

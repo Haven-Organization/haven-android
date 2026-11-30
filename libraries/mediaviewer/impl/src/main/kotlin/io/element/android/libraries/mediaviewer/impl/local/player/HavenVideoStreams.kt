@@ -52,8 +52,13 @@ internal object HavenVideoStreams {
 
     private val streams = ConcurrentHashMap<String, Stream>()
 
-    // Its own client, without the app's logging interceptor, so the access token can't end up in logs.
-    private val httpClient: OkHttpClient by lazy { OkHttpClient() }
+    // Its own client, without the app's logging interceptor, so the access token can't end up in logs. It sends no user agent,
+    // for accounts the app and device are hidden for (HavenDeviceInfoPrivacy).
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .addNetworkInterceptor { chain -> chain.proceed(chain.request().newBuilder().removeHeader("User-Agent").build()) }
+            .build()
+    }
 
     // Only one SimpleCache may use a directory in a process
     @Volatile

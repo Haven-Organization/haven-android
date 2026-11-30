@@ -31,6 +31,7 @@ import io.element.android.libraries.matrix.impl.storage.SqliteStoreBuilder
 import io.element.android.libraries.matrix.impl.storage.SqliteStoreBuilderProvider
 import io.element.android.libraries.matrix.test.A_HOMESERVER_URL
 import io.element.android.libraries.matrix.test.A_USER_ID
+import io.element.android.libraries.matrix.test.auth.FakeHavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.test.auth.FakeOAuthRedirectUrlProvider
 import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.sessionstorage.api.SessionStore
@@ -320,6 +321,8 @@ class RustMatrixAuthenticationServiceTest {
             enterpriseService = enterpriseService,
             featureFlagService = FakeFeatureFlagService(),
             clientEnterpriseHook = {},
+            havenDeviceInfoPrivacy = FakeHavenDeviceInfoPrivacy(),
+            havenDeviceName = HavenDeviceName { error("Not used") },
         )
     }
 }
