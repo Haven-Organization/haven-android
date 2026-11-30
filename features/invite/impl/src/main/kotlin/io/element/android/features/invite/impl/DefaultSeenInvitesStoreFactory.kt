@@ -17,6 +17,7 @@ import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.sessionstorage.api.observer.SessionObserver
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
 import java.util.concurrent.ConcurrentHashMap
 
 @SingleIn(AppScope::class)
@@ -26,19 +27,27 @@ class DefaultSeenInvitesStoreFactory(
     private val sessionObserver: SessionObserver,
 ) : SeenInvitesStoreFactory {
     // We can have only one class accessing a single data store, so keep a cache of them.
-    private val cache = ConcurrentHashMap<SessionId, SeenInvitesStore>()
+    private val cache = ConcurrentHashMap<SessionId, CachedStore>()
+
+    // Haven
+    private class CachedStore(val store: SeenInvitesStore, val scope: CoroutineScope)
 
     override fun getOrCreate(
         sessionId: SessionId,
         sessionCoroutineScope: CoroutineScope,
     ): SeenInvitesStore {
-        return cache.getOrPut(sessionId) {
-            DefaultSeenInvitesStore(
-                context = context,
-                sessionId = sessionId,
-                sessionCoroutineScope = sessionCoroutineScope,
-                sessionObserver = sessionObserver,
+        // Haven: the store stops working with the scope of its session, so once that has ended (signing out, clearing the
+        // cache) the user's next session needs a new one. With the old one, the room list would wait for it forever.
+        return cache.compute(sessionId) { _, cached ->
+            cached?.takeIf { it.scope.isActive } ?: CachedStore(
+                store = DefaultSeenInvitesStore(
+                    context = context,
+                    sessionId = sessionId,
+                    sessionCoroutineScope = sessionCoroutineScope,
+                    sessionObserver = sessionObserver,
+                ),
+                scope = sessionCoroutineScope,
             )
-        }
+        }!!.store
     }
 }
