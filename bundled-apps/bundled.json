@@ -6,6 +6,15 @@
             "name": "CrappyBird",
             "url": "games/CrappyBird_1.5.0.xdc",
             "icon": "games/CrappyBird.png"
+        },
+        {
+            "id": "buzzar",
+            "type": "widget",
+            "name": "Buzzar",
+            "url": "https://buzzar.haven.software/?widget=1&renderMain=1&user=$matrix_user_id&hs=$org.matrix.msc4039.matrix_base_url",
+            "avatar": "mxc://matrix.org/PSeKhSoKusgZPweOPyTrQecV",
+            "shared_memory": true,
+            "microphone": true
         }
     ]
 }

@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -79,11 +80,13 @@ import io.element.android.features.widgets.impl.apps.OpenApps
 import io.element.android.features.widgets.impl.apps.OpenElsewhere
 import io.element.android.features.widgets.impl.apps.PopoutFrame
 import io.element.android.features.widgets.impl.apps.RoomlessWidgetDriver
+import io.element.android.features.widgets.impl.apps.SharedMemory
 import io.element.android.features.widgets.impl.apps.WidgetAppStatus
 import io.element.android.features.widgets.impl.apps.WidgetManager
 import io.element.android.features.widgets.impl.apps.WidgetRoomSheet
 import io.element.android.features.widgets.impl.apps.WidgetUpdate
 import io.element.android.features.widgets.impl.apps.letterTaskIcon
+import io.element.android.features.widgets.impl.apps.rememberWidgetMicrophone
 import io.element.android.features.widgets.impl.apps.taskIcon
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
@@ -126,6 +129,9 @@ private class WidgetToRun(
     val url: String,
     val data: JSONObject,
     val waitForIframeLoad: Boolean,
+    /** The origin that may use shared memory, and the one that may ask for the microphone, for a bundled app's site. */
+    val sharedMemoryOrigin: String? = null,
+    val microphoneOrigin: String? = null,
 )
 
 private fun RoomWidget.toRun() = WidgetToRun(widgetId, name, url, data, waitForIframeLoad)
@@ -247,6 +253,8 @@ class WidgetNode(
                             url = item.app.url,
                             data = data,
                             waitForIframeLoad = data.optBoolean("waitForIframeLoad", content.optBoolean("waitForIframeLoad", true)),
+                            sharedMemoryOrigin = widgetOrigin(item.app.url).takeIf { item.app.sharedMemory },
+                            microphoneOrigin = widgetOrigin(item.app.url).takeIf { item.app.microphone },
                         )
                         status.roomId?.let { runInRoom(widget, RoomId(it), clientTheme, approve) }
                             ?: runWithoutRoom(widget, clientTheme, prompts, onRoomNeeded = { scope.launch { askForRoom() } })
@@ -317,8 +325,10 @@ class WidgetNode(
                                 }
                             })
                         }
-                        is WidgetLoadState.Ready -> key(s) {
-                            WidgetWebView(s, onChooseRoom = if (appId != null) ::askForRoom else null)
+                        is WidgetLoadState.Ready -> if (s.widget.sharedMemoryOrigin != null && !SharedMemory.isSupported) {
+                            NoSharedMemory(s.widget)
+                        } else {
+                            key(s) { WidgetWebView(s, prompts, onChooseRoom = if (appId != null) ::askForRoom else null) }
                         }
                     }
                 }
@@ -500,6 +510,28 @@ class WidgetNode(
         }
     }
 
+    /** For an app that can't run without shared memory, which needs a newer web view: the site, in the browser. */
+    @Composable
+    private fun NoSharedMemory(widget: WidgetToRun) {
+        val uriHandler = LocalUriHandler.current
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.widgets_no_shared_memory, widget.name),
+                textAlign = TextAlign.Center,
+                color = ElementTheme.colors.textSecondary,
+            )
+            // The site as anyone has it: without what the widget's URL says of the user
+            Button(
+                text = stringResource(R.string.widgets_open_in_browser),
+                onClick = { uriHandler.openUri(widget.url.substringBefore('#').substringBefore('?')) },
+            )
+        }
+    }
+
     /** Asks about a change to the widget that the user's adding it doesn't cover. */
     @Composable
     private fun UpdateNotice(app: WidgetApp, update: WidgetUpdate, onAccept: () -> Unit, onIgnore: () -> Unit) {
@@ -587,7 +619,8 @@ class WidgetNode(
 
     @SuppressLint("SetJavaScriptEnabled")
     @Composable
-    private fun WidgetWebView(ready: WidgetLoadState.Ready, onChooseRoom: (() -> Unit)?) {
+    private fun WidgetWebView(ready: WidgetLoadState.Ready, prompts: HavenAppPrompts, onChooseRoom: (() -> Unit)?) {
+        val microphone = rememberWidgetMicrophone(ready.widget.name, ready.widget.microphoneOrigin, prompts)
         // A WebView reports `prefers-color-scheme` from its context's theme (isLightTheme), and Element X's Android theme
         // is light-based (Compose does the real theming): give the WebView a theme matching what the app shows.
         val isLight = ElementTheme.isLightTheme
@@ -638,10 +671,9 @@ class WidgetNode(
                         mediaPlaybackRequiresUserGesture = false
                     }
                     webChromeClient = object : WebChromeClient() {
-                        override fun onPermissionRequest(request: PermissionRequest) {
-                            // First pass: no camera/microphone for widgets.
-                            request.deny()
-                        }
+                        override fun onPermissionRequest(request: PermissionRequest) = microphone.onRequest(request)
+
+                        override fun onPermissionRequestCanceled(request: PermissionRequest) = microphone.onCanceled(request)
                     }
                     webViewClient = object : WebViewClient() {
                         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
@@ -660,7 +692,8 @@ class WidgetNode(
                     )
                     // Like Element/Haven Desktop, the widget runs in an iframe of a client page, so window.parent is the
                     // client: the page relays the widget API messages between the iframe and the SDK's widget driver.
-                    loadDataWithBaseURL(HOST_PAGE_URL, hostPage(widgetUrl(ready)), "text/html", "utf-8", null)
+                    ready.widget.sharedMemoryOrigin?.let { SharedMemory.allow(this, it) }
+                    loadDataWithBaseURL(HOST_PAGE_URL, hostPage(ready), "text/html", "utf-8", null)
                     webView = this
                 }
             },
@@ -684,8 +717,14 @@ class WidgetNode(
         return builder.build().toString()
     }
 
-    private fun hostPage(widgetUrl: String): String {
-        val src = widgetUrl.replace("&", "&amp;").replace("\"", "&quot;")
+    private fun hostPage(ready: WidgetLoadState.Ready): String {
+        val src = widgetUrl(ready).replace("&", "&amp;").replace("\"", "&quot;")
+        // Each is for the site in src alone
+        val allow = buildString {
+            append("encrypted-media; autoplay; clipboard-write; clipboard-read; fullscreen")
+            if (ready.widget.sharedMemoryOrigin != null) append("; cross-origin-isolated")
+            if (ready.widget.microphoneOrigin != null) append("; microphone")
+        }
         return """
             <!doctype html>
             <html><head><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -694,7 +733,7 @@ class WidgetNode(
             <body>
             <iframe id="widget" src="$src"
                 sandbox="allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts allow-presentation allow-downloads"
-                allow="encrypted-media; autoplay; clipboard-write; clipboard-read; fullscreen" allowfullscreen></iframe>
+                allow="$allow" allowfullscreen></iframe>
             <script>
                 var frame = document.getElementById('widget');
                 frame.addEventListener('load', function() { $LISTENER.postMessage('$PAGE_LOADED'); });

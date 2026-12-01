@@ -86,6 +86,10 @@ data class WidgetApp(
     /** The room it runs in when the user hasn't chosen. */
     val defaultRoomId: String? = null,
     val bundled: Boolean = false,
+    /** Bundled ones only: its site may use shared memory (SharedArrayBuffer), see docs/haven-bundled-apps.md. */
+    val sharedMemory: Boolean = false,
+    /** Bundled ones only: its site may ask for the microphone. */
+    val microphone: Boolean = false,
 ) {
     data class Linked(val roomId: String, val widgetId: String, val roomName: String?)
 

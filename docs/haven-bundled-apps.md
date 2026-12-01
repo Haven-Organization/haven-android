@@ -35,7 +35,14 @@ choices follow them. Each entry needs `id`, `type`, `name` and `url`.
 
 **Widgets** start without a room: `$matrix_room_id` in the url is empty until the user picks one. A widget can ask for the
 user to pick one with a `software.haven.choose_room` widget API request (`fromWidget`, no data). `avatar` is an `mxc://`
-URI or an https URL. `widget_type` (default `m.custom`) and `data` are as in a widget's state event.
+URI or an https URL. `widget_type` (default `m.custom`) and `data` are as in a widget's state event. For https sites only:
+
+- `"shared_memory": true` lets the widget's site use shared memory (`SharedArrayBuffer`), if it also sends a
+  `Document-Isolation-Policy` header. All of the app's web pages are in one process, so hostile code there could in theory
+  read the memory of other widgets, games and calls: only for a site you trust. It takes a recent web view (about version
+  153); with an older one, the widget offers to open the site in the browser instead.
+- `"microphone": true` lets the site ask for the microphone. The user is asked each time they open the widget. Without it,
+  the microphone is refused.
 
 **Games** are webxdc (`.xdc`) or Flash (`.swf`, in a build with Ruffle, see [haven-flash.md](haven-flash.md)) files, from:
 
@@ -53,3 +60,5 @@ URL.
 
 - [CrappyBird](https://github.com/ArcaneCircle/CrappyBird) 1.5.0, MIT licensed: `bundled-apps/games/CrappyBird_1.5.0.xdc`,
   its release's `app.xdc` as it is, with its icon and license beside it. Keep a bundled file's license with it.
+- Buzzar, 3D worlds, a widget at https://buzzar.haven.software. `renderMain` in its url has it draw on the page's main
+  thread: from a worker, as it would otherwise, the picture freezes in web views.

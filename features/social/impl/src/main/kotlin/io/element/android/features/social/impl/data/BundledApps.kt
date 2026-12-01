@@ -126,7 +126,15 @@ internal class BundledApps(val widgets: List<WidgetApp>, val games: List<GameApp
                 .put("name", name)
             e.optJSONObject("data")?.let { content.put("data", it) }
             e.text("avatar")?.let { content.put("avatar_url", it) }
-            return WidgetApp(id = "bundled:$id", contentJson = content.toString(), bundled = true)
+            // What's asked of the phone for a site is only for https
+            val isHttps = url.startsWith("https://", ignoreCase = true)
+            return WidgetApp(
+                id = "bundled:$id",
+                contentJson = content.toString(),
+                bundled = true,
+                sharedMemory = isHttps && e.opt("shared_memory") == true,
+                microphone = isHttps && e.opt("microphone") == true,
+            )
         }
     }
 }

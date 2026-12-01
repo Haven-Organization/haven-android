@@ -71,6 +71,11 @@ abstract class BundleAppsTask : DefaultTask() {
             val url = text("url") ?: fail("\"$id\" in $list has no url")
             if (type == "widget") {
                 if (!WEB_URL.containsMatchIn(url)) fail("\"$id\" in $list is a widget, so its url has to be an http(s) one")
+                for (key in listOf("shared_memory", "microphone")) {
+                    val value = (app as? Map<*, *>)?.get(key) ?: continue
+                    if (value !is Boolean) fail("\"$id\" in $list has a $key other than true or false")
+                    if (value && !url.startsWith("https://", ignoreCase = true)) fail("\"$id\" in $list has $key, so its url has to be an https one")
+                }
                 continue
             }
             for (file in listOfNotNull(url, text("icon"))) {
