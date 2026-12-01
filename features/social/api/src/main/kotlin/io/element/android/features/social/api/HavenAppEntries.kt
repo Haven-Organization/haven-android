@@ -90,6 +90,8 @@ data class WidgetApp(
     val sharedMemory: Boolean = false,
     /** Bundled ones only: its site may ask for the microphone. */
     val microphone: Boolean = false,
+    /** Bundled ones only: it may act as the user in 3D worlds, with their consent. */
+    val worldRelay: Boolean = false,
 ) {
     data class Linked(val roomId: String, val widgetId: String, val roomName: String?)
 

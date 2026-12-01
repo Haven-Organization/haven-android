@@ -90,6 +90,10 @@ import io.element.android.features.widgets.impl.apps.letterTaskIcon
 import io.element.android.features.widgets.impl.apps.openWindowOutside
 import io.element.android.features.widgets.impl.apps.rememberWidgetMicrophone
 import io.element.android.features.widgets.impl.apps.taskIcon
+import io.element.android.features.widgets.impl.worldrelay.RelayQuestionHost
+import io.element.android.features.widgets.impl.worldrelay.RelayQuestions
+import io.element.android.features.widgets.impl.worldrelay.WorldRelayBridge
+import io.element.android.features.widgets.impl.worldrelay.WorldRelays
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
@@ -134,6 +138,9 @@ private class WidgetToRun(
     /** The origin that may use shared memory, and the one that may ask for the microphone, for a bundled app's site. */
     val sharedMemoryOrigin: String? = null,
     val microphoneOrigin: String? = null,
+    /** The app that may act as the user in worlds, and its site. */
+    val relayAppId: String? = null,
+    val relayOrigin: String? = null,
 )
 
 private fun RoomWidget.toRun() = WidgetToRun(widgetId, name, url, data, waitForIframeLoad)
@@ -167,6 +174,7 @@ class WidgetNode(
     private val http: HavenHttp,
     private val openApps: OpenApps,
     private val popouts: AppPopouts,
+    private val relays: WorldRelays,
 ) : Node(buildContext, plugins = plugins) {
     sealed interface Inputs : NodeInputs, Parcelable {
         @Parcelize
@@ -257,6 +265,8 @@ class WidgetNode(
                             waitForIframeLoad = data.optBoolean("waitForIframeLoad", content.optBoolean("waitForIframeLoad", true)),
                             sharedMemoryOrigin = widgetOrigin(item.app.url).takeIf { item.app.sharedMemory },
                             microphoneOrigin = widgetOrigin(item.app.url).takeIf { item.app.microphone },
+                            relayAppId = item.app.id.takeIf { item.app.worldRelay },
+                            relayOrigin = widgetOrigin(item.app.url).takeIf { item.app.worldRelay },
                         )
                         status.roomId?.let { runInRoom(widget, RoomId(it), clientTheme, approve) }
                             ?: runWithoutRoom(widget, clientTheme, prompts, onRoomNeeded = { scope.launch { askForRoom() } })
@@ -648,6 +658,8 @@ class WidgetNode(
         onChooseRoom: (() -> Unit)?,
         onGone: () -> Unit,
     ) {
+        val questions = remember { RelayQuestions() }
+        val relay = rememberWorldRelay(ready.widget, questions)
         val microphone = rememberWidgetMicrophone(ready.widget.name, ready.widget.microphoneOrigin, prompts)
         // A WebView reports `prefers-color-scheme` from its context's theme (isLightTheme), and Element X's Android theme
         // is light-based (Compose does the real theming): give the WebView a theme matching what the app shows.
@@ -655,7 +667,9 @@ class WidgetNode(
         // Messages from the widget (fromWidget requests, toWidget responses), relayed to the SDK's widget driver.
         val fromWidget = remember { MutableSharedFlow<String>(extraBufferCapacity = 256) }
         var webView by remember { mutableStateOf<WebView?>(null) }
-        LaunchedEffect(webView) { webView?.focusWidget() }
+        // When it's first shown, and back from a question of Haven's
+        val isAsking = questions.current != null
+        LaunchedEffect(webView, isAsking) { if (!isAsking) webView?.focusWidget() }
         LaunchedEffect(ready.driver) {
             // Off the main thread: widgets can send many messages, and each one is a call into the Rust SDK.
             launch(Dispatchers.Default) {
@@ -674,6 +688,11 @@ class WidgetNode(
                             val reply = JSONObject(message).put("response", JSONObject())
                             webView?.evaluateJavascript("window.havenToWidget($reply)", null)
                             onChooseRoom()
+                        }
+                        // One that may act as the user here gets nothing it could act as them with elsewhere
+                        ready.widget.relayOrigin != null && isOpenIdRequest(message) -> withContext(Dispatchers.Main) {
+                            val reply = JSONObject(message).put("response", JSONObject().put("state", "blocked"))
+                            webView?.evaluateJavascript("window.havenToWidget($reply)", null)
                         }
                         else -> ready.driver.send(message)
                     }
@@ -729,13 +748,40 @@ class WidgetNode(
                     // Like Element/Haven Desktop, the widget runs in an iframe of a client page, so window.parent is the
                     // client: the page relays the widget API messages between the iframe and the SDK's widget driver.
                     ready.widget.sharedMemoryOrigin?.let { SharedMemory.allow(this, it) }
-                    loadDataWithBaseURL(HOST_PAGE_URL, hostPage(ready), "text/html", "utf-8", null)
+                    relay?.attach(this, HOST_PAGE_URL.trimEnd('/'))
+                    loadDataWithBaseURL(HOST_PAGE_URL, hostPage(ready, relay != null), "text/html", "utf-8", null)
                     webView = this
                 }
             },
             onRelease = { it.destroy() },
         )
     }
+
+    /** Lets an app that may act as the user in worlds do so, for as long as its page is here. */
+    @Composable
+    private fun rememberWorldRelay(widget: WidgetToRun, questions: RelayQuestions): WorldRelayBridge? {
+        val bridge = remember(widget) {
+            val appId = widget.relayAppId
+            val origin = widget.relayOrigin
+            if (appId == null || origin == null || !WorldRelayBridge.isSupported) {
+                null
+            } else {
+                lateinit var bridge: WorldRelayBridge
+                val host = relays.host(appId, widget.name, origin, ask = questions::ask, post = { bridge.queue(it) })
+                bridge = WorldRelayBridge(host, origin.substringAfter("://"))
+                bridge
+            }
+        }
+        LaunchedEffect(bridge) { bridge?.run() }
+        DisposableEffect(bridge) {
+            onDispose { bridge?.stop() }
+        }
+        RelayQuestionHost(questions)
+        return bridge
+    }
+
+    private fun isOpenIdRequest(message: String): Boolean =
+        runCatching { JSONObject(message) }.getOrNull()?.let { it.optString("api") == "fromWidget" && it.optString("action") == "get_openid" } == true
 
     private fun WebView.focusWidget() {
         requestFocus()
@@ -758,7 +804,8 @@ class WidgetNode(
         return builder.build().toString()
     }
 
-    private fun hostPage(ready: WidgetLoadState.Ready): String {
+    private fun hostPage(ready: WidgetLoadState.Ready, hasRelay: Boolean): String {
+        val relayScript = ready.widget.relayOrigin?.takeIf { hasRelay }?.let(WorldRelayBridge::script).orEmpty()
         val src = widgetUrl(ready).replace("&", "&amp;").replace("\"", "&quot;")
         // Each is for the site in src alone
         val allow = buildString {
@@ -792,6 +839,7 @@ class WidgetNode(
                 window.havenToWidget = function(message) {
                     frame.contentWindow.postMessage(message, '*');
                 };
+                $relayScript
             </script>
             </body></html>
         """.trimIndent()

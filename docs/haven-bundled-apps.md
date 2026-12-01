@@ -43,6 +43,10 @@ URI or an https URL. `widget_type` (default `m.custom`) and `data` are as in a w
   153); with an older one, the widget offers to open the site in the browser instead.
 - `"microphone": true` lets the site ask for the microphone. The user is asked each time they open the widget. Without it,
   the microphone is refused.
+- `"world_relay": true` lets the widget act as the user in 3D worlds (rooms of type `org.matrix.msc3815.world`, unencrypted)
+  without signing in, once they agree, as on Desktop. Haven does a fixed list of named actions for it, checking and asking
+  about them, and never gives it the access token, keys or other rooms. Users can turn it off in Settings > Apps. See
+  `features/widgets/impl/.../worldrelay`.
 
 **Games** are webxdc (`.xdc`) or Flash (`.swf`, in a build with Ruffle, see [haven-flash.md](haven-flash.md)) files, from:
 

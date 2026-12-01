@@ -48,4 +48,9 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(platform(libs.network.okhttp.bom))
     implementation(libs.network.okhttp)
+    implementation(libs.serialization.json)
+
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.test.junit)
+    testImplementation(libs.test.truth)
 }

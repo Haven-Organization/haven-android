@@ -45,6 +45,9 @@ import io.element.android.features.widgets.impl.webxdc.GamePause
 import io.element.android.features.widgets.impl.webxdc.GameSavesSheet
 import io.element.android.features.widgets.impl.webxdc.GameStorage
 import io.element.android.features.widgets.impl.webxdc.StoredGame
+import io.element.android.features.widgets.impl.worldrelay.WorldRelayConsent
+import io.element.android.features.widgets.impl.worldrelay.WorldRelaySettings
+import io.element.android.features.widgets.impl.worldrelay.WorldRelays
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
 import io.element.android.libraries.designsystem.theme.components.ButtonSize
@@ -62,6 +65,8 @@ class DefaultHavenAppSettingsUi(
     private val storage: GameStorage,
     private val files: GameFiles,
     private val widgets: WidgetManager,
+    private val relayConsent: WorldRelayConsent,
+    private val relays: WorldRelays,
 ) : HavenAppSettingsUi {
     @Composable
     override fun AppSettings(appId: String, onRemoved: () -> Unit) {
@@ -101,6 +106,7 @@ class DefaultHavenAppSettingsUi(
         PreferenceCategory(title = stringResource(R.string.widgets_room_title)) {
             Choice(current, stringResource(R.string.widgets_room_description)) { showRooms = true }
         }
+        WorldRelaySettings(item.app, item.name, relayConsent, relays)
         if (showRooms) {
             WidgetRoomSheet(widgets, item.app, onDismiss = { showRooms = false }) { action -> scope.launch { action(prompts) } }
         }

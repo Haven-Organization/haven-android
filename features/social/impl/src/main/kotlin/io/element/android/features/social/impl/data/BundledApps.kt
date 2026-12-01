@@ -134,6 +134,7 @@ internal class BundledApps(val widgets: List<WidgetApp>, val games: List<GameApp
                 bundled = true,
                 sharedMemory = isHttps && e.opt("shared_memory") == true,
                 microphone = isHttps && e.opt("microphone") == true,
+                worldRelay = isHttps && e.opt("world_relay") == true,
             )
         }
     }

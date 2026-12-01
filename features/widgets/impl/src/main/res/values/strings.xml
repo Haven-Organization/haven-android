@@ -19,6 +19,16 @@
     <string name="widgets_microphone_title">Let %1$s use the microphone?</string>
     <string name="widgets_microphone_text">%1$s (%2$s) can listen until you close it.</string>
     <string name="widgets_no_shared_memory">This device\'s web view can\'t run %1$s. Updating Android System WebView may help.</string>
+    <string name="world_relay_title">Acting as you</string>
+    <string name="world_relay_allowed">%1$s may act as you in 3D worlds without signing in, on this device.</string>
+    <string name="world_relay_denied">%1$s may not act as you on this device.</string>
+    <string name="world_relay_asks">%1$s asks the next time it\'s opened.</string>
+    <string name="world_relay_turn_off">Turn off</string>
+    <string name="world_relay_ask_again">Ask again</string>
+    <string name="world_relay_ask_joins">Ask about joining public worlds again</string>
+    <string name="world_relay_log">What it did since Haven was started</string>
+    <string name="world_relay_log_empty">Nothing yet</string>
+    <string name="world_relay_log_refused">(refused or failed)</string>
     <string name="widgets_stopped">This stopped working. Your device may be low on memory.</string>
     <string name="widgets_open_in_browser">Open in browser</string>
     <!-- webxdc games -->
