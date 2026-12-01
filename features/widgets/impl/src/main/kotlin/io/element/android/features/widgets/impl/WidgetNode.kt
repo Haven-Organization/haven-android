@@ -655,6 +655,7 @@ class WidgetNode(
         // Messages from the widget (fromWidget requests, toWidget responses), relayed to the SDK's widget driver.
         val fromWidget = remember { MutableSharedFlow<String>(extraBufferCapacity = 256) }
         var webView by remember { mutableStateOf<WebView?>(null) }
+        LaunchedEffect(webView) { webView?.focusWidget() }
         LaunchedEffect(ready.driver) {
             // Off the main thread: widgets can send many messages, and each one is a call into the Rust SDK.
             launch(Dispatchers.Default) {
@@ -736,6 +737,11 @@ class WidgetNode(
         )
     }
 
+    private fun WebView.focusWidget() {
+        requestFocus()
+        evaluateJavascript("if (window.frame) frame.focus()", null)
+    }
+
     private fun isChooseRoom(message: String, widgetId: String): Boolean {
         if (CHOOSE_ROOM_ACTION !in message) return false
         val json = runCatching { JSONObject(message) }.getOrNull() ?: return false
@@ -771,7 +777,11 @@ class WidgetNode(
                 allow="$allow" allowfullscreen></iframe>
             <script>
                 var frame = document.getElementById('widget');
-                frame.addEventListener('load', function() { $LISTENER.postMessage('$PAGE_LOADED'); });
+                frame.addEventListener('load', function() {
+                    // It would only have focus once something in it was tapped: those that take touches for themselves never would
+                    frame.focus();
+                    $LISTENER.postMessage('$PAGE_LOADED');
+                });
                 window.addEventListener('message', function(event) {
                     if (event.source !== frame.contentWindow) return;
                     var d = event.data;
