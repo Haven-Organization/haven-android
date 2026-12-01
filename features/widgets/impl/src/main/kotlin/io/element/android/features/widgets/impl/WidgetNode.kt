@@ -12,15 +12,13 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Message
 import android.os.Parcelable
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +47,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.plugin.Plugin
@@ -85,7 +85,9 @@ import io.element.android.features.widgets.impl.apps.WidgetAppStatus
 import io.element.android.features.widgets.impl.apps.WidgetManager
 import io.element.android.features.widgets.impl.apps.WidgetRoomSheet
 import io.element.android.features.widgets.impl.apps.WidgetUpdate
+import io.element.android.features.widgets.impl.apps.WidgetWebViewClient
 import io.element.android.features.widgets.impl.apps.letterTaskIcon
+import io.element.android.features.widgets.impl.apps.openWindowOutside
 import io.element.android.features.widgets.impl.apps.rememberWidgetMicrophone
 import io.element.android.features.widgets.impl.apps.taskIcon
 import io.element.android.libraries.architecture.NodeInputs
@@ -328,7 +330,14 @@ class WidgetNode(
                         is WidgetLoadState.Ready -> if (s.widget.sharedMemoryOrigin != null && !SharedMemory.isSupported) {
                             NoSharedMemory(s.widget)
                         } else {
-                            key(s) { WidgetWebView(s, prompts, onChooseRoom = if (appId != null) ::askForRoom else null) }
+                            key(s) {
+                                var isGone by remember { mutableStateOf(false) }
+                                if (isGone) {
+                                    Stopped(onRetry = { attempt++ })
+                                } else {
+                                    WidgetWebView(s, prompts, onChooseRoom = if (appId != null) ::askForRoom else null, onGone = { isGone = true })
+                                }
+                            }
                         }
                     }
                 }
@@ -453,6 +462,7 @@ class WidgetNode(
                     context.getString(R.string.widgets_openid_title),
                     context.getString(R.string.widgets_openid_text, widget.name, hostOf(widget.url)),
                     listOf(AppChoice(true, context.getString(R.string.widgets_allow), primary = true)),
+                    wait = true,
                 )
                 if (choice != true) {
                     null
@@ -507,6 +517,19 @@ class WidgetNode(
             if (!widgetNeedsRoom(app.type)) {
                 OutlinedButton(text = stringResource(R.string.widgets_without_room), onClick = { scope.launch { manager.setRoom(app, null, prompts) } })
             }
+        }
+    }
+
+    /** The widget's page stopped working, such as by running out of memory. */
+    @Composable
+    private fun Stopped(onRetry: () -> Unit) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.widgets_stopped), textAlign = TextAlign.Center, color = ElementTheme.colors.textSecondary)
+            Button(text = stringResource(R.string.games_try_again), onClick = onRetry)
         }
     }
 
@@ -619,7 +642,12 @@ class WidgetNode(
 
     @SuppressLint("SetJavaScriptEnabled")
     @Composable
-    private fun WidgetWebView(ready: WidgetLoadState.Ready, prompts: HavenAppPrompts, onChooseRoom: (() -> Unit)?) {
+    private fun WidgetWebView(
+        ready: WidgetLoadState.Ready,
+        prompts: HavenAppPrompts,
+        onChooseRoom: (() -> Unit)?,
+        onGone: () -> Unit,
+    ) {
         val microphone = rememberWidgetMicrophone(ready.widget.name, ready.widget.microphoneOrigin, prompts)
         // A WebView reports `prefers-color-scheme` from its context's theme (isLightTheme), and Element X's Android theme
         // is light-based (Compose does the real theming): give the WebView a theme matching what the app shows.
@@ -670,26 +698,33 @@ class WidgetNode(
                         allowContentAccess = false
                         mediaPlaybackRequiresUserGesture = false
                     }
+                    // A new window would otherwise open in place of this page
+                    settings.setSupportMultipleWindows(true)
                     webChromeClient = object : WebChromeClient() {
+                        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean =
+                            openWindowOutside(context, isUserGesture, resultMsg)
+
                         override fun onPermissionRequest(request: PermissionRequest) = microphone.onRequest(request)
 
                         override fun onPermissionRequestCanceled(request: PermissionRequest) = microphone.onCanceled(request)
                     }
-                    webViewClient = object : WebViewClient() {
-                        override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                            Timber.w("Widget load error: ${error?.errorCode}")
-                            super.onReceivedError(view, request, error)
+                    webViewClient = WidgetWebViewClient(context, onGone)
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                        // Only for this page: an interface would be in the widget's own frames too
+                        WebViewCompat.addWebMessageListener(this, LISTENER, setOf(HOST_PAGE_URL.trimEnd('/'))) { _, message, _, isMainFrame, _ ->
+                            if (isMainFrame) message.data?.let { fromWidget.tryEmit(it) }
                         }
+                    } else {
+                        addJavascriptInterface(
+                            object {
+                                @JavascriptInterface
+                                fun postMessage(json: String?) {
+                                    json?.let { fromWidget.tryEmit(it) }
+                                }
+                            },
+                            LISTENER,
+                        )
                     }
-                    addJavascriptInterface(
-                        object {
-                            @JavascriptInterface
-                            fun postMessage(json: String?) {
-                                json?.let { fromWidget.tryEmit(it) }
-                            }
-                        },
-                        LISTENER,
-                    )
                     // Like Element/Haven Desktop, the widget runs in an iframe of a client page, so window.parent is the
                     // client: the page relays the widget API messages between the iframe and the SDK's widget driver.
                     ready.widget.sharedMemoryOrigin?.let { SharedMemory.allow(this, it) }

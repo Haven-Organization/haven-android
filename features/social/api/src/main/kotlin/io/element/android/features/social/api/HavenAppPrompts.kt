@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,11 @@ import io.element.android.libraries.designsystem.theme.components.OutlinedButton
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TextButton
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+private const val WAIT_MS = 1000L
 
 /** One way to go on, in [HavenAppPrompts.choose]. */
 data class AppChoice<T>(
@@ -71,7 +77,13 @@ data class AppRoom(
 @Stable
 class HavenAppPrompts {
     internal sealed interface Prompt {
-        class Choose(val title: String, val text: String, val choices: List<AppChoice<*>>, val answer: CompletableDeferred<Any?>) : Prompt
+        class Choose(
+            val title: String,
+            val text: String,
+            val choices: List<AppChoice<*>>,
+            val wait: Boolean,
+            val answer: CompletableDeferred<Any?>,
+        ) : Prompt
 
         class PickRoom(val title: String, val text: String, val rooms: List<AppRoom>, val answer: CompletableDeferred<AppRoom?>) : Prompt
 
@@ -80,25 +92,37 @@ class HavenAppPrompts {
 
     internal var prompt by mutableStateOf<Prompt?>(null)
 
-    /** Asks the user to choose. Null when they canceled. */
-    suspend fun <T : Any> choose(title: String, text: String, choices: List<AppChoice<T>>): T? {
+    /** One at a time: a question that took another's place would get the answer meant for that one. */
+    private val one = Mutex()
+
+    private suspend fun <T> show(prompt: Prompt, answer: CompletableDeferred<T>): T = one.withLock {
+        this.prompt = prompt
+        try {
+            answer.await()
+        } finally {
+            if (this.prompt === prompt) this.prompt = null
+        }
+    }
+
+    /**
+     * Asks the user to choose. Null when they canceled. With [wait], for what an app can have asked at any moment, it takes no
+     * choice for a moment, so a tap meant for something else isn't one.
+     */
+    suspend fun <T : Any> choose(title: String, text: String, choices: List<AppChoice<T>>, wait: Boolean = false): T? {
         val answer = CompletableDeferred<Any?>()
-        prompt = Prompt.Choose(title, text, choices, answer)
         @Suppress("UNCHECKED_CAST")
-        return answer.await() as T?
+        return show(Prompt.Choose(title, text, choices, wait, answer), answer) as T?
     }
 
     /** Asks the user for one of [rooms]. Null when they canceled. */
     suspend fun pickRoom(title: String, text: String, rooms: List<AppRoom>): AppRoom? {
         val answer = CompletableDeferred<AppRoom?>()
-        prompt = Prompt.PickRoom(title, text, rooms, answer)
-        return answer.await()
+        return show(Prompt.PickRoom(title, text, rooms, answer), answer)
     }
 
     suspend fun error(title: String, text: String) {
         val answer = CompletableDeferred<Unit>()
-        prompt = Prompt.Error(title, text, answer)
-        answer.await()
+        show(Prompt.Error(title, text, answer), answer)
     }
 }
 
@@ -131,6 +155,11 @@ fun HavenAppPromptsHost(prompts: HavenAppPrompts) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChoiceSheet(prompt: HavenAppPrompts.Prompt.Choose, onAnswer: (Any?) -> Unit) {
+    var ready by remember(prompt) { mutableStateOf(!prompt.wait) }
+    LaunchedEffect(prompt) {
+        delay(WAIT_MS)
+        ready = true
+    }
     ModalBottomSheet(onDismissRequest = { onAnswer(null) }, scrollable = false) {
         Column(
             modifier = Modifier
@@ -148,10 +177,16 @@ private fun ChoiceSheet(prompt: HavenAppPrompts.Prompt.Choose, onAnswer: (Any?) 
                             text = choice.label,
                             onClick = { onAnswer(choice.value) },
                             destructive = choice.destructive,
+                            enabled = ready,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        OutlinedButton(text = choice.label, onClick = { onAnswer(choice.value) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(
+                            text = choice.label,
+                            onClick = { onAnswer(choice.value) },
+                            enabled = ready,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                     choice.caption?.let {
                         Text(it, style = ElementTheme.typography.fontBodySmRegular, color = ElementTheme.colors.textSecondary)

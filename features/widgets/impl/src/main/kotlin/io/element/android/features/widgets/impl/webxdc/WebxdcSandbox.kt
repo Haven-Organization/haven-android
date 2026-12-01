@@ -8,12 +8,14 @@ package io.element.android.features.widgets.impl.webxdc
 
 import android.content.Context
 import android.net.Uri
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import io.element.android.features.widgets.impl.R
 import org.json.JSONObject
+import timber.log.Timber
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.security.SecureRandom
@@ -67,6 +69,12 @@ internal class WebxdcSandboxClient(
 
     /** The page the WebView loads. */
     val hostUrl = "$HOST_ORIGIN/"
+
+    /** The app would stop along with what draws its web pages, which a widget can bring down, too. */
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        Timber.w("A game's web view stopped (crashed: ${detail.didCrash()})")
+        return true
+    }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         // Nothing leaves the sandbox: the game's own pages load, anything else doesn't.

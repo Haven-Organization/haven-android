@@ -1,0 +1,79 @@
+/*
+ * Copyright (c) 2026 Haven
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+package io.element.android.features.widgets.impl.apps
+
+import android.content.Context
+import android.net.Uri
+import android.os.Message
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import io.element.android.libraries.androidutils.system.openUrlInExternalApp
+import timber.log.Timber
+
+/**
+ * Haven: keeps a widget's web view at the page of Haven's that has the widget in a frame. Anything that would take its place,
+ * such as a link the widget opens in a new window, opens in the browser, when the user tapped for it, or not at all: a page in
+ * its place would have the widget's name over it, and its way to Haven.
+ */
+internal open class WidgetWebViewClient(
+    private val context: Context,
+    /** What draws web pages stopped. The app would stop with it if this weren't dealt with. */
+    private val onGone: () -> Unit,
+) : WebViewClient() {
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        if (!request.isForMainFrame) return false
+        if (request.hasGesture()) openOutside(context, request.url)
+        return true
+    }
+
+    override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+        Timber.w("Widget load error: ${error?.errorCode}")
+        super.onReceivedError(view, request, error)
+    }
+
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        Timber.w("A widget's web view stopped (crashed: ${detail.didCrash()})")
+        onGone()
+        return true
+    }
+}
+
+internal fun openOutside(context: Context, url: Uri) {
+    if (url.scheme == "https" || url.scheme == "http") context.openUrlInExternalApp(url.toString())
+}
+
+/** For WebChromeClient.onCreateWindow: opens what the new window is for in the browser. */
+internal fun openWindowOutside(context: Context, isUserGesture: Boolean, resultMsg: Message): Boolean {
+    if (!isUserGesture) return false
+    val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+    // Only to learn the address: it loads nothing, and has no scripts
+    val window = WebView(context)
+    window.webViewClient = object : WebViewClient() {
+        private var isDone = false
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (!isDone) {
+                isDone = true
+                openOutside(context, request.url)
+                view.post { view.destroy() }
+            }
+            return true
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean = true
+    }
+    // A window nothing is ever opened in doesn't stay
+    window.postDelayed({ window.destroy() }, WINDOW_MS)
+    transport.webView = window
+    resultMsg.sendToTarget()
+    return true
+}
+
+private const val WINDOW_MS = 10_000L

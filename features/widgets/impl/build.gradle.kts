@@ -35,6 +35,7 @@ if (ruffleSpec.isNotEmpty()) {
 dependencies {
     api(projects.features.widgets.api)
     implementation(projects.features.social.api)
+    implementation(projects.libraries.androidutils)
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.matrix.api)

@@ -19,6 +19,7 @@
     <string name="widgets_microphone_title">Let %1$s use the microphone?</string>
     <string name="widgets_microphone_text">%1$s (%2$s) can listen until you close it.</string>
     <string name="widgets_no_shared_memory">This device\'s web view can\'t run %1$s. Updating Android System WebView may help.</string>
+    <string name="widgets_stopped">This stopped working. Your device may be low on memory.</string>
     <string name="widgets_open_in_browser">Open in browser</string>
     <!-- webxdc games -->
     <string name="webxdc_game">Game</string>

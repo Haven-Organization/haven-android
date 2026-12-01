@@ -80,6 +80,7 @@ internal class WidgetMicrophone(
         context.getString(R.string.widgets_microphone_title, name),
         context.getString(R.string.widgets_microphone_text, name, origin?.substringAfter("://").orEmpty()),
         listOf(AppChoice(true, context.getString(R.string.widgets_allow), primary = true)),
+        wait = true,
     ) == true
 }
 
