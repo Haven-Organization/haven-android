@@ -42,13 +42,13 @@ data class PostMedia(
     val kind: Kind,
     /** mxc:// URL, for unencrypted media. */
     val url: String?,
-    /** JSON of the `file` object, for encrypted media. */
+    /** For encrypted media, its `file` as the SDK's media source JSON (`{"file": {...}}`). */
     val encryptedFileJson: String?,
     val mimetype: String?,
     val width: Int?,
     val height: Int?,
     val filename: String?,
-    /** Thumbnail mxc:// URL (unencrypted) and `thumbnail_file` JSON (encrypted), e.g. a video's poster frame. */
+    /** Thumbnail mxc:// URL and, when encrypted, its `thumbnail_file` as media source JSON, e.g. a video's poster frame. */
     val thumbnailUrl: String? = null,
     val thumbnailFileJson: String? = null,
     val blurhash: String? = null,
@@ -205,13 +205,13 @@ object SocialPostParser {
         return PostMedia(
             kind = kind,
             url = file?.optStringOrNull("url") ?: content.optStringOrNull("url"),
-            encryptedFileJson = encryptedFile?.toString(),
+            encryptedFileJson = encryptedFile?.toMediaSourceJson(),
             mimetype = info?.optStringOrNull("mimetype"),
             width = info?.optInt("w", 0)?.takeIf { it > 0 },
             height = info?.optInt("h", 0)?.takeIf { it > 0 },
             filename = content.optStringOrNull("filename") ?: content.optString("body").takeIf { !isBarePermalink(it) },
             thumbnailUrl = info?.optStringOrNull("thumbnail_url") ?: thumbnailFile?.optStringOrNull("url"),
-            thumbnailFileJson = thumbnailFile?.takeIf { it.isEncryptedFile() }?.toString(),
+            thumbnailFileJson = thumbnailFile?.takeIf { it.isEncryptedFile() }?.toMediaSourceJson(),
             blurhash = info?.optStringOrNull("xyz.amorgan.blurhash"),
             durationMs = info?.optLong("duration", 0)?.takeIf { it > 0 },
             size = info?.optLong("size", 0)?.takeIf { it > 0 },
@@ -330,3 +330,6 @@ internal fun JSONArray?.toStringList(): List<String> {
 
 /** An EncryptedFile (Matrix spec): has the key and IV needed to decrypt the media. */
 internal fun JSONObject.isEncryptedFile() = has("key") && has("iv") && has("hashes")
+
+/** The SDK takes a bare `file` object for unencrypted media (it has a `url`) and wouldn't decrypt it. */
+private fun JSONObject.toMediaSourceJson(): String = JSONObject().put("file", this).toString()

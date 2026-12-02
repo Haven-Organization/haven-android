@@ -569,9 +569,7 @@ private fun PostMediaView(media: PostMedia, onOpen: ((PostMedia) -> Unit)?) {
             val ratio = if (media.width != null && media.height != null) media.width.toFloat() / media.height else null
             // Videos show their thumbnail (poster frame); images load the image itself.
             val source = if (isVideo) {
-                (media.thumbnailUrl ?: media.thumbnailFileJson?.let { json ->
-                    runCatching { org.json.JSONObject(json).optString("url") }.getOrNull()
-                })?.let { MediaSource(it, media.thumbnailFileJson) }
+                media.thumbnailUrl?.let { MediaSource(it, media.thumbnailFileJson) }
             } else {
                 media.url?.let { MediaSource(it, media.encryptedFileJson) }
             }

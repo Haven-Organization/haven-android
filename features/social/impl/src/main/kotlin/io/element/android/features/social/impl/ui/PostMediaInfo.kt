@@ -13,7 +13,6 @@ import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.mediaviewer.api.GalleryInfo
 import io.element.android.libraries.mediaviewer.api.GalleryItemData
-import org.json.JSONObject
 
 /** A post's image or video as the one item of Element X's media viewer; null when it has no URL to load it from. */
 fun PostMedia.toGalleryItem(): GalleryItemData? {
@@ -23,7 +22,7 @@ fun PostMedia.toGalleryItem(): GalleryItemData? {
         filename = name,
         mimeType = mimetype ?: defaultMimeType(),
         mediaSource = MediaSource(url, encryptedFileJson),
-        thumbnailSource = (thumbnailUrl ?: thumbnailFileJson?.let { json -> runCatching { JSONObject(json).optString("url") }.getOrNull() })
+        thumbnailSource = thumbnailUrl
             ?.takeIf { it.isNotEmpty() }
             ?.let { MediaSource(it, thumbnailFileJson) },
         type = when (kind) {

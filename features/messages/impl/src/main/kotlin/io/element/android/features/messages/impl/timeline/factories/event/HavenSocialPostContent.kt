@@ -160,14 +160,21 @@ internal object HavenSocialPostContent {
     /** The media: `url`, or the encrypted `file` (with its keys). */
     private fun mediaSource(content: JSONObject): MediaSource? {
         content.optStringOrNull("url")?.let { return MediaSource(it) }
-        val file = content.optJSONObject("file") ?: return null
-        return file.optStringOrNull("url")?.let { MediaSource(it, file.toString()) }
+        return content.optJSONObject("file")?.toMediaSource()
     }
 
     private fun thumbnailSource(info: JSONObject): MediaSource? {
         info.optStringOrNull("thumbnail_url")?.let { return MediaSource(it) }
-        val file = info.optJSONObject("thumbnail_file") ?: return null
-        return file.optStringOrNull("url")?.let { MediaSource(it, file.toString()) }
+        return info.optJSONObject("thumbnail_file")?.toMediaSource()
+    }
+
+    /**
+     * An encrypted `file`, wrapped as the SDK's media source JSON: it takes a bare one for unencrypted media (it has a `url`)
+     * and wouldn't decrypt it. Without keys (some senders put a plain file there) it's ordinary media.
+     */
+    private fun JSONObject.toMediaSource(): MediaSource? = optStringOrNull("url")?.let { url ->
+        val isEncrypted = has("key") && has("iv") && has("hashes")
+        MediaSource(url, if (isEncrypted) JSONObject().put("file", this).toString() else null)
     }
 
     private fun thumbnailInfo(info: JSONObject): ThumbnailInfo? = info.optJSONObject("thumbnail_info")?.let {
