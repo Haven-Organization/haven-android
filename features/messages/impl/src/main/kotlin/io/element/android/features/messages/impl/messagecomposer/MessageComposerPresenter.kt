@@ -110,6 +110,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -120,8 +122,10 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import kotlin.time.Duration.Companion.seconds
 import io.element.android.libraries.core.mimetype.MimeTypes.Any as AnyMimeTypes
@@ -187,6 +191,9 @@ class MessageComposerPresenter(
     private val cameraPermissionPresenter = permissionsPresenterFactory.create(Manifest.permission.CAMERA)
     private val emojiPickerPresenter = emojiPickerPresenterFactory.create(getRecentEmojis)
     private var pendingEvent: MessageComposerEvent? = null
+
+    /** Haven: the send whose text is still in the composer, so that tapping send again doesn't send it again. */
+    private var preparingSend: Job? = null
     private val suggestionSearchTrigger = MutableStateFlow<Suggestion?>(null)
 
     // Used to disable some UI related elements in tests
@@ -559,9 +566,7 @@ class MessageComposerPresenter(
      * images, like Haven Desktop (the plain body keeps the shortcodes): a markdown message's from its markdown, a rich text
      * message's in its HTML.
      */
-    private suspend fun Message.withCustomEmoji(): Message {
-        if (!markdown.contains(':')) return this
-        val shortcodes = runCatching { imagePackService.emoticonShortcodes(room.roomId) }.getOrDefault(emptyMap())
+    private fun Message.withCustomEmoji(shortcodes: Map<String, PackImage>): Message {
         val richHtml = html
         val customHtml = if (richHtml != null) {
             CustomEmojiHtml.htmlWithCustomEmoji(richHtml, shortcodes)
@@ -569,6 +574,19 @@ class MessageComposerPresenter(
             CustomEmojiHtml.htmlFromMarkdown(markdown, shortcodes, havenMarkdown)
         } ?: return this
         return copy(html = customHtml)
+    }
+
+    /**
+     * Haven: the custom emoji [message] could be using. Loading them can need the server, and sending waits for it, so it's
+     * only done for messages that could have some, and not for long (the message then goes without their images).
+     */
+    private suspend fun customEmojiFor(message: Message): Map<String, PackImage> {
+        if (!CustomEmojiHtml.mayHaveShortcodes(message.markdown)) return emptyMap()
+        // In a coroutine of its own, as a request that's under way doesn't stop for the time limit
+        val lookup = sessionCoroutineScope.async {
+            runCatching { imagePackService.emoticonShortcodes(room.roomId) }.getOrDefault(emptyMap())
+        }
+        return withTimeoutOrNull(3.seconds) { lookup.await() }.orEmpty()
     }
 
     /** Haven: sends an image pack's sticker (an `m.sticker` event, like Haven Desktop), in the thread and as a reply when needed. */
@@ -601,9 +619,18 @@ class MessageComposerPresenter(
         richTextEditorState: RichTextEditorState,
         slashCommandAction: MutableState<AsyncAction<Unit>>,
     ) = launch {
+        // Haven: one tap at a time until the composer is cleared. The text and the mode are read together after the lookup,
+        // so they are what gets cleared.
+        if (preparingSend?.isActive == true) return@launch
+        preparingSend = coroutineContext.job
+        val customEmoji = customEmojiFor(currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = false))
         val message = currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = true)
-            .withCustomEmoji()
+            .withCustomEmoji(customEmoji)
         val capturedMode = messageComposerContext.composerMode
+        // Haven: a tap from just before the cleared composer was drawn
+        if (message.markdown.isBlank() && (capturedMode is MessageComposerMode.Normal || capturedMode is MessageComposerMode.Reply)) {
+            return@launch
+        }
 
         val slashCommand = if (capturedMode is MessageComposerMode.Normal) {
             slashCommandService.parse(
@@ -665,6 +692,7 @@ class MessageComposerPresenter(
 
         // Reset composer right away
         resetComposer(markdownTextEditorState, richTextEditorState, fromEdit = capturedMode is MessageComposerMode.Edit)
+        preparingSend = null
         when (capturedMode) {
             is MessageComposerMode.Attachment,
             is MessageComposerMode.Normal -> timelineController.invokeOnCurrentTimeline {

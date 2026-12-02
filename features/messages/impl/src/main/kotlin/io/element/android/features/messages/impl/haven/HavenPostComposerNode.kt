@@ -298,7 +298,11 @@ class HavenPostComposerNode(
      * images, and its markdown formatting; null when it has neither.
      */
     private suspend fun htmlOf(markdown: String): String? {
-        val shortcodes = runCatching { imagePackService.emoticonShortcodes(room.roomId) }.getOrDefault(emptyMap())
+        val shortcodes = if (CustomEmojiHtml.mayHaveShortcodes(markdown)) {
+            runCatching { imagePackService.emoticonShortcodes(room.roomId) }.getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
         return CustomEmojiHtml.htmlFromMarkdown(markdown, shortcodes, havenMarkdown)
             ?: runCatching { havenMarkdown.toHtml(markdown) }.getOrNull()
     }

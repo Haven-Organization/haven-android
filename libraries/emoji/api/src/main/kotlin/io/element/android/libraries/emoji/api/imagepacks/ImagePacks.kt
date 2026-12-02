@@ -108,6 +108,13 @@ object CustomEmojiHtml {
     /** `:shortcode:` in text. Shortcodes have no spaces or colons. */
     val SHORTCODE_REGEX = Regex(":([^\\s:]+):")
 
+    // Link targets and addresses: `https://matrix.to/#/@user:server` (every mention) looks like it has a `:shortcode:`
+    private val LINK_TARGET_REGEX = Regex("\\]\\(<?[a-zA-Z][a-zA-Z0-9+.-]*:[^)\\s]*\\)|https?://\\S+")
+
+    /** Whether [markdown] has anything that could be a custom emoji's `:shortcode:`, other than in its links. */
+    fun mayHaveShortcodes(markdown: String): Boolean =
+        markdown.contains(':') && SHORTCODE_REGEX.containsMatchIn(LINK_TARGET_REGEX.replace(markdown, "] "))
+
     /** The `<img>` Haven Desktop and other clients send for a custom emoji. */
     fun imgTag(image: PackImage): String {
         val alt = escape(":${image.shortcode}:")
