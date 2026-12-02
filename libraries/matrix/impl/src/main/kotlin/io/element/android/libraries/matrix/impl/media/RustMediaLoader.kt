@@ -15,6 +15,7 @@ import io.element.android.libraries.core.mimetype.MimeTypes.ensureDefaultSubtype
 import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaFile
 import io.element.android.libraries.matrix.api.media.MediaSource
+import io.element.android.libraries.matrix.api.media.toFile
 import io.element.android.libraries.matrix.impl.exception.mapClientException
 import kotlinx.coroutines.withContext
 import org.matrix.rustcomponents.sdk.Client
@@ -37,7 +38,7 @@ class RustMediaLoader(
             runCatchingExceptions {
                 source.toRustMediaSource().use { source ->
                     innerClient.getMediaContent(source)
-                }
+                }.let { HavenUndecryptedMedia.fix(source, it) }
             }.mapFailure { it.mapClientException() }
         }
 
@@ -54,7 +55,7 @@ class RustMediaLoader(
                         width = width.toULong(),
                         height = height.toULong()
                     )
-                }
+                }.let { HavenUndecryptedMedia.fix(source, it) }
             }.mapFailure { it.mapClientException() }
         }
 
@@ -75,7 +76,7 @@ class RustMediaLoader(
                         useCache = useCache,
                         tempDir = cacheDirectory.path,
                     )
-                    RustMediaFile(mediaFile)
+                    RustMediaFile(mediaFile).also { HavenUndecryptedMedia.fix(source, it.toFile()) }
                 }
             }
         }
