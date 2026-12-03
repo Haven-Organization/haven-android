@@ -94,7 +94,7 @@ class TimelineItemContentMessageFactory(
                     prefix = "* $senderDisambiguatedDisplayName",
                 )
                 val formattedBody = dom?.let(::parseHtml)
-                    ?: textPillificator.pillify(emoteBody).safeLinkify()
+                    ?: textPillificator.pillify(emoteBody).safeLinkify().havenWithoutLinkUnderlines()
                 TimelineItemEmoteContent(
                     body = emoteBody,
                     htmlDocument = dom,
@@ -108,7 +108,7 @@ class TimelineItemContentMessageFactory(
                 val body = messageType.body.trimEnd()
                 val htmlDocument = messageType.formatted?.toHtmlDocument(permalinkParser = permalinkParser)
                 val formattedBody = htmlDocument?.let(::parseHtml)
-                    ?: textPillificator.pillify(body).safeLinkify()
+                    ?: textPillificator.pillify(body).safeLinkify().havenWithoutLinkUnderlines()
                 TimelineItemTextContent(
                     body = body,
                     htmlDocument = htmlDocument,
@@ -289,7 +289,7 @@ class TimelineItemContentMessageFactory(
                 val body = messageType.body.trimEnd()
                 val htmlDocument = messageType.formatted?.toHtmlDocument(permalinkParser = permalinkParser)
                 val formattedBody = htmlDocument?.let(::parseHtml)
-                    ?: textPillificator.pillify(body).safeLinkify()
+                    ?: textPillificator.pillify(body).safeLinkify().havenWithoutLinkUnderlines()
                 TimelineItemNoticeContent(
                     body = body,
                     htmlDocument = htmlDocument,
@@ -447,7 +447,7 @@ class TimelineItemContentMessageFactory(
                 TimelineItemTextContent(
                     body = body,
                     htmlDocument = null,
-                    formattedBody = textPillificator.pillify(body).safeLinkify(),
+                    formattedBody = textPillificator.pillify(body).safeLinkify().havenWithoutLinkUnderlines(),
                     formattedBodySc = scFormattedPlaintextBody(body, content.isRoomMention),
                     isEdited = content.isEdited,
                 )
@@ -481,13 +481,13 @@ class TimelineItemContentMessageFactory(
         return htmlConverterProvider.provide()
             .fromDocumentToSpans(document)
             .let { textPillificator.pillify(it) }
-            .safeLinkify()
+            .safeLinkify().havenWithoutLinkUnderlines()
     }
 }
 
 @Suppress("USELESS_ELVIS")
 private fun String.withLinks(): CharSequence? {
     // Note: toSpannable() can return null when running unit tests
-    val spannable = safeLinkify().toSpannable() ?: return null
+    val spannable = safeLinkify().havenWithoutLinkUnderlines().toSpannable() ?: return null
     return spannable.takeIf { spannable.getSpans<URLSpan>(0, length).isNotEmpty() }
 }
