@@ -65,6 +65,7 @@ class RustRoomFactory(
     private val roomMembershipObserver: RoomMembershipObserver,
     private val roomInfoMapper: RoomInfoMapper,
     private val analyticsService: AnalyticsService,
+    private val havenRoomStateFetcher: HavenRoomStateFetcher,
 ) {
     private val dispatcher = dispatchers.computation.limitedParallelism(1)
     private val mutex = Mutex()
@@ -100,6 +101,7 @@ class RustRoomFactory(
         roomInfoMapper = roomInfoMapper,
         initialRoomInfo = roomInfoMapper.map(roomInfo),
         sessionCoroutineScope = sessionCoroutineScope,
+        havenRoomStateFetcher = havenRoomStateFetcher,
     )
 
     suspend fun getJoinedRoomOrPreview(roomId: RoomId, serverNames: List<String>, scTimelineFilterSettings: ScTimelineFilterSettings): GetRoomResult? = withContext(dispatcher) {

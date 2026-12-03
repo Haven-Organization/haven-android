@@ -174,6 +174,18 @@ interface BaseRoom : Closeable {
     suspend fun getRawState(eventType: String, stateKey: String): Result<String?>
     suspend fun getRawState(eventType: String): Result<List<String>>
     suspend fun fetchFullRoomState(): Result<List<String>>
+
+    /**
+     * Haven: the raw JSON of the state events matching [state] (event type and state key, `*` for any) from the server,
+     * without the room's full state.
+     */
+    suspend fun havenFetchState(state: List<Pair<String, String>>): Result<List<String>> =
+        fetchFullRoomState().map { events ->
+            events.filter { json ->
+                val event = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return@filter false
+                state.any { (type, key) -> event.optString("type") == type && (key == "*" || event.optString("state_key") == key) }
+            }
+        }
     suspend fun setRoomUserDisplayName(displayName: String?): Result<Unit>
     // SC end
 

@@ -183,6 +183,7 @@ class RustMatrixClient(
     private val analyticsService: AnalyticsService,
     private val workManagerScheduler: WorkManagerScheduler,
     private val searchBackfillServiceFactory: RustSearchBackfillService.Factory,
+    okHttpClient: () -> okhttp3.OkHttpClient,
 ) : MatrixClient {
     @AssistedFactory
     interface Factory {
@@ -297,6 +298,7 @@ class RustMatrixClient(
         roomInfoMapper = roomInfoMapper,
         featureFlagService = featureFlagService,
         analyticsService = analyticsService,
+        havenRoomStateFetcher = io.element.android.libraries.matrix.impl.room.HavenRoomStateFetcher(innerClient, okHttpClient),
     )
 
     override val matrixMediaLoader: MatrixMediaLoader = RustMediaLoader(

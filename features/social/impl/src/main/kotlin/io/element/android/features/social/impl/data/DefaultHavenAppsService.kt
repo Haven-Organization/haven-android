@@ -175,8 +175,8 @@ class DefaultHavenAppsService(
         val rooms = apps.flatMap { listOfNotNull(it.linked?.roomId, it.roomIdWith(settingsOf(it.id))) }.distinct()
         for (roomId in rooms) {
             val room = runCatching { RoomId(roomId) }.getOrNull()?.let { matrixClient.getRoom(it) } ?: continue
-            // Widgets aren't in what sliding sync stores for a room, so its state comes from the server
-            val state = room.use { it.fetchFullRoomState().getOrNull() } ?: continue
+            // Widgets aren't in what sliding sync stores for a room, so they come from the server
+            val state = room.use { it.havenFetchState(listOf(HavenAppsCodec.LEGACY_WIDGET_TYPE to "*")).getOrNull() } ?: continue
             val widgets = state.mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
                 .filter { it.optString("type") == HavenAppsCodec.LEGACY_WIDGET_TYPE }
             for (app in apps) {

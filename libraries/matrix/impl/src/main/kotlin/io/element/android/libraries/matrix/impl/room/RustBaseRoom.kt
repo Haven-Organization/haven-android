@@ -62,6 +62,7 @@ class RustBaseRoom(
     sessionCoroutineScope: CoroutineScope,
     roomInfoMapper: RoomInfoMapper,
     initialRoomInfo: RoomInfo,
+    private val havenRoomStateFetcher: HavenRoomStateFetcher,
 ) : BaseRoom {
     override val roomId = RoomId(innerRoom.id())
 
@@ -293,6 +294,9 @@ class RustBaseRoom(
             innerRoom.fetchFullRoomState()
         }
     }
+
+    override suspend fun havenFetchState(state: List<Pair<String, String>>): Result<List<String>> =
+        havenRoomStateFetcher.fetch(roomId, state)
 
     override suspend fun setRoomUserDisplayName(displayName: String?): Result<Unit> = withContext(roomDispatcher) {
         runCatchingExceptions {
