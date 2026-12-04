@@ -75,6 +75,7 @@ import io.element.android.features.widgets.api.AppPopouts
 import io.element.android.features.widgets.api.PopoutHost
 import io.element.android.features.widgets.api.PopoutTarget
 import io.element.android.features.widgets.api.WidgetsEntryPoint
+import io.element.android.features.widgets.impl.apps.BundledSite
 import io.element.android.features.widgets.impl.apps.HavenHttp
 import io.element.android.features.widgets.impl.apps.OpenApps
 import io.element.android.features.widgets.impl.apps.OpenElsewhere
@@ -141,6 +142,8 @@ private class WidgetToRun(
     /** The app that may act as the user in worlds, and its site. */
     val relayAppId: String? = null,
     val relayOrigin: String? = null,
+    /** A bundled widget's site in the app. */
+    val bundledSite: BundledSite? = null,
 )
 
 private fun RoomWidget.toRun() = WidgetToRun(widgetId, name, url, data, waitForIframeLoad)
@@ -267,6 +270,9 @@ class WidgetNode(
                             microphoneOrigin = widgetOrigin(item.app.url).takeIf { item.app.microphone },
                             relayAppId = item.app.id.takeIf { item.app.worldRelay },
                             relayOrigin = widgetOrigin(item.app.url).takeIf { item.app.worldRelay },
+                            bundledSite = item.app.assetRoot?.let { folder ->
+                                android.net.Uri.parse(item.app.url).host?.let { BundledSite(it, folder) }
+                            },
                         )
                         status.roomId?.let { runInRoom(widget, RoomId(it), clientTheme, approve) }
                             ?: runWithoutRoom(widget, clientTheme, prompts, onRoomNeeded = { scope.launch { askForRoom() } })
@@ -468,7 +474,9 @@ class WidgetNode(
             id = widget.widgetId,
             startOnLoad = widget.waitForIframeLoad,
             requestOpenId = {
-                val choice = prompts.choose(
+                // One whose page is in the app is Haven's own, and signs in to the bridges its config names: not asked,
+                // and its host wouldn't mean anything to the user
+                val choice = widget.bundledSite?.let { true } ?: prompts.choose(
                     context.getString(R.string.widgets_openid_title),
                     context.getString(R.string.widgets_openid_text, widget.name, hostOf(widget.url)),
                     listOf(AppChoice(true, context.getString(R.string.widgets_allow), primary = true)),
@@ -728,7 +736,7 @@ class WidgetNode(
 
                         override fun onPermissionRequestCanceled(request: PermissionRequest) = microphone.onCanceled(request)
                     }
-                    webViewClient = WidgetWebViewClient(context, onGone)
+                    webViewClient = WidgetWebViewClient(context, onGone, ready.widget.bundledSite)
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                         // Only for this page: an interface would be in the widget's own frames too
                         WebViewCompat.addWebMessageListener(this, LISTENER, setOf(HOST_PAGE_URL.trimEnd('/'))) { _, message, _, isMainFrame, _ ->

@@ -11,6 +11,7 @@ import android.util.Base64
 import io.element.android.features.social.api.GameApp
 import io.element.android.features.social.api.GameSource
 import io.element.android.features.social.api.WidgetApp
+import io.element.android.features.social.api.bundledSiteHost
 import io.element.android.features.social.api.widgetTemplate
 import org.json.JSONObject
 import timber.log.Timber
@@ -68,7 +69,7 @@ internal class BundledApps(val widgets: List<WidgetApp>, val games: List<GameApp
                 val e = entries.optJSONObject(i)
                 val id = e?.text("id")
                 val game = if (id != null && e.opt("type") == "game") game(id, e, readAsset) else null
-                val widget = if (id != null && e.opt("type") == "widget") widget(id, e) else null
+                val widget = if (id != null && e.opt("type") == "widget") widget(id, e, readAsset) else null
                 if (id == null || game == null && widget == null || !ids.add(id)) {
                     Timber.w("Ignoring entry %d of the bundled apps, which isn't a widget or game", i)
                     continue
@@ -117,9 +118,15 @@ internal class BundledApps(val widgets: List<WidgetApp>, val games: List<GameApp
             else -> null
         }
 
-        private fun widget(id: String, e: JSONObject): WidgetApp? {
+        private fun widget(id: String, e: JSONObject, readAsset: (String) -> ByteArray): WidgetApp? {
             val name = e.text("name") ?: return null
-            val url = e.text("url")?.takeIf(::isWeb) ?: return null
+            val given = e.text("url") ?: return null
+            val site = when {
+                isWeb(given) -> null
+                isAsset(given) -> assetSite(id, given, readAsset) ?: return null
+                else -> return null
+            }
+            val url = site?.second ?: given
             val content = JSONObject()
                 .put("type", e.text("widget_type") ?: "m.custom")
                 .put("url", widgetTemplate(url))
@@ -135,7 +142,26 @@ internal class BundledApps(val widgets: List<WidgetApp>, val games: List<GameApp
                 sharedMemory = isHttps && e.opt("shared_memory") == true,
                 microphone = isHttps && e.opt("microphone") == true,
                 worldRelay = isHttps && e.opt("world_relay") == true,
+                assetRoot = site?.first?.let { "$BUNDLED_APPS_ASSETS/$it".trimEnd('/') },
             )
+        }
+
+        /**
+         * For a widget whose site is in the app, such as `bridges/fediverse/index.html?user=...`: its folder, and the URL
+         * it's opened at, on a host of its own. Null if the file isn't there, or [id] can't name a host.
+         */
+        private fun assetSite(id: String, url: String, readAsset: (String) -> ByteArray): Pair<String, String>? {
+            if (!Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$").matches(id)) {
+                Timber.w("The bundled widget %s has its site in the app, so its id must be a host name's part (a-z, 0-9, -)", id)
+                return null
+            }
+            val path = url.substringBefore('?').substringBefore('#')
+            if (runCatching { readAsset(path) }.isFailure) {
+                Timber.w("The bundled widget %s's page isn't in the app", id)
+                return null
+            }
+            val folder = path.substringBeforeLast('/', "")
+            return folder to "https://${bundledSiteHost(id)}/" + url.removePrefix(if (folder.isEmpty()) "" else "$folder/")
         }
     }
 }

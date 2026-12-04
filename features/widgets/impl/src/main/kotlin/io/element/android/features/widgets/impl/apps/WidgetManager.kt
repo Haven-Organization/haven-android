@@ -102,6 +102,8 @@ class WidgetManager(
         }
         val room = all.firstOrNull { it.roomId == roomId } ?: return WidgetAppStatus.Left(app.linked?.takeIf { it.roomId == roomId }?.roomName)
         if (findIn(room, app) != null) return WidgetAppStatus.Available(roomId)
+        // A site in the app works only here, so isn't for adding to the room: it runs in it as it is
+        if (app.assetRoot != null) return WidgetAppStatus.Available(roomId)
         val tombstone = runCatching { http.call("GET", "/_matrix/client/v3/rooms/${Uri.encode(roomId)}/state/m.room.tombstone/") }.getOrNull()
         (tombstone?.opt("replacement_room") as? String)?.takeIf { it.isNotEmpty() }?.let { return WidgetAppStatus.Upgraded(room, it) }
         val removal = room.widgets.firstOrNull { isLinked(roomId, it, app) }
@@ -132,6 +134,8 @@ class WidgetManager(
 
     /** Asks whether to add the widget to a room that doesn't have it, and adds it. Whether it did. */
     suspend fun confirmAdd(app: WidgetApp, room: HavenRoom, prompts: HavenAppPrompts): Boolean {
+        // A site in the app runs in the room without being added (see status)
+        if (app.assetRoot != null) return true
         val name = nameOf(app)
         prompts.choose(
             text(R.string.widgets_add_to_room_title, name, room.room.name),

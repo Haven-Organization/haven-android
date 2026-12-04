@@ -16,6 +16,178 @@
             "shared_memory": true,
             "microphone": true,
             "world_relay": true
+        },
+        {
+            "id": "fediverse",
+            "type": "widget",
+            "name": "Fediverse",
+            "url": "bridges/fediverse/index.html?user=$matrix_user_id&theme=$theme",
+            "avatar": "mxc://glowers.club/HRDxKricuBKxMIRMwHQHKsdw",
+            "export": {
+                "repo": "https://github.com/Haven-Organization/matrix-appservice-activitypub",
+                "commit": "f7bc40b96b8219e447fd57ce2e2b6993911a6c1b",
+                "command": [
+                    "-m",
+                    "bridge.widget_export",
+                    "--live",
+                    "https://glowers.club",
+                    "--live",
+                    "https://haven.software"
+                ],
+                "config": {
+                    "live": [
+                        {
+                            "url": "https://glowers.club",
+                            "servers": [
+                                "glowers.club"
+                            ]
+                        },
+                        {
+                            "url": "https://haven.software",
+                            "servers": [
+                                "haven.software"
+                            ]
+                        }
+                    ],
+                    "bridges": [
+                        {
+                            "url": "https://glowers.club",
+                            "servers": [
+                                "glowers.club"
+                            ]
+                        },
+                        {
+                            "url": "https://haven.software",
+                            "servers": [
+                                "haven.software"
+                            ]
+                        },
+                        {
+                            "url": "https://haven.software",
+                            "servers": [
+                                "*"
+                            ],
+                            "sign_in": "ask"
+                        }
+                    ],
+                    "instances": [
+                        "fosstodon.org",
+                        "mas.to"
+                    ]
+                }
+            }
+        },
+        {
+            "id": "bluesky",
+            "type": "widget",
+            "name": "Bluesky",
+            "url": "bridges/bluesky/index.html?user=$matrix_user_id&theme=$theme",
+            "avatar": "mxc://glowers.club/NEmhnoettZGUkLmMxLgGFXTx",
+            "export": {
+                "repo": "https://github.com/Haven-Organization/matrix-appservice-atproto",
+                "commit": "e152eea313a6909425d67a3b06fcd30a44260b27",
+                "command": [
+                    "-m",
+                    "bridge.widget_export",
+                    "--live",
+                    "https://pds.glowers.club",
+                    "--live",
+                    "https://pds.haven.software"
+                ],
+                "config": {
+                    "live": [
+                        {
+                            "url": "https://pds.glowers.club",
+                            "servers": [
+                                "glowers.club"
+                            ]
+                        },
+                        {
+                            "url": "https://pds.haven.software",
+                            "servers": [
+                                "haven.software"
+                            ]
+                        }
+                    ],
+                    "bridges": [
+                        {
+                            "url": "https://pds.glowers.club",
+                            "servers": [
+                                "glowers.club"
+                            ]
+                        },
+                        {
+                            "url": "https://pds.haven.software",
+                            "servers": [
+                                "haven.software"
+                            ]
+                        },
+                        {
+                            "url": "https://pds.haven.software",
+                            "servers": [
+                                "*"
+                            ],
+                            "sign_in": "ask"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "id": "nostr",
+            "type": "widget",
+            "name": "Nostr",
+            "url": "bridges/nostr/index.html?user=$matrix_user_id&theme=$theme",
+            "avatar": "mxc://glowers.club/RhEvlOiSTfhkyebuVIdxlkxy",
+            "export": {
+                "repo": "https://github.com/Haven-Organization/matrix-appservice-nostr",
+                "commit": "78def390ab46d33794a3fda56f9c95812e1741cd",
+                "command": [
+                    "-m",
+                    "bridge.widget_export",
+                    "--live",
+                    "https://nostr.glowers.club",
+                    "--live",
+                    "https://nostr.haven.software"
+                ],
+                "config": {
+                    "live": [
+                        {
+                            "url": "https://nostr.glowers.club",
+                            "servers": [
+                                "glowers.club"
+                            ]
+                        },
+                        {
+                            "url": "https://nostr.haven.software",
+                            "servers": [
+                                "haven.software"
+                            ]
+                        }
+                    ],
+                    "bridges": [
+                        {
+                            "url": "https://nostr.glowers.club",
+                            "servers": [
+                                "glowers.club"
+                            ]
+                        },
+                        {
+                            "url": "https://nostr.haven.software",
+                            "servers": [
+                                "haven.software"
+                            ]
+                        },
+                        {
+                            "url": "https://nostr.haven.software",
+                            "servers": [
+                                "*"
+                            ],
+                            "sign_in": "ask"
+                        }
+                    ]
+                }
+            }
         }
     ]
 }

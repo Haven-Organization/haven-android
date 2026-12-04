@@ -12,8 +12,10 @@ import android.os.Message
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
 import io.element.android.libraries.androidutils.system.openUrlInExternalApp
 import timber.log.Timber
 
@@ -26,7 +28,23 @@ internal open class WidgetWebViewClient(
     private val context: Context,
     /** What draws web pages stopped. The app would stop with it if this weren't dealt with. */
     private val onGone: () -> Unit,
+    /** A bundled widget's site in the app, served here alone. */
+    site: BundledSite? = null,
 ) : WebViewClient() {
+    private val assets = site?.let {
+        val files = WebViewAssetLoader.AssetsPathHandler(context)
+        WebViewAssetLoader.Builder()
+            .setDomain(it.host)
+            .addPathHandler("/") { path ->
+                // Nothing outside its own folder
+                if (".." in path.split('/')) null else files.handle("${it.assetFolder}/$path")
+            }
+            .build()
+    }
+
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+        assets?.shouldInterceptRequest(request.url)
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         if (!request.isForMainFrame) return false
         if (request.hasGesture()) openOutside(context, request.url)
@@ -77,3 +95,6 @@ internal fun openWindowOutside(context: Context, isUserGesture: Boolean, resultM
 }
 
 private const val WINDOW_MS = 10_000L
+
+/** A bundled widget's site in the app: the https host it's opened at, and the folder of the app's assets it's served from. */
+internal data class BundledSite(val host: String, val assetFolder: String)

@@ -48,6 +48,21 @@ URI or an https URL. `widget_type` (default `m.custom`) and `data` are as in a w
   about them, and never gives it the access token, keys or other rooms. Users can turn it off in Settings > Apps. See
   `features/widgets/impl/.../worldrelay`.
 
+**Widgets with their site in the app** have `url` the path of their page in a folder, from `bundled.json`'s folder,
+such as `bridges/nostr/index.html?user=$matrix_user_id&theme=$theme`, and an `export` that tells the build how to make
+the folder from the widget's own repository: nothing of the site is kept in this repository. The build fetches `repo` at
+`commit` (a full hash, so a build always gets the same site), sets up a Python environment with the repository's
+`requirements.txt`, runs `python <command> <folder>` there, and writes `config` beside the page as `config.json`. The
+repositories and their environments are kept in `build/haven-bundled-sites/`, one for each commit, so that's done once;
+the build needs `git`, Python 3 with `venv` (`HAVEN_PYTHON`, else `python3`) and a connection the first time. Such a
+widget's id can only have a-z, 0-9 and `-`.
+
+The app serves the folder at `https://<id>.bundled.haven-android.invalid/`, from inside the widget's web view only (with
+`WebViewAssetLoader`; the name is never looked up). So each one has an https origin, and storage, of its own: not
+Element Call's (`appassets.androidplatform.net`), nor another widget's, nor the page Haven puts widgets in. It opens like
+any widget, with `widgetId` and `parentUrl` added and `$theme` and the `$matrix_*` placeholders filled, and talks to
+Haven through the widget API the same way. It isn't added to a room: when the user picks one, it runs in it as it is.
+
 **Games** are webxdc (`.xdc`) or Flash (`.swf`, in a build with Ruffle, see [haven-flash.md](haven-flash.md)) files, from:
 
 - a file in the app: put it in the folder (such as in `games/`), with `url` its path from there. It makes the app that
@@ -64,5 +79,28 @@ URL.
 
 - [CrappyBird](https://github.com/ArcaneCircle/CrappyBird) 1.5.0, MIT licensed: `bundled-apps/games/CrappyBird_1.5.0.xdc`,
   its release's `app.xdc` as it is, with its icon and license beside it. Keep a bundled file's license with it.
+- The Fediverse, Bluesky and Nostr bridges' widgets (ids `fediverse`, `bluesky` and `nostr`, as on Desktop), made from
+  [matrix-appservice-activitypub](https://github.com/Haven-Organization/matrix-appservice-activitypub),
+  [matrix-appservice-atproto](https://github.com/Haven-Organization/matrix-appservice-atproto) and
+  [matrix-appservice-nostr](https://github.com/Haven-Organization/matrix-appservice-nostr) with their
+  `python -m bridge.widget_export`, into `bridges/<id>/`. Each export's `README.txt` says how its page works. The
+  `--live` addresses and `config` set them up for glowers.club and haven.software:
+  - `live`: users of those two servers run the bridge's current page (its loader fetches it from the bridge), so fixes
+    to the widget reach them without a new app. If the bridge doesn't answer within 3 seconds, or the page doesn't
+    start within 8, they get the page in the app for the rest of the session. Only the `--live` addresses can be
+    loaded that way: they're in each page's Content-Security-Policy. Everyone else always gets the page in the app.
+  - `bridges`: which bridge the page signs in to (OpenID, through the widget API, as the hosted widget does). Users of
+    glowers.club and haven.software sign in to their own server's bridge straight away. Users of any other server
+    start without a bridge, browsing straight from the sources (Mastodon servers, Bluesky's AppView, Nostr relays),
+    and are offered Sign In to haven.software's bridge (`"sign_in": "ask"`).
+  - Fediverse's `instances` are the servers its Home lists to start with. Nostr's relays are the ones in its page.
+
+  The pages reach https://glowers.club, https://haven.software, https://pds.glowers.club, https://pds.haven.software,
+  https://nostr.glowers.club and https://nostr.haven.software (which allow any origin for `/widget/api/`,
+  `/widget/bundle/` and `/widget/font/`), and the sources they browse, over https and wss. The app allows any https
+  host, so there's nothing to set for that.
+
+  To take a newer version of a widget, set its `commit` to the newer one (from the repository's main). A change to the
+  servers it's for is in both `--live` and `config`.
 - Buzzar, 3D worlds, a widget at https://buzzar.haven.software. `renderMain` in its url has it draw on the page's main
   thread: from a worker, as it would otherwise, the picture freezes in web views.

@@ -92,6 +92,11 @@ data class WidgetApp(
     val microphone: Boolean = false,
     /** Bundled ones only: it may act as the user in 3D worlds, with their consent. */
     val worldRelay: Boolean = false,
+    /**
+     * Bundled ones only, for a site that's in the app: its folder in the app's assets (such as `haven_apps/bridges/nostr`),
+     * served at the https origin of its [url] alone (see [bundledSiteHost]).
+     */
+    val assetRoot: String? = null,
 ) {
     data class Linked(val roomId: String, val widgetId: String, val roomName: String?)
 
@@ -168,3 +173,9 @@ fun List<HavenAppItem.Widget>.findFor(roomId: String, widgetId: String, url: Str
     val template = widgetTemplate(url)
     return firstOrNull { it.app.url == template || it.app.linked?.roomId == roomId && it.app.linked.widgetId == widgetId }
 }
+
+/**
+ * Haven: the host a bundled widget's site in the app is served at, one for each, so each has its own origin and storage.
+ * Never looked up: the widget's web view serves it from the app.
+ */
+fun bundledSiteHost(id: String) = "$id.bundled.haven-android.invalid"
