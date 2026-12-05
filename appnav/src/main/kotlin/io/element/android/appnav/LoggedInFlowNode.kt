@@ -142,6 +142,7 @@ class LoggedInFlowNode(
     private val socialEntryPoint: io.element.android.features.social.api.SocialEntryPoint, // Haven
     private val socialPermalinkResolver: io.element.android.features.social.api.SocialPermalinkResolver, // Haven
     private val widgetsEntryPoint: io.element.android.features.widgets.api.WidgetsEntryPoint, // Haven
+    private val directRoomsFixer: io.element.android.features.widgets.api.DirectRoomsFixer, // Haven
     private val matrixClient: MatrixClient,
     private val sendingQueue: SendQueues,
     private val nativeCallHost: NativeCallHost,
@@ -216,6 +217,8 @@ class LoggedInFlowNode(
                 appNavigationStateService.onNavigateToSession(id, matrixClient.sessionId)
                 loggedInFlowProcessor.observeEvents(sessionCoroutineScope)
                 mediaPreviewConfigMigration()
+                // Haven: rooms joined from a direct chat invite, such as the bridges' Notifications rooms, listed as direct chats
+                sessionCoroutineScope.launch { directRoomsFixer.run() }
                 sessionCoroutineScope.launch {
                     // Wait for the network to be connected before pre-fetching the max file upload size
                     networkMonitor.connectivity.first { networkStatus -> networkStatus == NetworkStatus.Connected }
