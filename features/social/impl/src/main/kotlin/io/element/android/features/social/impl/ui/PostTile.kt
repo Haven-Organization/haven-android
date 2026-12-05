@@ -258,7 +258,7 @@ fun PostTile(
         val avatar = @Composable {
             Box(Modifier.clip(CircleShape).clickable { callbacks.onOpenUser(post.sender) }) {
                 Avatar(
-                    avatarData = AvatarData(post.sender.value, post.senderName, post.senderAvatarUrl, AvatarSize.RoomListItem),
+                    avatarData = AvatarData(post.authorAvatarId, post.shownName, post.shownAvatarUrl, AvatarSize.RoomListItem),
                     avatarType = AvatarType.User,
                     forcedAvatarSize = AVATAR_SIZE,
                 )
@@ -329,7 +329,7 @@ private fun PostHeader(
                 // Haven: the author's formatted display name (MSC4589): theirs in the room, else their profile's
                 DisplayNameText(
                     name = nameOf(post),
-                    formatted = rememberMemberThenProfileFormattedName(post.roomId, post.sender, post.senderName),
+                    formatted = posterFormattedName(post),
                     style = ElementTheme.typography.fontBodyMdMedium,
                     color = ElementTheme.colors.textPrimary,
                     maxLines = 1,
@@ -426,8 +426,21 @@ private const val NAME_MARKER = '\uE000'
 
 /** The post's author, as in its header: their name in the room, else their profile's. */
 @Composable
-private fun posterName(post: FeedPost) =
-    HeaderName(nameOf(post), rememberMemberThenProfileFormattedName(post.roomId, post.sender, post.senderName))
+private fun posterName(post: FeedPost) = HeaderName(nameOf(post), posterFormattedName(post))
+
+/**
+ * Haven: the formatted display name (MSC4589) of [post]'s author as shown: its per-message profile's when it names one,
+ * else the sender's in the room, else their profile's.
+ */
+@Composable
+private fun posterFormattedName(post: FeedPost): FormattedName? {
+    val personaName = post.perMessageProfile?.displayname
+    return if (personaName != null) {
+        post.perMessageProfile?.formattedDisplayname?.takeIf { it.matches(personaName) }
+    } else {
+        rememberMemberThenProfileFormattedName(post.roomId, post.sender, post.senderName)
+    }
+}
 
 /** The author of the post [relation] points to, by the name stored in it, formatted like its card's header. */
 @Composable
@@ -772,7 +785,7 @@ private fun rememberRepliedToAuthor(post: FeedPost, inReplyToId: String, known: 
     return known?.let { it.sender to nameOf(it) } ?: fetched
 }
 
-fun nameOf(post: FeedPost) = post.senderName?.takeIf { it.isNotBlank() } ?: post.sender.value
+fun nameOf(post: FeedPost) = post.shownName?.takeIf { it.isNotBlank() } ?: post.sender.value
 
 /** MSC4501: fall back to the bare sender ID when no display name snapshot was sent. */
 fun PostRelation.authorName() = displayname?.takeIf { it.isNotBlank() } ?: sender

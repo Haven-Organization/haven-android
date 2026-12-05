@@ -38,7 +38,24 @@ data class MessageContent(
     val threadInfo: EventThreadInfo?,
     val type: MessageType,
     override val isRoomMention: Boolean? = null, // SC
+    /** Haven: the MSC4144 per-message profile it was sent with, if any. */
+    val perMessageProfile: PerMessageProfile? = null,
 ) : EventContent, EventCanBeEdited, CanMentionRoom
+
+/**
+ * Haven: an MSC4144 per-message profile (`com.beeper.per_message_profile`), e.g. a bridge posting as one of its users,
+ * read like Haven Desktop's PerMessageProfile.ts.
+ */
+data class PerMessageProfile(
+    /** Identifies the persona: what its avatar's colour comes from. */
+    val id: String,
+    /** Null when not given or empty: the sender's own name is shown. */
+    val displayName: String?,
+    /** An mxc:// URL, or null when not given (or not an mxc:// URL): the sender's own avatar is shown. */
+    val avatarUrl: String?,
+    /** `avatar_url` set to "": no avatar at all, rather than the sender's. */
+    val avatarRemoved: Boolean,
+)
 
 data class RedactedContent(
     val threadInfo: EventThreadInfo?,

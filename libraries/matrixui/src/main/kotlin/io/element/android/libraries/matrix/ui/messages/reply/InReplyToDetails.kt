@@ -18,6 +18,7 @@ import io.element.android.libraries.matrix.api.timeline.item.event.MessageConten
 import io.element.android.libraries.matrix.api.timeline.item.event.ProfileDetails
 import io.element.android.libraries.matrix.api.timeline.item.event.StickerContent
 import io.element.android.libraries.matrix.api.timeline.item.event.TextMessageType
+import io.element.android.libraries.matrix.api.timeline.item.event.withPerMessageProfile
 import io.element.android.libraries.matrix.ui.messages.toPlainText
 
 @Immutable
@@ -52,7 +53,8 @@ fun InReplyTo.map(
     is InReplyTo.Ready -> InReplyToDetails.Ready(
         eventId = eventId,
         senderId = senderId,
-        senderProfile = senderProfile,
+        // Haven: the name and avatar of its MSC4144 per-message profile, as on the message itself
+        senderProfile = senderProfile.withPerMessageProfile((content as? MessageContent)?.perMessageProfile),
         eventContent = content,
         textContent = when (content) {
             is MessageContent -> {

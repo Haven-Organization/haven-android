@@ -19,6 +19,7 @@ import io.element.android.libraries.matrix.api.timeline.item.event.ImageMessageT
 import io.element.android.libraries.matrix.api.timeline.item.event.InReplyTo
 import io.element.android.libraries.matrix.api.timeline.item.event.LocationMessageType
 import io.element.android.libraries.matrix.api.timeline.item.event.MessageContent
+import io.element.android.libraries.matrix.api.timeline.item.event.PerMessageProfile
 import io.element.android.libraries.matrix.api.timeline.item.event.MessageFormat
 import io.element.android.libraries.matrix.api.timeline.item.event.NoticeMessageType
 import io.element.android.libraries.matrix.api.timeline.item.event.OtherMessageType
@@ -50,6 +51,17 @@ class EventMessageMapper {
             threadInfo = threadInfo,
             type = type,
             isRoomMention = it.content.mentions?.room,
+            perMessageProfile = it.content.perMessageProfile?.let { profile ->
+                // Per MSC4144, a profile without an id isn't one
+                profile.id.takeIf { id -> id.isNotEmpty() }?.let { id ->
+                    PerMessageProfile(
+                        id = id,
+                        displayName = profile.displayName?.takeIf { name -> name.isNotEmpty() },
+                        avatarUrl = profile.avatarUrl?.takeIf { url -> url.startsWith("mxc://") },
+                        avatarRemoved = profile.avatarUrl == "",
+                    )
+                }
+            },
         )
     }
 

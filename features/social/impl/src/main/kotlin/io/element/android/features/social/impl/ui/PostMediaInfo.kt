@@ -39,8 +39,8 @@ fun PostMedia.toGalleryItem(): GalleryItemData? {
 fun PostMedia.toGalleryInfo(post: FeedPost): GalleryInfo = GalleryInfo(
     caption = post.post.content.body.takeIf { it.isNotBlank() && it != filename },
     senderId = post.sender,
-    senderName = post.senderName,
-    senderAvatar = post.senderAvatarUrl,
+    senderName = post.shownName,
+    senderAvatar = post.shownAvatarUrl,
     dateSent = formatRelativeTime(post.timestamp),
     dateSentFull = formatFullTime(post.timestamp),
     initialIndex = 0,

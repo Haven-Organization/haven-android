@@ -35,6 +35,10 @@ import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
 import io.element.android.libraries.matrix.api.timeline.item.EventThreadInfo
 import io.element.android.libraries.matrix.api.timeline.item.event.getAvatarUrl
 import io.element.android.libraries.matrix.api.timeline.item.event.getDisambiguatedDisplayName
+import io.element.android.libraries.matrix.api.timeline.item.event.MessageContent
+import io.element.android.libraries.matrix.api.timeline.item.event.PerMessageProfile
+import io.element.android.libraries.matrix.api.timeline.item.event.withPerMessageProfile
+import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.ui.messages.reply.map
 import io.element.android.libraries.matrix.ui.model.powerLevelOf
 import kotlinx.collections.immutable.persistentListOf
@@ -65,7 +69,9 @@ class TimelineItemEventFactory(
         val currentSender = currentTimelineItem.event.sender
         val groupPosition =
             computeGroupPosition(currentTimelineItem, timelineItems, index)
-        val senderProfile = currentTimelineItem.event.senderProfile
+        // Haven: an MSC4144 per-message profile's name and avatar are shown in place of the sender's, like Haven Desktop
+        val perMessageProfile = currentTimelineItem.perMessageProfile()
+        val senderProfile = currentTimelineItem.event.senderProfile.withPerMessageProfile(perMessageProfile)
         val sentTime = dateFormatter.format(
             timestamp = currentTimelineItem.event.timestamp,
             mode = DateFormatterMode.TimeOnly,
@@ -77,7 +83,7 @@ class TimelineItemEventFactory(
         )
         val senderAvatarData = AvatarData(
             powerLevel = room.info().powerLevelOf(currentSender), // SC
-            id = currentSender.value,
+            id = perMessageProfile?.takeIf { it.avatarUrl != null || it.avatarRemoved }?.id ?: currentSender.value,
             name = senderProfile.getDisambiguatedDisplayName(currentSender),
             url = senderProfile.getAvatarUrl(),
             size = AvatarSize.TimelineSender
@@ -197,6 +203,10 @@ class TimelineItemEventFactory(
         )
     }
 
+    private fun MatrixTimelineItem.Event.perMessageProfile(): PerMessageProfile? = (event.content as? MessageContent)?.perMessageProfile
+
+    private fun MatrixTimelineItem.Event.groupingSender(): Pair<UserId, String?> = event.sender to perMessageProfile()?.id
+
     private fun computeGroupPosition(
         currentTimelineItem: MatrixTimelineItem.Event,
         timelineItems: List<MatrixTimelineItem>,
@@ -206,9 +216,10 @@ class TimelineItemEventFactory(
             timelineItems.getOrNull(index - 1) as? MatrixTimelineItem.Event
         val nextTimelineItem =
             timelineItems.getOrNull(index + 1) as? MatrixTimelineItem.Event
-        val currentSender = currentTimelineItem.event.sender
-        val previousSender = prevTimelineItem?.event?.sender
-        val nextSender = nextTimelineItem?.event?.sender
+        // Haven: messages under different per-message profiles (MSC4144) aren't grouped, so each shows whose it is
+        val currentSender = currentTimelineItem.groupingSender()
+        val previousSender = prevTimelineItem?.groupingSender()
+        val nextSender = nextTimelineItem?.groupingSender()
 
         val previousIsGroupable = prevTimelineItem?.let {
             it.canBeDisplayedInBubbleBlock() &&

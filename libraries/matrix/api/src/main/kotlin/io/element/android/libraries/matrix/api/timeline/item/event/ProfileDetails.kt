@@ -78,3 +78,27 @@ fun ProfileDetails.toMatrixUser(userId: UserId): MatrixUser {
         )
     }
 }
+
+/**
+ * Haven: the sender's profile as shown for a message sent with the MSC4144 per-message [profile], like Haven Desktop: its
+ * name and avatar in place of the sender's. With a name of its own, the sender's ID is always shown beside it (as for an
+ * ambiguous name), so that it can't pass for someone else.
+ */
+fun ProfileDetails.withPerMessageProfile(profile: PerMessageProfile?): ProfileDetails {
+    if (profile == null) return this
+    val ready = this as? ProfileDetails.Ready
+    val avatarUrl = when {
+        profile.avatarUrl != null -> profile.avatarUrl
+        profile.avatarRemoved -> null
+        else -> ready?.avatarUrl
+    }
+    return if (profile.displayName != null) {
+        ProfileDetails.Ready(displayName = profile.displayName, displayNameAmbiguous = true, avatarUrl = avatarUrl, displayedStatus = null)
+    } else if (ready != null) {
+        ready.copy(avatarUrl = avatarUrl)
+    } else if (profile.avatarUrl != null) {
+        ProfileDetails.Ready(displayName = null, displayNameAmbiguous = false, avatarUrl = avatarUrl, displayedStatus = null)
+    } else {
+        this
+    }
+}

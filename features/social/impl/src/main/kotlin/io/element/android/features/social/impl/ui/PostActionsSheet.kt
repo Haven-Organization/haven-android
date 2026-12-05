@@ -70,14 +70,14 @@ internal fun PostActionsSheet(
             // Like the stock sheet's message summary
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Avatar(
-                    avatarData = AvatarData(post.sender.value, post.senderName, post.senderAvatarUrl, AvatarSize.MessageActionSender),
+                    avatarData = AvatarData(post.authorAvatarId, post.shownName, post.shownAvatarUrl, AvatarSize.MessageActionSender),
                     avatarType = AvatarType.User,
                 )
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Row {
                         Text(
-                            text = post.senderName ?: post.sender.value,
+                            text = nameOf(post),
                             style = ElementTheme.typography.fontBodyMdMedium,
                             color = ElementTheme.colors.textPrimary,
                             maxLines = 1,

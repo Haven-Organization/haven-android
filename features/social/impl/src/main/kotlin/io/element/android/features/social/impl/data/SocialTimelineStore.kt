@@ -117,6 +117,29 @@ data class FeedPost(
     /** Stable across app restarts (unlike [key]), so a cached post and its live copy are the same list item. */
     val listKey get() = eventId?.let { roomId.value + "|" + it.value } ?: key
 
+    /**
+     * Haven: the MSC4144 per-message profile it was sent with (e.g. a bridge posting for a user), shown in place of the
+     * sender's name and avatar, like Haven Desktop. The ID under the name, and what the name opens, stay the sender's.
+     */
+    val perMessageProfile get() = post.content.perMessageProfile
+
+    /** The author's name as shown: [perMessageProfile]'s, else the sender's. */
+    val shownName: String? get() = perMessageProfile?.displayname ?: senderName
+
+    /** The author's avatar as shown: [perMessageProfile]'s (none if it removes it), else the sender's. */
+    val shownAvatarUrl: String?
+        get() {
+            val profile = perMessageProfile ?: return senderAvatarUrl
+            return when {
+                profile.avatarUrl != null -> profile.avatarUrl
+                profile.avatarRemoved -> null
+                else -> senderAvatarUrl
+            }
+        }
+
+    /** What the author's avatar is drawn from, as in Haven Desktop: the per-message profile's, when it sets the avatar. */
+    val authorAvatarId: String get() = perMessageProfile?.takeIf { it.avatarUrl != null || it.avatarRemoved }?.id ?: sender.value
+
     val isThreadReply get() = post.threadRootId != null
 }
 
