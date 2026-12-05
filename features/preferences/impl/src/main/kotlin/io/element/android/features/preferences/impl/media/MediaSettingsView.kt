@@ -86,6 +86,10 @@ fun MediaSettingsView(
                         state.eventSink(MediaSettingsEvent.SetCompressMedia(newValue))
                     }
                 )
+                // Haven: videos are sent as they are with this off, so large ones can be asked about
+                if (compressImages == false) {
+                    HavenLargeVideoPromptPreference()
+                }
             }
             is MediaOptimizationState.Split -> {
                 ListItem(

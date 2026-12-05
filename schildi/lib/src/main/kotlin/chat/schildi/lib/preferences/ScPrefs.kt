@@ -30,6 +30,15 @@ object ScPrefs {
         val ALL = arrayOf(REVOLVER, HANDGUN, WATER_PISTOL)
     }
 
+    /** Haven: from what size the send screen asks whether to re-encode a video or send the original, with Optimize media off. */
+    object LargeVideoPrompt {
+        const val NEVER = "never"
+        val ALL = arrayOf("25", "50", "100", "200", "500", NEVER)
+
+        /** The size in bytes (a value is in MB, 1000 × 1000 bytes), or null for never. */
+        fun bytes(value: String): Long? = value.toLongOrNull()?.times(1000L * 1000L)
+    }
+
     /** Haven: the skin tone used in the emoji picker (same values as Haven Desktop's `Haven.emojiSkinTone`). */
     object EmojiSkinTone {
         const val NONE = "none"
@@ -135,6 +144,15 @@ object ScPrefs {
         null,
         R.string.haven_emoji_skin_tone_title,
         R.string.haven_emoji_skin_tone_summary,
+    )
+    val HAVEN_LARGE_VIDEO_PROMPT = ScStringListPref(
+        "HAVEN_LARGE_VIDEO_PROMPT",
+        "100",
+        LargeVideoPrompt.ALL,
+        R.array.haven_large_video_prompt_names,
+        null,
+        R.string.haven_large_video_prompt_title,
+        R.string.haven_large_video_prompt_summary,
     )
     /** Haven: how 🔫 looks (Haven Desktop's `Haven.gunEmojiStyle`, same values and default). */
     val HAVEN_GUN_EMOJI_STYLE = ScStringListPref(

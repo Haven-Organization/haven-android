@@ -15,6 +15,14 @@
         <item>@string/haven_gun_emoji_style_handgun</item>
         <item>@string/haven_gun_emoji_style_water_pistol</item>
     </string-array>
+    <string-array name="haven_large_video_prompt_names">
+        <item>@string/haven_large_video_prompt_25</item>
+        <item>@string/haven_large_video_prompt_50</item>
+        <item>@string/haven_large_video_prompt_100</item>
+        <item>@string/haven_large_video_prompt_200</item>
+        <item>@string/haven_large_video_prompt_500</item>
+        <item>@string/haven_large_video_prompt_never</item>
+    </string-array>
     <string-array name="haven_emoji_skin_tone_names">
         <item>@string/haven_emoji_skin_tone_none</item>
         <item>@string/haven_emoji_skin_tone_light</item>

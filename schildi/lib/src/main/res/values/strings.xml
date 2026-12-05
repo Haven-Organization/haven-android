@@ -263,6 +263,14 @@
     <string name="haven_gun_emoji_style_revolver">Revolver</string>
     <string name="haven_gun_emoji_style_handgun">Handgun</string>
     <string name="haven_gun_emoji_style_water_pistol">Water Pistol</string>
+    <string name="haven_large_video_prompt_title">Ask before sending large videos</string>
+    <string name="haven_large_video_prompt_summary">With media optimization off, videos are sent in their original quality. Videos larger than this ask whether to re-encode them to a smaller size first.</string>
+    <string name="haven_large_video_prompt_25">Over 25 MB</string>
+    <string name="haven_large_video_prompt_50">Over 50 MB</string>
+    <string name="haven_large_video_prompt_100">Over 100 MB</string>
+    <string name="haven_large_video_prompt_200">Over 200 MB</string>
+    <string name="haven_large_video_prompt_500">Over 500 MB</string>
+    <string name="haven_large_video_prompt_never">Never ask</string>
     <string name="haven_emoji_skin_tone_none">👍 Default</string>
     <string name="haven_emoji_skin_tone_light">👍🏻 Light</string>
     <string name="haven_emoji_skin_tone_medium_light">👍🏼 Medium-light</string>

@@ -25,9 +25,12 @@ class DefaultMediaOptimizationConfigProvider(
 ) : MediaOptimizationConfigProvider {
     override suspend fun get(): MediaOptimizationConfig {
         val compressImages = sessionPreferencesStore.doesOptimizeImages().first()
+        val selectableQuality = featureFlagsService.isFeatureEnabled(FeatureFlags.SelectableMediaQuality)
         return MediaOptimizationConfig(
             compressImages = compressImages,
-            videoCompressionPreset = if (featureFlagsService.isFeatureEnabled(FeatureFlags.SelectableMediaQuality)) {
+            // Haven: with Optimize media off (and no video quality to choose), videos are sent as they are
+            compressVideos = selectableQuality || compressImages,
+            videoCompressionPreset = if (selectableQuality) {
                 sessionPreferencesStore.getVideoCompressionPreset().first()
             } else {
                 if (compressImages) VideoCompressionPreset.STANDARD else VideoCompressionPreset.HIGH

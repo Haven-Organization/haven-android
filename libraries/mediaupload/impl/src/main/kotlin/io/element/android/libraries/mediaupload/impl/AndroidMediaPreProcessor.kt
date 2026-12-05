@@ -81,6 +81,7 @@ class AndroidMediaPreProcessor(
         mimeType: String,
         deleteOriginal: Boolean,
         mediaOptimizationConfig: MediaOptimizationConfig,
+        onProgress: (Float) -> Unit,
     ): Result<MediaUploadInfo> = withContext(coroutineDispatchers.computation) {
         runCatchingExceptions {
             val resolvedMimeType = mimeType.ensureDefaultSubtype()
@@ -91,7 +92,7 @@ class AndroidMediaPreProcessor(
                     val shouldBeCompressed = mediaOptimizationConfig.compressImages && imageMimeType !in notCompressibleImageTypes
                     processImage(uri, imageMimeType, shouldBeCompressed)
                 }
-                resolvedMimeType.isMimeTypeVideo() -> processVideo(uri, resolvedMimeType, mediaOptimizationConfig.videoCompressionPreset)
+                resolvedMimeType.isMimeTypeVideo() -> processVideo(uri, resolvedMimeType, mediaOptimizationConfig.videoCompressionPreset, mediaOptimizationConfig.compressVideos, onProgress)
                 resolvedMimeType.isMimeTypeAudio() -> processAudio(uri, resolvedMimeType)
                 else -> processFile(uri, resolvedMimeType)
             }
@@ -256,13 +257,14 @@ class AndroidMediaPreProcessor(
         )
     }
 
-    private suspend fun processVideo(uri: Uri, mimeType: String?, videoCompressionPreset: VideoCompressionPreset): MediaUploadInfo {
+    private suspend fun processVideo(uri: Uri, mimeType: String?, videoCompressionPreset: VideoCompressionPreset, compress: Boolean = true, onProgress: (Float) -> Unit = {}): MediaUploadInfo {
         Timber.d("Processing video ${uri.path.orEmpty().hash()}")
         val resultFile = runCatchingExceptions {
-            videoCompressor.compress(uri, videoCompressionPreset)
+            videoCompressor.compress(uri, videoCompressionPreset, transcode = compress)
                 .onEach {
                     if (it is VideoTranscodingEvent.Progress) {
                         Timber.d("Video compression progress: ${it.value}%")
+                        onProgress((it.value / 100f).coerceIn(0f, 1f))
                     } else if (it is VideoTranscodingEvent.Completed) {
                         Timber.d("Video compression completed: ${it.file.path}")
                     }

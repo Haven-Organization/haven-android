@@ -24,4 +24,8 @@ sealed interface AttachmentsPreviewEvent {
     data class UpdateImageCropRect(val cropRect: NormalizedCropRect) : AttachmentsPreviewEvent
     data object ClearImageEditError : AttachmentsPreviewEvent
     data class SetCurrentCarouselIndex(val index: Int) : AttachmentsPreviewEvent
+
+    /** Haven: the answer to [LargeVideoPrompt]: send the videos as they are, or re-encode them. Then sends. */
+    data class ChooseLargeVideoUpload(val sendOriginal: Boolean) : AttachmentsPreviewEvent
+    data object DismissLargeVideoPrompt : AttachmentsPreviewEvent
 }

@@ -58,6 +58,7 @@ import io.element.android.libraries.designsystem.components.ProgressDialog
 import io.element.android.libraries.designsystem.components.ProgressDialogType
 import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.components.dialogs.AlertDialog
+import io.element.android.libraries.designsystem.components.dialogs.ConfirmationDialog
 import io.element.android.libraries.designsystem.components.dialogs.ListDialog
 import io.element.android.libraries.designsystem.components.dialogs.RetryDialog
 import io.element.android.libraries.designsystem.components.list.ListItemContent
@@ -233,9 +234,15 @@ private fun AttachmentSendStateView(
         else -> when (sendActionState) {
             is SendActionState.Sending.Processing -> {
                 if (sendActionState.displayProgress) {
+                    // Haven: with how far it's got, when re-encoding a video
+                    val progress = sendActionState.progress
                     ProgressDialog(
-                        type = ProgressDialogType.Indeterminate,
-                        text = stringResource(CommonStrings.common_preparing),
+                        type = if (progress != null) ProgressDialogType.Determinate(progress) else ProgressDialogType.Indeterminate,
+                        text = if (progress != null) {
+                            stringResource(CommonStrings.common_preparing) + " ${(progress * 100).toInt()}%"
+                        } else {
+                            stringResource(CommonStrings.common_preparing)
+                        },
                         showCancelButton = true,
                         onDismissRequest = onDismissClick,
                     )
@@ -362,6 +369,35 @@ private fun AttachmentPreviewContent(
                     onDismiss = { state.eventSink(AttachmentsPreviewEvent.CancelAndDismiss) },
                 )
             }
+        }
+
+        // Haven: large videos that would be sent as they are
+        state.largeVideoPrompt?.let { prompt ->
+            val several = prompt.sizes.size > 1
+            val sizes = prompt.sizes.joinToString(", ") { sizeFormatter.format(it, true) }
+            val maxUploadSize = prompt.maxUploadSize
+            val content = if (prompt.canSendOriginal || maxUploadSize == null) {
+                stringResource(if (several) R.string.haven_large_videos_content else R.string.haven_large_video_content, sizes)
+            } else {
+                stringResource(
+                    if (several) R.string.haven_too_large_videos_content else R.string.haven_too_large_video_content,
+                    sizes,
+                    sizeFormatter.format(maxUploadSize, true),
+                )
+            }
+            ConfirmationDialog(
+                title = stringResource(if (several) R.string.haven_large_videos_title else R.string.haven_large_video_title),
+                content = content,
+                submitText = stringResource(R.string.haven_large_video_reencode),
+                onSubmitClick = { state.eventSink(AttachmentsPreviewEvent.ChooseLargeVideoUpload(sendOriginal = false)) },
+                thirdButtonText = if (prompt.canSendOriginal) {
+                    stringResource(R.string.haven_large_video_send_original, sizeFormatter.format(prompt.sizes.sum(), true))
+                } else {
+                    null
+                },
+                onThirdButtonClick = { state.eventSink(AttachmentsPreviewEvent.ChooseLargeVideoUpload(sendOriginal = true)) },
+                onDismiss = { state.eventSink(AttachmentsPreviewEvent.DismissLargeVideoPrompt) },
+            )
         }
 
         AttachmentsPreviewBottomActions(

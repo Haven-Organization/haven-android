@@ -51,7 +51,12 @@ class VideoCompressor(
     @ApplicationContext private val context: Context,
 ) {
     @OptIn(UnstableApi::class)
-    fun compress(uri: Uri, videoCompressionPreset: VideoCompressionPreset): Flow<VideoTranscodingEvent> = callbackFlow {
+    /**
+     * Haven: with [transcode] false, the video's own streams are copied as they are into a new MP4 (no re-encoding, so
+     * it's quick and keeps the original quality), only without its metadata, such as where it was recorded. Media3 only
+     * re-encodes then if the MP4 can't hold a stream's format.
+     */
+    fun compress(uri: Uri, videoCompressionPreset: VideoCompressionPreset, transcode: Boolean = true): Flow<VideoTranscodingEvent> = callbackFlow {
         val metadata = getVideoMetadata(uri)
 
         val videoCompressorConfig = VideoCompressorConfigFactory.create(
@@ -94,10 +99,14 @@ class VideoCompressor(
             metadataEntries.removeAll { true }
         }
         val inputMediaItem = MediaItem.fromUri(uri)
-        val outputMediaItem = EditedMediaItem.Builder(inputMediaItem)
-            .setFrameRate(newFrameRate)
-            .setEffects(Effects(emptyList(), listOf(videoResizeEffect)))
-            .build()
+        val outputMediaItem = if (transcode) {
+            EditedMediaItem.Builder(inputMediaItem)
+                .setFrameRate(newFrameRate)
+                .setEffects(Effects(emptyList(), listOf(videoResizeEffect)))
+                .build()
+        } else {
+            EditedMediaItem.Builder(inputMediaItem).build()
+        }
 
         val encoderFactory = DefaultEncoderFactory.Builder(context)
             .setRequestedVideoEncoderSettings(
@@ -110,10 +119,14 @@ class VideoCompressor(
             .build()
 
         val videoTransformer = Transformer.Builder(context)
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .setPortraitEncodingEnabled(false)
-            .setEncoderFactory(encoderFactory)
+            .apply {
+                if (transcode) {
+                    setVideoMimeType(MimeTypes.VIDEO_H264)
+                    setAudioMimeType(MimeTypes.AUDIO_AAC)
+                    setPortraitEncodingEnabled(false)
+                    setEncoderFactory(encoderFactory)
+                }
+            }
             .setMuxerFactory(removeMetadataMuxer)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {

@@ -28,6 +28,8 @@ data class AttachmentsPreviewState(
     val displayFileTooLargeError: Boolean,
     val currentIndex: Int,
     val eventSink: (AttachmentsPreviewEvent) -> Unit,
+    /** Haven: asking whether to re-encode large videos or send them as they are, when shown. */
+    val largeVideoPrompt: LargeVideoPrompt? = null,
 ) {
     val isGallery: Boolean get() = attachments.size > 1
     val totalCount: Int get() = attachments.size
@@ -39,7 +41,8 @@ sealed interface SendActionState {
 
     @Immutable
     sealed interface Sending : SendActionState {
-        data class Processing(val displayProgress: Boolean) : Sending
+        /** Haven: [progress] is how far it's got, from 0 to 1, while re-encoding a video (else null). */
+        data class Processing(val displayProgress: Boolean, val progress: Float? = null) : Sending
         data class ReadyToUpload(val mediaInfos: List<MediaUploadInfo>) : Sending
         data class Uploading(val mediaInfos: List<MediaUploadInfo>) : Sending
     }
@@ -54,3 +57,15 @@ sealed interface SendActionState {
         else -> null
     }
 }
+
+/**
+ * Haven: videos that would be sent as they are (Optimize media off) but are over the size set in Settings, or over what the
+ * server accepts. [sizes] are theirs, in bytes; [canSendOriginal] is false when one of them is over [maxUploadSize], so
+ * they can only be re-encoded.
+ */
+data class LargeVideoPrompt(
+    val indices: Set<Int>,
+    val sizes: List<Long>,
+    val canSendOriginal: Boolean,
+    val maxUploadSize: Long?,
+)

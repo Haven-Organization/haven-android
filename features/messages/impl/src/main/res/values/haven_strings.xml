@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Haven-specific strings, kept separate from localazy.xml so upstream merges stay clean -->
+<resources>
+    <string name="haven_large_video_title">Large video</string>
+    <string name="haven_large_videos_title">Large videos</string>
+    <string name="haven_large_video_content">This video is %1$s. You can send the original at full quality, or re-encode it to make it smaller and quicker to upload.</string>
+    <string name="haven_large_videos_content">These videos are %1$s. You can send the originals at full quality, or re-encode them to make them smaller and quicker to upload.</string>
+    <string name="haven_too_large_video_content">This video is %1$s, more than the %2$s your server accepts. It can be sent re-encoded to a smaller size.</string>
+    <string name="haven_too_large_videos_content">These videos are %1$s, and your server accepts up to %2$s each. They can be sent re-encoded to a smaller size.</string>
+    <string name="haven_large_video_reencode">Re-encode</string>
+    <string name="haven_large_video_send_original">Send original (%1$s)</string>
+</resources>

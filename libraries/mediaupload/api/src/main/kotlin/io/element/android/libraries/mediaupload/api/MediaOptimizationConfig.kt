@@ -14,6 +14,8 @@ import io.element.android.libraries.preferences.api.store.VideoCompressionPreset
 data class MediaOptimizationConfig(
     val compressImages: Boolean,
     val videoCompressionPreset: VideoCompressionPreset,
+    /** Haven: false to send videos at their own size and quality (only their metadata removed), as with Optimize media off. */
+    val compressVideos: Boolean = true,
 )
 
 fun VideoCompressionPreset.compressorHelper(): VideoCompressorHelper = when (this) {

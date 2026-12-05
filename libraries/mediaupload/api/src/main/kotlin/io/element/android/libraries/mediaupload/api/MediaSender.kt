@@ -74,6 +74,8 @@ interface MediaSender {
         uri: Uri,
         mimeType: String,
         mediaOptimizationConfig: MediaOptimizationConfig,
+        // Haven: how far a video's re-encoding has got, from 0 to 1, when it can tell
+        onProgress: (Float) -> Unit = {},
     ): Result<MediaUploadInfo>
 
     /**

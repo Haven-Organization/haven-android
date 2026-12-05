@@ -8,6 +8,10 @@
 
 package io.element.android.features.messages.impl.attachments.preview
 
+import chat.schildi.lib.preferences.value
+
+import chat.schildi.lib.preferences.ScPrefs
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -131,6 +135,12 @@ class AttachmentsPreviewPresenter(
 
         var preprocessMediaJob by remember { mutableStateOf<Job?>(null) }
 
+        // Haven: large videos sent as they are (Optimize media off) ask first whether to re-encode them
+        val largeVideoThreshold = ScPrefs.LargeVideoPrompt.bytes(ScPrefs.HAVEN_LARGE_VIDEO_PROMPT.value())
+        // True to send them as they are, false to re-encode, null before asking
+        var largeVideoChoice by remember { mutableStateOf<Boolean?>(null) }
+        var largeVideoPrompt by remember { mutableStateOf<LargeVideoPrompt?>(null) }
+
         val mediaOptimizationSelectorPresenters = remember {
             attachments
                 .filterIsInstance<Attachment.Media>()
@@ -152,11 +162,15 @@ class AttachmentsPreviewPresenter(
 
         var displayFileTooLargeError by remember { mutableStateOf(false) }
 
+        val knownMaxUploadSize = mediaOptimizationSelectorStates.firstNotNullOfOrNull { it.maxUploadSize.dataOrNull() }
+
         LaunchedEffect(
             mediaOptimizationSelectorStates,
             imageEditorState,
             isApplyingImageEdits,
             editedAttachments,
+            largeVideoChoice,
+            knownMaxUploadSize,
         ) {
             if (mediaOptimizationSelectorStates.any { it.displayMediaSelectorViews == true } ||
                 imageEditorState != null ||
@@ -165,6 +179,10 @@ class AttachmentsPreviewPresenter(
                 // If any of the media optimization selectors are displayed, we don't want to pre-process the media yet
                 return@LaunchedEffect
             }
+            // Haven: not while sending (it prepares the media itself), nor before the user says what to do with large videos
+            if (ongoingSendAttachmentJob.value?.isActive == true) return@LaunchedEffect
+            val prompt = largeVideoPrompt(editedAttachments, knownMaxUploadSize, largeVideoThreshold)
+            if (prompt != null && prompt.needsAnswer(largeVideoChoice)) return@LaunchedEffect
             // If the media optimization selector is not displayed, we can pre-process the media
             // to prepare it for sending. This is done to avoid blocking the UI thread when the
             // user clicks on the send button.
@@ -172,7 +190,7 @@ class AttachmentsPreviewPresenter(
                 getAutoPreprocessMediaOptimizationConfig(
                     mediaAttachment = editedAttachments[index] as Attachment.Media,
                     mediaOptimizationSelectorState = mediaOptimizationSelectorState,
-                )
+                ).withLargeVideoChoice(index, prompt, largeVideoChoice)
             }
             preprocessMediaJob?.cancel()
             preprocessMediaJob = coroutineScope.launch(dispatchers.io) {
@@ -229,14 +247,21 @@ class AttachmentsPreviewPresenter(
             when (event) {
                 is AttachmentsPreviewEvent.SendAttachment -> {
                     ongoingSendAttachmentJob.value = coroutineScope.launch {
+                        // Haven: ask first about large videos that would be sent as they are
+                        val prompt = largeVideoPrompt(editedAttachments, knownMaxUploadSize, largeVideoThreshold)
+                        if (prompt != null && prompt.needsAnswer(largeVideoChoice)) {
+                            largeVideoPrompt = prompt
+                            return@launch
+                        }
                         if (preprocessMediaJob?.isActive != true && sendActionState.value !is SendActionState.Sending.ReadyToUpload) {
-                            val configs = mediaOptimizationSelectorStates.map {
+                            val configs = mediaOptimizationSelectorStates.mapIndexed { index, it ->
                                 MediaOptimizationConfig(
                                     compressImages = it.isImageOptimizationEnabled
                                         ?: mediaOptimizationConfigProvider.get().compressImages,
                                     videoCompressionPreset = it.selectedVideoPreset
                                         ?: mediaOptimizationConfigProvider.get().videoCompressionPreset,
-                                )
+                                    compressVideos = mediaOptimizationConfigProvider.get().compressVideos,
+                                ).withLargeVideoChoice(index, prompt, largeVideoChoice)
                             }
                             preprocessMediaJob = coroutineScope.launch(dispatchers.io) {
                                 preProcessAttachments(
@@ -249,8 +274,8 @@ class AttachmentsPreviewPresenter(
                         }
 
                         // If the processing was hidden before, make it visible now
-                        if (sendActionState.value is SendActionState.Sending.Processing) {
-                            sendActionState.value = SendActionState.Sending.Processing(displayProgress = true)
+                        (sendActionState.value as? SendActionState.Sending.Processing)?.let {
+                            sendActionState.value = it.copy(displayProgress = true)
                         }
 
                         // Wait until the media is ready to be uploaded
@@ -296,6 +321,18 @@ class AttachmentsPreviewPresenter(
                         sendActionState = sendActionState,
                         editedTempFiles = editedTempFiles,
                     )
+                }
+                is AttachmentsPreviewEvent.ChooseLargeVideoUpload -> {
+                    largeVideoPrompt = null
+                    largeVideoChoice = event.sendOriginal
+                    // What was prepared before may be the other way: prepare it again
+                    preprocessMediaJob?.cancel()
+                    preprocessMediaJob = null
+                    resetPreparedMedia(sendActionState)
+                    handleEvent(AttachmentsPreviewEvent.SendAttachment)
+                }
+                AttachmentsPreviewEvent.DismissLargeVideoPrompt -> {
+                    largeVideoPrompt = null
                 }
                 AttachmentsPreviewEvent.CancelAndClearSendState -> {
                     // Cancel media sending
@@ -425,8 +462,37 @@ class AttachmentsPreviewPresenter(
             displayFileTooLargeError = displayFileTooLargeError,
             currentIndex = currentIndex,
             eventSink = ::handleEvent,
+            largeVideoPrompt = largeVideoPrompt,
         )
     }
+
+    /**
+     * Haven: the videos in [attachments] that would be sent as they are, and are over [threshold] (the setting) or over
+     * [maxUploadSize]; null if none. Videos of unknown size aren't asked about.
+     */
+    private suspend fun largeVideoPrompt(attachments: List<Attachment>, maxUploadSize: Long?, threshold: Long?): LargeVideoPrompt? {
+        if (mediaOptimizationConfigProvider.get().compressVideos) return null
+        val large = attachments.mapIndexedNotNull { index, attachment ->
+            val info = (attachment as? Attachment.Media)?.localMedia?.info ?: return@mapIndexedNotNull null
+            val size = info.fileSize?.takeIf { info.mimeType.isMimeTypeVideo() } ?: return@mapIndexedNotNull null
+            val isLarge = threshold != null && size > threshold || maxUploadSize != null && size > maxUploadSize
+            if (isLarge) index to size else null
+        }
+        if (large.isEmpty()) return null
+        return LargeVideoPrompt(
+            indices = large.map { it.first }.toSet(),
+            sizes = large.map { it.second },
+            canSendOriginal = maxUploadSize == null || large.all { it.second <= maxUploadSize },
+            maxUploadSize = maxUploadSize,
+        )
+    }
+
+    /** Whether [this] still needs the user's answer, given the [choice] made so far. */
+    private fun LargeVideoPrompt.needsAnswer(choice: Boolean?) = choice == null || choice && !canSendOriginal
+
+    /** Haven: [this], re-encoding the video at [index] if it's one of [prompt]'s and the user chose that. */
+    private fun MediaOptimizationConfig.withLargeVideoChoice(index: Int, prompt: LargeVideoPrompt?, choice: Boolean?) =
+        if (prompt != null && index in prompt.indices && choice == false) copy(compressVideos = true) else this
 
     private suspend fun getAutoPreprocessMediaOptimizationConfig(
         mediaAttachment: Attachment.Media,
@@ -443,6 +509,7 @@ class AttachmentsPreviewPresenter(
             MediaOptimizationConfig(
                 compressImages = false,
                 videoCompressionPreset = videoCompressionPreset,
+                compressVideos = mediaOptimizationConfigProvider.get().compressVideos,
             )
         } else {
             MediaOptimizationConfig(
@@ -450,6 +517,7 @@ class AttachmentsPreviewPresenter(
                     ?: mediaOptimizationConfigProvider.get().compressImages,
                 videoCompressionPreset = mediaOptimizationSelectorState.selectedVideoPreset
                     ?: mediaOptimizationConfigProvider.get().videoCompressionPreset,
+                compressVideos = mediaOptimizationConfigProvider.get().compressVideos,
             )
         }
     }
@@ -469,6 +537,12 @@ class AttachmentsPreviewPresenter(
                         uri = attachment.localMedia.uri,
                         mimeType = attachment.localMedia.info.mimeType,
                         mediaOptimizationConfig = mediaOptimizationConfigs[index],
+                        // Haven: over all the attachments, keeping whether it's shown (sending may have changed that)
+                        onProgress = { progress ->
+                            (sendActionState.value as? SendActionState.Sending.Processing)?.let {
+                                sendActionState.value = it.copy(progress = (index + progress) / attachments.size)
+                            }
+                        },
                     ).fold(
                         onSuccess = { mediaUploadInfo ->
                             Timber.d("Media ${mediaUploadInfo.file.path.orEmpty().hash()} finished processing")
