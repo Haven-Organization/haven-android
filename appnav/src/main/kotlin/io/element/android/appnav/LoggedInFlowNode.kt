@@ -89,6 +89,7 @@ import io.element.android.libraries.matrix.api.core.RoomIdOrAlias
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.core.toRoomIdOrAlias
+import io.element.android.libraries.matrix.api.core.asEventId
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.sync.SyncService
@@ -623,6 +624,25 @@ class LoggedInFlowNode(
 
                     override fun openWidget(roomId: RoomId, widgetId: String) {
                         backstack.push(NavTarget.RoomWidget(roomId, widgetId))
+                    }
+
+                    // Haven: like a link tapped in a message, with profile/group rooms (or posts in them) in Social, like
+                    // Haven Desktop. Over the widget, so Back goes back to it.
+                    override fun openPermalink(link: PermalinkData, url: String) {
+                        lifecycleScope.launch {
+                            when (link) {
+                                is PermalinkData.RoomLink -> backstack.push(
+                                    socialTargetOf(link) ?: NavTarget.Room(
+                                        roomIdOrAlias = link.roomIdOrAlias,
+                                        serverNames = link.viaParameters,
+                                        trigger = im.vector.app.features.analytics.plan.JoinedRoom.Trigger.MobilePermalink,
+                                        initialElement = RoomNavigationTarget.Root(eventId = link.threadId?.asEventId() ?: link.eventId),
+                                    )
+                                )
+                                is PermalinkData.UserLink -> backstack.push(NavTarget.UserProfile(userId = link.userId))
+                                else -> Unit
+                            }
+                        }
                     }
                 }
                 when (navTarget) {

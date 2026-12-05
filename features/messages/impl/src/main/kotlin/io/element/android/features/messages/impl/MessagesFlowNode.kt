@@ -490,6 +490,15 @@ class MessagesFlowNode(
                     }
 
                     override fun openWidget(roomId: RoomId, widgetId: String) = Unit
+
+                    // Haven: as a link tapped in a message (profile/group rooms open in Social), over the game
+                    override fun openPermalink(link: PermalinkData, url: String) {
+                        when (link) {
+                            is PermalinkData.RoomLink -> callback.handlePermalinkClick(link, pushToBackstack = true)
+                            is PermalinkData.UserLink -> callback.navigateToRoomMemberDetails(link.userId)
+                            else -> Unit
+                        }
+                    }
                 },
             )
             is NavTarget.EventDebugInfo -> {

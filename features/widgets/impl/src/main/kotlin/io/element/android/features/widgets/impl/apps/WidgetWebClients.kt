@@ -30,6 +30,8 @@ internal open class WidgetWebViewClient(
     private val onGone: () -> Unit,
     /** A bundled widget's site in the app, served here alone. */
     site: BundledSite? = null,
+    /** Haven: opens a matrix.to link in the app instead of the browser; false if it isn't one. */
+    private val openInApp: (Uri) -> Boolean = { false },
 ) : WebViewClient() {
     private val assets = site?.let {
         val files = WebViewAssetLoader.AssetsPathHandler(context)
@@ -47,7 +49,7 @@ internal open class WidgetWebViewClient(
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         if (!request.isForMainFrame) return false
-        if (request.hasGesture()) openOutside(context, request.url)
+        if (request.hasGesture()) openOutside(context, request.url, openInApp)
         return true
     }
 
@@ -63,12 +65,18 @@ internal open class WidgetWebViewClient(
     }
 }
 
-internal fun openOutside(context: Context, url: Uri) {
+internal fun openOutside(context: Context, url: Uri, openInApp: (Uri) -> Boolean = { false }) {
+    if (openInApp(url)) return
     if (url.scheme == "https" || url.scheme == "http") context.openUrlInExternalApp(url.toString())
 }
 
 /** For WebChromeClient.onCreateWindow: opens what the new window is for in the browser. */
-internal fun openWindowOutside(context: Context, isUserGesture: Boolean, resultMsg: Message): Boolean {
+internal fun openWindowOutside(
+    context: Context,
+    isUserGesture: Boolean,
+    resultMsg: Message,
+    openInApp: (Uri) -> Boolean = { false },
+): Boolean {
     if (!isUserGesture) return false
     val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
     // Only to learn the address: it loads nothing, and has no scripts
@@ -79,7 +87,7 @@ internal fun openWindowOutside(context: Context, isUserGesture: Boolean, resultM
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (!isDone) {
                 isDone = true
-                openOutside(context, request.url)
+                openOutside(context, request.url, openInApp)
                 view.post { view.destroy() }
             }
             return true

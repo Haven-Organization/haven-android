@@ -56,6 +56,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrixmedia.api.ImageLoaderHolder
 import io.element.android.libraries.push.impl.intent.IntentProvider
@@ -175,6 +176,13 @@ abstract class HavenPopoutActivity : NodeActivity(), PopoutHost {
                 }
 
                 override fun openWidget(roomId: RoomId, widgetId: String) = Unit
+
+                // Haven: in the main window, as a matrix.to link opened from outside (profile/group rooms in Social)
+                override fun openPermalink(link: PermalinkData, url: String) {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName))
+                    }.onFailure { Timber.w(it, "Couldn't open a widget's link in the app") }
+                }
             }
         }
         DebugNavStateNodeHost(integrationPoint = appyxV1IntegrationPoint) { buildContext ->

@@ -115,6 +115,8 @@ import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.permalink.PermalinkParser
+import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetDriver
@@ -178,6 +180,7 @@ class WidgetNode(
     private val openApps: OpenApps,
     private val popouts: AppPopouts,
     private val relays: WorldRelays,
+    private val permalinkParser: PermalinkParser,
 ) : Node(buildContext, plugins = plugins) {
     sealed interface Inputs : NodeInputs, Parcelable {
         @Parcelize
@@ -697,6 +700,19 @@ class WidgetNode(
                             webView?.evaluateJavascript("window.havenToWidget($reply)", null)
                             onChooseRoom()
                         }
+                        // Haven: MSC2931 navigate, which the SDK doesn't do: a matrix.to link opens in the app, like Haven Desktop
+                        isNavigate(message, ready.widget.widgetId) -> withContext(Dispatchers.Main) {
+                            val json = JSONObject(message)
+                            val uri = json.optJSONObject("data")?.optString("uri")
+                            val link = uri?.let(::appPermalink)
+                            val response = if (link != null) {
+                                JSONObject()
+                            } else {
+                                JSONObject().put("error", JSONObject().put("message", "Not a Matrix link"))
+                            }
+                            webView?.evaluateJavascript("window.havenToWidget(${json.put("response", response)})", null)
+                            if (link != null && uri != null) callback.openPermalink(link, uri)
+                        }
                         // One that may act as the user here gets nothing it could act as them with elsewhere
                         ready.widget.relayOrigin != null && isOpenIdRequest(message) -> withContext(Dispatchers.Main) {
                             val reply = JSONObject(message).put("response", JSONObject().put("state", "blocked"))
@@ -730,13 +746,13 @@ class WidgetNode(
                     settings.setSupportMultipleWindows(true)
                     webChromeClient = object : WebChromeClient() {
                         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean =
-                            openWindowOutside(context, isUserGesture, resultMsg)
+                            openWindowOutside(context, isUserGesture, resultMsg, ::openPermalinkInApp)
 
                         override fun onPermissionRequest(request: PermissionRequest) = microphone.onRequest(request)
 
                         override fun onPermissionRequestCanceled(request: PermissionRequest) = microphone.onCanceled(request)
                     }
-                    webViewClient = WidgetWebViewClient(context, onGone, ready.widget.bundledSite)
+                    webViewClient = WidgetWebViewClient(context, onGone, ready.widget.bundledSite, ::openPermalinkInApp)
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                         // Only for this page: an interface would be in the widget's own frames too
                         WebViewCompat.addWebMessageListener(this, LISTENER, setOf(HOST_PAGE_URL.trimEnd('/'))) { _, message, _, isMainFrame, _ ->
@@ -794,6 +810,24 @@ class WidgetNode(
     private fun WebView.focusWidget() {
         requestFocus()
         evaluateJavascript("if (window.frame) frame.focus()", null)
+    }
+
+    /** Haven: a room, message or user link, which the app can open; null for anything else. */
+    private fun appPermalink(uri: String): PermalinkData? =
+        permalinkParser.parse(uri).takeIf { it is PermalinkData.RoomLink || it is PermalinkData.UserLink }
+
+    /** Haven: opens a tapped matrix.to link in the app, as the widget API's navigate does; false if it isn't one. */
+    private fun openPermalinkInApp(url: android.net.Uri): Boolean {
+        val link = appPermalink(url.toString()) ?: return false
+        callback.openPermalink(link, url.toString())
+        return true
+    }
+
+    private fun isNavigate(message: String, widgetId: String): Boolean {
+        if (NAVIGATE_ACTION !in message) return false
+        val json = runCatching { JSONObject(message) }.getOrNull() ?: return false
+        return json.optString("api") == "fromWidget" && json.optString("action") == NAVIGATE_ACTION &&
+            json.optString("widgetId") == widgetId && !json.has("response")
     }
 
     private fun isChooseRoom(message: String, widgetId: String): Boolean {
@@ -866,6 +900,7 @@ class WidgetNode(
         /** The page's own word that the widget has loaded. The widget's messages are always JSON. */
         const val PAGE_LOADED = "loaded"
         const val CHOOSE_ROOM_ACTION = "software.haven.choose_room"
+        const val NAVIGATE_ACTION = "org.matrix.msc2931.navigate"
         const val CLIENT_ID = "software.haven.android"
 
         /** Origin of the page hosting the widget iframe (never fetched: the page is loaded from a string). */

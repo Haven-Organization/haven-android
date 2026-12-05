@@ -12,6 +12,8 @@ import com.bumble.appyx.core.plugin.Plugin
 import io.element.android.libraries.architecture.FeatureEntryPoint
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.core.RoomIdOrAlias
+import io.element.android.libraries.matrix.api.permalink.PermalinkData
 
 /** Haven: room widgets (`im.vector.modular.widgets`), like Haven Desktop's Extensions and widget apps. */
 interface WidgetsEntryPoint : FeatureEntryPoint {
@@ -37,5 +39,16 @@ interface WidgetsEntryPoint : FeatureEntryPoint {
 
         /** From the Extensions list: open a widget (the host pushes [createWidgetNode]). */
         fun openWidget(roomId: RoomId, widgetId: String)
+
+        /**
+         * Haven: a matrix.to (or matrix:) link from a widget, by a tap or its widget API `navigate` request (MSC2931), to
+         * open in the app. By default only a room by its ID; the app's own navigator also opens aliases, users, and
+         * profile/group rooms (or posts in them) in Social, like Haven Desktop. [url] is the link as the widget gave it.
+         */
+        fun openPermalink(link: PermalinkData, url: String) {
+            if (link is PermalinkData.RoomLink) {
+                (link.roomIdOrAlias as? RoomIdOrAlias.Id)?.let { navigateToRoom(it.roomId, link.eventId) }
+            }
+        }
     }
 }

@@ -385,6 +385,15 @@ class RoomDetailsFlowNode(
                     override fun openWidget(roomId: RoomId, widgetId: String) {
                         backstack.push(NavTarget.Widget(widgetId))
                     }
+
+                    // Haven: as a link tapped in a message (profile/group rooms open in Social), over the widget
+                    override fun openPermalink(link: PermalinkData, url: String) {
+                        when (link) {
+                            is PermalinkData.RoomLink -> callback.handlePermalinkClick(link, pushToBackstack = true)
+                            is PermalinkData.UserLink -> backstack.push(NavTarget.RoomMemberDetails(link.userId))
+                            else -> Unit
+                        }
+                    }
                 }
                 if (navTarget is NavTarget.Widget) {
                     widgetsEntryPoint.createWidgetNode(this, buildContext, room.roomId, navTarget.widgetId, widgetsCallback)
