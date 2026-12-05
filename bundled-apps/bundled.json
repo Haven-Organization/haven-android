@@ -25,7 +25,7 @@
             "avatar": "mxc://glowers.club/HRDxKricuBKxMIRMwHQHKsdw",
             "export": {
                 "repo": "https://github.com/Haven-Organization/matrix-appservice-activitypub",
-                "commit": "f7bc40b96b8219e447fd57ce2e2b6993911a6c1b",
+                "branch": "main",
                 "command": [
                     "-m",
                     "bridge.widget_export",
@@ -85,7 +85,7 @@
             "avatar": "mxc://glowers.club/NEmhnoettZGUkLmMxLgGFXTx",
             "export": {
                 "repo": "https://github.com/Haven-Organization/matrix-appservice-atproto",
-                "commit": "e152eea313a6909425d67a3b06fcd30a44260b27",
+                "branch": "main",
                 "command": [
                     "-m",
                     "bridge.widget_export",
@@ -141,7 +141,7 @@
             "avatar": "mxc://glowers.club/RhEvlOiSTfhkyebuVIdxlkxy",
             "export": {
                 "repo": "https://github.com/Haven-Organization/matrix-appservice-nostr",
-                "commit": "78def390ab46d33794a3fda56f9c95812e1741cd",
+                "branch": "main",
                 "command": [
                     "-m",
                     "bridge.widget_export",

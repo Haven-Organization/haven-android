@@ -24,7 +24,7 @@ if (bundledAppsFolder != null) {
     val bundleApps = tasks.register<BundleAppsTask>("bundleApps") {
         folder.set(bundledAppsFolder)
         outputDirectory.set(layout.buildDirectory.dir("generated/haven/bundledApps"))
-        // Widgets made from their repositories (an entry's "export"): fetched once for each commit, and kept
+        // Widgets made from their repositories (an entry's "export"): the newest commit is looked up on every build, and kept
         cacheDirectory.set(rootProject.layout.buildDirectory.dir("haven-bundled-sites"))
         python.set(providers.environmentVariable("HAVEN_PYTHON").orElse("python3"))
     }

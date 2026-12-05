@@ -50,12 +50,13 @@ URI or an https URL. `widget_type` (default `m.custom`) and `data` are as in a w
 
 **Widgets with their site in the app** have `url` the path of their page in a folder, from `bundled.json`'s folder,
 such as `bridges/nostr/index.html?user=$matrix_user_id&theme=$theme`, and an `export` that tells the build how to make
-the folder from the widget's own repository: nothing of the site is kept in this repository. The build fetches `repo` at
-`commit` (a full hash, so a build always gets the same site), sets up a Python environment with the repository's
-`requirements.txt`, runs `python <command> <folder>` there, and writes `config` beside the page as `config.json`. The
-repositories and their environments are kept in `build/haven-bundled-sites/`, one for each commit, so that's done once;
-the build needs `git`, Python 3 with `venv` (`HAVEN_PYTHON`, else `python3`) and a connection the first time. Such a
-widget's id can only have a-z, 0-9 and `-`.
+the folder from the widget's own repository: nothing of the site is kept in this repository. On every build, the build
+looks up the newest commit of `repo`'s `branch` (`main` if not given) and fetches it, so each build has the widget's
+latest version; `commit` (a full hash) in place of `branch` pins it to that one instead. It runs `python <command>
+<folder>` in it, and writes `config` beside the page as `config.json`. The export must need only Python's standard
+library. The newest checkout of each is kept in `build/haven-bundled-sites/`, so a commit is only downloaded once; the
+build needs `git`, Python 3 (`HAVEN_PYTHON`, else `python3`) and a connection to the repository on every build (it stops
+if it can't reach it). Such a widget's id can only have a-z, 0-9 and `-`.
 
 The app serves the folder at `https://<id>.bundled.haven-android.invalid/`, from inside the widget's web view only (with
 `WebViewAssetLoader`; the name is never looked up). So each one has an https origin, and storage, of its own: not
@@ -100,7 +101,8 @@ URL.
   `/widget/bundle/` and `/widget/font/`), and the sources they browse, over https and wss. The app allows any https
   host, so there's nothing to set for that.
 
-  To take a newer version of a widget, set its `commit` to the newer one (from the repository's main). A change to the
+  Each build takes the newest commit on each repository's main, and its log says which (`fediverse's widget: ... at
+  <commit>`). To hold one at a version, give its `commit` in place of `branch`. A change to the
   servers it's for is in both `--live` and `config`.
 - Buzzar, 3D worlds, a widget at https://buzzar.haven.software. `renderMain` in its url has it draw on the page's main
   thread: from a worker, as it would otherwise, the picture freezes in web views.
