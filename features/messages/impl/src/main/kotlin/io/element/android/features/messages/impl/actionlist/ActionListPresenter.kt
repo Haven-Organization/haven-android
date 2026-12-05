@@ -44,6 +44,8 @@ import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.dateformatter.api.DateFormatter
 import io.element.android.libraries.dateformatter.api.DateFormatterMode
 import io.element.android.libraries.di.RoomScope
+import chat.schildi.lib.preferences.value
+import io.element.android.libraries.emoji.api.EmojiSkinTones
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -79,6 +81,7 @@ class DefaultActionListPresenter(
     private val dateFormatter: DateFormatter,
     private val featureFlagService: FeatureFlagService,
     private val getRecentEmojis: GetRecentEmojis,
+    private val emojiSkinTones: EmojiSkinTones,
 ) : ActionListPresenter {
     @AssistedFactory
     @ContributesBinding(RoomScope::class)
@@ -109,6 +112,10 @@ class DefaultActionListPresenter(
         }.collectAsState(initial = persistentListOf())
 
         val isThreadsEnabled = featureFlagService.isFeatureEnabledFlow(FeatureFlags.Threads).collectAsState(false)
+        // Haven: the quick reactions in the skin tone chosen in Settings, as in the emoji picker
+        val skinTone = chat.schildi.lib.preferences.ScPrefs.EmojiSkinTone.modifierHex(
+            chat.schildi.lib.preferences.ScPrefs.HAVEN_EMOJI_SKIN_TONE.value()
+        )
 
         fun handleEvent(event: ActionListEvent) {
             when (event) {
@@ -120,6 +127,7 @@ class DefaultActionListPresenter(
                     pinnedEventIds = pinnedEventIds,
                     target = target,
                     isThreadsEnabled = isThreadsEnabled.value,
+                    skinTone = skinTone,
                 )
             }
         }
@@ -137,6 +145,7 @@ class DefaultActionListPresenter(
         pinnedEventIds: ImmutableList<EventId>,
         target: MutableState<ActionListState.Target>,
         isThreadsEnabled: Boolean,
+        skinTone: String?,
     ) = launch {
         target.value = ActionListState.Target.Loading(timelineItem)
 
@@ -165,7 +174,10 @@ class DefaultActionListPresenter(
                 actions = actions.toImmutableList(),
                 // Merge suggested and recent emojis, removing duplicates and returning at most 100
                 //recentEmojis = (suggestedEmojis + recentEmojis).distinct()
-                recentEmojis = (recentEmojis + suggestedEmojis.takeIf { recentEmojis.size < 100 }?.filter { it !in recentEmojis }.orEmpty()).distinct()
+                recentEmojis = emojiSkinTones.apply(
+                    (recentEmojis + suggestedEmojis.takeIf { recentEmojis.size < 100 }?.filter { it !in recentEmojis }.orEmpty()).distinct(),
+                    skinTone,
+                ).distinct()
                     .take(100)
                     .toImmutableList()
             )
