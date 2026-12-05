@@ -372,6 +372,11 @@ class RustMatrixClient(
         // Make sure the session delegate has a reference to the client to be able to logout on auth error
         sessionDelegate.bindClient(this)
 
+        // Haven: report media upload progress in the send state (LocalEventSendState.Sending.MediaWithProgress), for the
+        // progress bar on media being sent
+        runCatchingExceptions { innerClient.enableSendQueueUploadProgress(true) }
+            .onFailure { Timber.w(it, "Couldn't enable send queue upload progress") }
+
         // The SDK does not restore the ignored users list from its store at startup, and the sync will usually not send
         // the account data again if it has not changed, so the list would stay empty. Fetch it from the server instead.
         // This can be removed once https://github.com/matrix-org/matrix-rust-sdk/issues/7299 is fixed.

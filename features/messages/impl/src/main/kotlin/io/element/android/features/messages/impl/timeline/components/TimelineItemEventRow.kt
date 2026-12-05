@@ -813,6 +813,26 @@ private fun MessageEventBubbleContent(
         @Suppress("NAME_SHADOWING")
         val content = remember { movableContentOf(content) }
         when (timestampPosition) {
+            // Haven: media being uploaded has a row along its bottom with how far it's got, below the timestamp
+            TimestampPosition.Overlay if event.localSendState.uploadFraction() != null ->
+                Box(modifier, contentAlignment = Alignment.Center) {
+                    content {}
+                    Column(
+                        modifier = Modifier.matchParentSize(),
+                        verticalArrangement = Arrangement.Bottom,
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        TimelineEventTimestampView(
+                            event = event,
+                            eventSink = eventSink,
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .background(ElementTheme.colors.bgSubtleSecondary, RoundedCornerShape(10.0.dp))
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                        HavenUploadProgressRow(event.localSendState)
+                    }
+                }
             TimestampPosition.Overlay ->
                 Box(modifier, contentAlignment = Alignment.Center) {
                     content {}
@@ -882,6 +902,7 @@ private fun MessageEventBubbleContent(
                             .align(Alignment.End)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
+                    HavenUploadProgressRow(event.localSendState)
                 }
             TimestampPosition.Hidden -> Box(modifier) { content {} }
         }
