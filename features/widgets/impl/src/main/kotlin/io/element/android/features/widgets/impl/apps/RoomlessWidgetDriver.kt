@@ -25,6 +25,10 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Haven: the widget API for a widget app without a room. The SDK's own needs one. The widget has no room at all: it's
  * given nothing of any room's, and can't send anywhere. Asking to is what [onRoomNeeded] is told of.
+ *
+ * The exception is a bundled bridge widget's Create Profile window ([profileRooms]), which, as on Haven Desktop, may read
+ * a few kinds of state of all the user's rooms (to list those that can be a profile room), invite its own bridge's bot
+ * to one, download room avatars and banners, and, only if the user agrees when it asks, change a room's power levels.
  */
 class RoomlessWidgetDriver(
     override val id: String,
@@ -34,7 +38,27 @@ class RoomlessWidgetDriver(
     private val requestOpenId: suspend () -> JSONObject?,
     /** The widget asked to read or send a room's events: the first time of this run. */
     private val onRoomNeeded: () -> Unit,
+    /** For a bundled bridge widget: what its Create Profile window may do. */
+    private val profileRooms: ProfileRooms? = null,
 ) : MatrixWidgetDriver {
+    /** What a bundled bridge widget may do in the user's rooms, for its Create Profile window. */
+    interface ProfileRooms {
+        /** The localpart of the bridge's bot, such as "fediverse": the only user it may invite. */
+        val botLocalpart: String
+
+        /** Asks the user to let the widget do what [descriptions] say. */
+        suspend fun approve(descriptions: List<String>): Boolean
+
+        /** The state events of [type] (and [stateKey], when given) in each room the user is in, with their room_id. */
+        suspend fun readState(type: String, stateKey: String?): List<JSONObject>
+
+        /** Sends a state event as the user. Its event ID. */
+        suspend fun sendState(roomId: String, type: String, stateKey: String, content: JSONObject): String
+
+        /** An mxc:// file's bytes, or null when it can't be had. */
+        suspend fun download(contentUri: String): ByteArray?
+    }
+
     private val outgoing = Channel<String>(Channel.UNLIMITED)
     override val incomingMessages: Flow<String> = outgoing.receiveAsFlow()
 
@@ -45,6 +69,9 @@ class RoomlessWidgetDriver(
     private val running = AtomicBoolean(false)
     private val askedForRoom = AtomicBoolean(false)
     private var requested = JSONArray()
+    private var approved: Set<String> = emptySet()
+    private val askedPowerLevels = AtomicBoolean(false)
+    private var powerLevelsAllowed = false
 
     override suspend fun run() {
         if (!running.compareAndSet(false, true)) return
@@ -91,9 +118,120 @@ class RoomlessWidgetDriver(
     }
 
     private suspend fun notifyCapabilities() {
-        // Letting it try with a room's events lets it ask for a room; there's nothing it could reach without one
-        val approved = (0 until requested.length()).mapNotNull { requested.opt(it) as? String }.filter { it in OWN || ROOM_EVENTS.containsMatchIn(it) }
-        ask("notify_capabilities", JSONObject().put("requested", requested).put("approved", JSONArray(approved)))
+        val all = (0 until requested.length()).mapNotNull { requested.opt(it) as? String }
+        val profile = profileRooms
+        val list = if (profile == null) {
+            // Letting it try with a room's events lets it ask for a room; there's nothing it could reach without one
+            all.filter { it in OWN || ROOM_EVENTS.containsMatchIn(it) }
+        } else {
+            if (SEND_POWER_LEVELS in all && askedPowerLevels.compareAndSet(false, true)) {
+                // Not given without asking: the user is asked when the widget asks for it
+                powerLevelsAllowed = profile.approve(listOf("Change the power levels of a room you choose"))
+            }
+            all.filter {
+                it in OWN || it == TIMELINE_ALL || it == DOWNLOAD_FILE ||
+                    it.removePrefix(RECEIVE_STATE) in PROFILE_STATE_TYPES ||
+                    it.startsWith("$SEND_MEMBER#") && isBot(it.substringAfter('#')) ||
+                    it == SEND_POWER_LEVELS && powerLevelsAllowed ||
+                    // As for any widget without a room: to be able to ask for one
+                    ROOM_EVENTS.containsMatchIn(it) && !it.startsWith(SEND_STATE)
+            }
+        }
+        approved = list.toSet()
+        ask("notify_capabilities", JSONObject().put("requested", requested).put("approved", JSONArray(list)))
+    }
+
+    /** Whether [userId] is the bridge's bot, on any server. */
+    private fun isBot(userId: String): Boolean {
+        val bot = profileRooms?.botLocalpart ?: return false
+        return userId.startsWith("@$bot:") && userId.length > bot.length + 2
+    }
+
+    /** All the user's rooms: "*", or ["*"] as older bridge widgets ask. */
+    private fun asksAllRooms(data: JSONObject): Boolean = when (val ids = data.opt("room_ids")) {
+        "*" -> true
+        is JSONArray -> ids.length() == 1 && ids.opt(0) == "*"
+        else -> false
+    }
+
+    /** The room IDs [data] names, or null for all. */
+    private fun roomIdsOf(data: JSONObject): Set<String>? = when (val ids = data.opt("room_ids")) {
+        is JSONArray -> (0 until ids.length()).mapNotNull { ids.opt(it) as? String }.toSet().takeUnless { "*" in it }
+        "*" -> null
+        else -> (data.opt("room_id") as? String)?.let { setOf(it) } ?: emptySet()
+    }
+
+    /** A bridge widget's Create Profile window: true when this is one of its requests, and it was answered. */
+    private fun CoroutineScope.answerProfileRequest(action: String, request: JSONObject, data: JSONObject): Boolean {
+        val profile = profileRooms ?: return false
+        when (action) {
+            "org.matrix.msc2876.read_events" -> {
+                val type = data.opt("type") as? String ?: return false
+                // A string, or true for every state key of the type
+                val stateKey = data.opt("state_key")
+                if (stateKey == null || !namesRoom(data) && !asksAllRooms(data)) return false
+                if (TIMELINE_ALL !in approved || RECEIVE_STATE + type !in approved || type !in PROFILE_STATE_TYPES) {
+                    refuse(request, "Not allowed to read $type")
+                    return true
+                }
+                val rooms = roomIdsOf(data)
+                launch {
+                    runCatching { profile.readState(type, stateKey as? String) }
+                        .onSuccess { events ->
+                            val found = events.filter { rooms == null || it.optString("room_id") in rooms }
+                            reply(request, JSONObject().put("events", JSONArray(found)))
+                        }
+                        .onFailure {
+                            Timber.w(it, "Couldn't read rooms' state for a widget")
+                            refuse(request, "Couldn't read the rooms")
+                        }
+                }
+                return true
+            }
+            "send_event" -> {
+                val roomId = data.opt("room_id") as? String ?: return false
+                val stateKey = data.opt("state_key") as? String ?: return false
+                val type = data.optString("type")
+                val content = data.optJSONObject("content") ?: JSONObject()
+                val allowed = when (type) {
+                    // Only inviting its bridge's bot
+                    "m.room.member" -> isBot(stateKey) && SEND_MEMBER + "#" + stateKey in approved && content.optString("membership") == "invite"
+                    "m.room.power_levels" -> stateKey.isEmpty() && SEND_POWER_LEVELS in approved
+                    else -> false
+                }
+                if (!allowed) {
+                    refuse(request, "Not allowed to send $type")
+                    return true
+                }
+                launch {
+                    runCatching { profile.sendState(roomId, type, stateKey, content) }
+                        .onSuccess { reply(request, JSONObject().put("room_id", roomId).put("event_id", it)) }
+                        .onFailure {
+                            Timber.w(it, "Couldn't send a widget's state event")
+                            refuse(request, it.message ?: "Couldn't send it")
+                        }
+                }
+                return true
+            }
+            DOWNLOAD_FILE -> {
+                val uri = data.opt("content_uri") as? String
+                if (DOWNLOAD_FILE !in approved || uri == null || !uri.startsWith("mxc://")) {
+                    refuse(request, "Not allowed to download it")
+                    return true
+                }
+                launch {
+                    val bytes = runCatching { profile.download(uri) }.getOrNull()
+                    if (bytes == null || bytes.size > MAX_DOWNLOAD) {
+                        refuse(request, "Couldn't download it")
+                    } else {
+                        // The page Haven puts widgets in makes it a Blob, as the widget API's file is
+                        reply(request, JSONObject().put(FILE_BASE64, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+                    }
+                }
+                return true
+            }
+        }
+        return false
     }
 
     /** Sends the widget a request. Null when it doesn't answer. */
@@ -115,7 +253,9 @@ class RoomlessWidgetDriver(
 
     private fun CoroutineScope.answer(request: JSONObject) {
         val data = request.optJSONObject("data") ?: JSONObject()
-        when (val action = request.optString("action")) {
+        val action = request.optString("action")
+        if (action in PROFILE_ACTIONS && answerProfileRequest(action, request, data)) return
+        when (action) {
             "supported_api_versions" -> reply(request, JSONObject().put("supported_versions", JSONArray(VERSIONS)))
             "content_loaded" -> {
                 reply(request, JSONObject())
@@ -157,7 +297,33 @@ class RoomlessWidgetDriver(
 
     private companion object {
         const val LOADED = "haven-loaded"
-        val VERSIONS = listOf("0.0.1", "0.0.2", "org.matrix.msc2762", "org.matrix.msc2871", "org.matrix.msc2876", "org.matrix.msc2974", "org.matrix.msc3869")
+        val VERSIONS = listOf(
+            "0.0.1", "0.0.2", "org.matrix.msc2762", "org.matrix.msc2871", "org.matrix.msc2876", "org.matrix.msc2974", "org.matrix.msc3869",
+            "org.matrix.msc4039",
+        )
+        const val TIMELINE_ALL = "org.matrix.msc2762.timeline:*"
+        const val DOWNLOAD_FILE = "org.matrix.msc4039.download_file"
+        const val RECEIVE_STATE = "org.matrix.msc2762.receive.state_event:"
+        const val SEND_STATE = "org.matrix.msc2762.send.state_event"
+        const val SEND_MEMBER = "org.matrix.msc2762.send.state_event:m.room.member"
+        const val SEND_POWER_LEVELS = "org.matrix.msc2762.send.state_event:m.room.power_levels"
+        val PROFILE_ACTIONS = setOf("send_event", "org.matrix.msc2876.read_events", DOWNLOAD_FILE)
+        const val FILE_BASE64 = "haven_file_base64"
+        const val MAX_DOWNLOAD = 20L * 1024 * 1024
+
+        /** The state a bridge widget's Create Profile window reads of the user's rooms. */
+        val PROFILE_STATE_TYPES = setOf(
+            "org.matrix.msc4501.social.profile_user_id",
+            "m.room.create",
+            "m.room.name",
+            "m.room.avatar",
+            "m.room.topic",
+            "page.codeberg.everypizza.room.banner",
+            "m.room.power_levels",
+            // The bridges in each room (MSC2346, and its unstable type), for their icons
+            "m.bridge",
+            "uk.half-shot.bridge",
+        )
         val OWN = setOf("io.element.requires_client", "org.matrix.msc2871.any")
         val ROOM_EVENTS = Regex("^org\\.matrix\\.msc2762\\.(send|receive|m\\.send|m\\.receive)\\.(event|state_event)")
     }

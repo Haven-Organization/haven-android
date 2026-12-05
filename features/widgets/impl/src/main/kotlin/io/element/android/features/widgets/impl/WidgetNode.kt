@@ -128,6 +128,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
+import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
 
@@ -146,7 +147,12 @@ private class WidgetToRun(
     val relayOrigin: String? = null,
     /** A bundled widget's site in the app. */
     val bundledSite: BundledSite? = null,
+    /** For a bundled bridge widget: its bot's localpart, such as "fediverse", for its Create Profile window. */
+    val bridgeBot: String? = null,
 )
+
+/** The bundled bridge widgets, by their ids in bundled.json, which are their bots' localparts too. */
+private val BRIDGE_WIDGETS = setOf("fediverse", "bluesky", "nostr")
 
 private fun RoomWidget.toRun() = WidgetToRun(widgetId, name, url, data, waitForIframeLoad)
 
@@ -273,12 +279,13 @@ class WidgetNode(
                             microphoneOrigin = widgetOrigin(item.app.url).takeIf { item.app.microphone },
                             relayAppId = item.app.id.takeIf { item.app.worldRelay },
                             relayOrigin = widgetOrigin(item.app.url).takeIf { item.app.worldRelay },
+                            bridgeBot = item.app.id.removePrefix("bundled:").takeIf { item.app.assetRoot != null && it in BRIDGE_WIDGETS },
                             bundledSite = item.app.assetRoot?.let { folder ->
                                 android.net.Uri.parse(item.app.url).host?.let { BundledSite(it, folder) }
                             },
                         )
                         status.roomId?.let { runInRoom(widget, RoomId(it), clientTheme, approve) }
-                            ?: runWithoutRoom(widget, clientTheme, prompts, onRoomNeeded = { scope.launch { askForRoom() } })
+                            ?: runWithoutRoom(widget, clientTheme, prompts, approve, onRoomNeeded = { scope.launch { askForRoom() } })
                     } else {
                         WidgetLoadState.Unavailable(status)
                     }
@@ -455,8 +462,47 @@ class WidgetNode(
         }
     }
 
+    /** What a bundled bridge widget's Create Profile window may do in the user's rooms. */
+    private fun profileRooms(bot: String, approve: suspend (List<String>) -> Boolean) = object : RoomlessWidgetDriver.ProfileRooms {
+        override val botLocalpart = bot
+
+        override suspend fun approve(descriptions: List<String>) = approve(descriptions)
+
+        override suspend fun readState(type: String, stateKey: String?): List<JSONObject> {
+            // One sliding sync request of all the joined rooms, with only that state
+            val list = JSONObject()
+                .put("ranges", JSONArray().put(JSONArray().put(0).put(4999)))
+                .put("timeline_limit", 0)
+                .put("required_state", JSONArray().put(JSONArray().put(type).put(stateKey ?: "*")))
+                .put("filters", JSONObject().put("is_invite", false))
+            val body = JSONObject().put("conn_id", "haven-widget-profile-rooms").put("lists", JSONObject().put("rooms", list))
+            val rooms = http.call("POST", "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync?timeout=0", body).optJSONObject("rooms")
+                ?: return emptyList()
+            return rooms.keys().asSequence().flatMap { roomId ->
+                val state = rooms.optJSONObject(roomId)?.optJSONArray("required_state") ?: JSONArray()
+                (0 until state.length()).asSequence().mapNotNull(state::optJSONObject)
+                    .filter { it.optString("type") == type && (stateKey == null || it.optString("state_key") == stateKey) }
+                    .map { JSONObject(it.toString()).put("room_id", roomId) }
+            }.toList()
+        }
+
+        override suspend fun sendState(roomId: String, type: String, stateKey: String, content: JSONObject): String {
+            val path = "/_matrix/client/v3/rooms/${android.net.Uri.encode(roomId)}/state/${android.net.Uri.encode(type)}/${android.net.Uri.encode(stateKey)}"
+            return http.call("PUT", path, content).optString("event_id")
+        }
+
+        override suspend fun download(contentUri: String): ByteArray? =
+            matrixClient.matrixMediaLoader.loadMediaContent(MediaSource(contentUri)).getOrNull()
+    }
+
     /** Without a room, the widget has none at all: what its URL says of its room is empty. */
-    private fun runWithoutRoom(widget: WidgetToRun, clientTheme: String, prompts: HavenAppPrompts, onRoomNeeded: () -> Unit): WidgetLoadState {
+    private fun runWithoutRoom(
+        widget: WidgetToRun,
+        clientTheme: String,
+        prompts: HavenAppPrompts,
+        approve: suspend (List<String>) -> Boolean,
+        onRoomNeeded: () -> Unit,
+    ): WidgetLoadState {
         val user = matrixClient.userProfile.value
         val values = mapOf(
             "matrix_room_id" to "",
@@ -495,6 +541,7 @@ class WidgetNode(
                 }
             },
             onRoomNeeded = onRoomNeeded,
+            profileRooms = widget.bridgeBot?.let { bot -> profileRooms(bot, approve) },
         )
         return WidgetLoadState.Ready(widget, null, driver, url)
     }
@@ -879,6 +926,13 @@ class WidgetNode(
                     }
                 });
                 window.havenToWidget = function(message) {
+                    // A downloaded file (MSC4039) comes as base64: the widget API gives it as a Blob
+                    var response = message && message.response;
+                    if (response && typeof response.haven_file_base64 === 'string') {
+                        var bytes = Uint8Array.from(atob(response.haven_file_base64), function(c) { return c.charCodeAt(0); });
+                        delete response.haven_file_base64;
+                        response.file = new Blob([bytes]);
+                    }
                     frame.contentWindow.postMessage(message, '*');
                 };
                 $relayScript
