@@ -72,6 +72,9 @@ import io.element.android.libraries.designsystem.theme.components.Surface
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.user.MatrixUser
+import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
+import io.element.android.libraries.matrix.ui.formattedname.FormattedName
+import io.element.android.libraries.matrix.ui.formattedname.rememberMemberFormattedName
 import io.element.android.libraries.matrix.ui.model.getAvatarData
 import io.element.android.libraries.matrixmedia.api.MediaRequestData
 import kotlinx.coroutines.launch
@@ -152,6 +155,8 @@ private fun ReactionSummaryViewContent(
                     SenderRow(
                         avatarData = user.getAvatarData(AvatarSize.UserListItem),
                         name = user.displayName ?: user.userId.value,
+                        // Haven: their formatted display name (MSC4589) with its custom emoji, as their messages show it
+                        formattedName = rememberMemberFormattedName(user.userId, user.displayName),
                         userId = user.userId.value,
                         sentTime = sender.sentTime
                     )
@@ -243,6 +248,7 @@ private fun AggregatedReactionButton(
 private fun SenderRow(
     avatarData: AvatarData,
     name: String,
+    formattedName: FormattedName?,
     userId: String,
     sentTime: String,
 ) {
@@ -265,11 +271,12 @@ private fun SenderRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom
             ) {
-                Text(
+                DisplayNameText(
                     modifier = Modifier
                         .padding(end = 4.dp)
                         .weight(1f),
-                    text = name,
+                    name = name,
+                    formatted = formattedName,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = ElementTheme.colors.textPrimary,
