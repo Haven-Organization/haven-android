@@ -6,6 +6,7 @@
 
 package io.element.android.features.social.impl.ui
 
+import io.element.android.features.social.impl.data.SocialHttpException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
@@ -48,7 +49,8 @@ import kotlin.time.Duration.Companion.seconds
 
 private sealed interface ThreadState {
     data object Loading : ThreadState
-    data object NotJoined : ThreadState
+    /** Not following its room, and it can't be read without: [isPrivate] if the server says it's for members only. */
+    data class NotJoined(val isPrivate: Boolean) : ThreadState
     data class Loaded(val posts: List<FeedPost>) : ThreadState
 }
 
@@ -74,9 +76,14 @@ fun SocialThreadScreen(
     val state by produceState(initial, roomId, eventId) {
         val room = deps.timelineStore.joinedRoom(roomId) ?: run {
             // Not following this room: peek, like Haven Desktop (works for world-readable profiles and groups).
-            val focusedPost = deps.peek.post(roomId, eventId).getOrNull()
-            val peeked = focusedPost?.let { deps.peek.thread(roomId, it.post.threadRootId ?: eventId).getOrNull() }
-            value = if (peeked != null) ThreadState.Loaded(peeked) else ThreadState.NotJoined
+            val focused = deps.peek.post(roomId, eventId)
+            val focusedPost = focused.getOrNull()
+            val thread = focusedPost?.let { deps.peek.thread(roomId, it.post.threadRootId ?: eventId) }
+            val peeked = thread?.getOrNull()
+            // Refused (rather than not found): the room isn't world-readable
+            val isPrivate = listOfNotNull(focused.exceptionOrNull(), thread?.exceptionOrNull())
+                .any { it is SocialHttpException && it.statusCode == 403 }
+            value = if (peeked != null) ThreadState.Loaded(peeked) else ThreadState.NotJoined(isPrivate)
             // Then live once the room is joined (a follow, or just joined and not ready yet), so new replies show.
             awaitJoinedRoom(deps, roomId)
         }
@@ -141,9 +148,9 @@ fun SocialThreadScreen(
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (val s = state) {
                 ThreadState.Loading -> SocialSpinner(Modifier.align(Alignment.Center))
-                ThreadState.NotJoined -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                is ThreadState.NotJoined -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        EmptyStateInline(stringResource(R.string.social_follow_to_see_post))
+                        EmptyStateInline(stringResource(if (s.isPrivate) R.string.social_post_on_private_profile else R.string.social_follow_to_see_post))
                         Button(text = stringResource(R.string.social_follow), onClick = { navigator.openFollow(roomId, eventId, via) })
                     }
                 }

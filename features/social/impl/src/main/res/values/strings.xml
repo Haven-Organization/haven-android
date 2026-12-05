@@ -37,6 +37,7 @@
     <string name="social_follow_to_see">Follow to see posts.</string>
     <string name="social_private_room">This page is private.</string>
     <string name="social_follow_to_see_post">Follow to see this post.</string>
+    <string name="social_post_on_private_profile">The profile this post is on is private. Follow it to see the post.</string>
     <string name="social_open_page">Open page</string>
     <string name="social_post_unavailable">This post isn\'t available.</string>
     <string name="social_bio_show_more">Show more</string>
