@@ -36,8 +36,8 @@ class RustMediaLoader(
     override suspend fun loadMediaContent(source: MediaSource): Result<ByteArray> =
         withContext(mediaDispatcher) {
             runCatchingExceptions {
-                source.toRustMediaSource().use { source ->
-                    innerClient.getMediaContent(source)
+                source.toRustMediaSource().use { mediaSource ->
+                    innerClient.getMediaContent(mediaSource)
                 }.let { HavenUndecryptedMedia.fix(source, it) }
             }.mapFailure { it.mapClientException() }
         }
@@ -53,7 +53,8 @@ class RustMediaLoader(
                     innerClient.getMediaThumbnail(
                         mediaSource = mediaSource,
                         width = width.toULong(),
-                        height = height.toULong()
+                        height = height.toULong(),
+                        animated = false,
                     )
                 }.let { HavenUndecryptedMedia.fix(source, it) }
             }.mapFailure { it.mapClientException() }

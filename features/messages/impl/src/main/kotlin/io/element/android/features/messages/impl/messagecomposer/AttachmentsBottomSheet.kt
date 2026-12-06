@@ -9,7 +9,6 @@
 package io.element.android.features.messages.impl.messagecomposer
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -115,30 +114,30 @@ private fun AttachmentSourcePickerMenu(
             .verticalScroll(rememberScrollState())
     ) {
         ListItem(
-            modifier = Modifier.clickable { state.eventSink(MessageComposerEvent.PickAttachmentSource.PhotoFromCamera) },
+            onClick = { state.eventSink(MessageComposerEvent.PickAttachmentSource.PhotoFromCamera) },
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.TakePhoto())),
             content = { Text(stringResource(R.string.screen_room_attachment_source_camera_photo)) },
         )
         ListItem(
-            modifier = Modifier.clickable { state.eventSink(MessageComposerEvent.PickAttachmentSource.VideoFromCamera) },
+            onClick = { state.eventSink(MessageComposerEvent.PickAttachmentSource.VideoFromCamera) },
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.VideoCall())),
             content = { Text(stringResource(R.string.screen_room_attachment_source_camera_video)) },
         )
         if (showGallery) {
             ListItem(
-                modifier = Modifier.clickable { state.eventSink(MessageComposerEvent.PickAttachmentSource.FromGallery) },
+                onClick = { state.eventSink(MessageComposerEvent.PickAttachmentSource.FromGallery) },
                 leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Image())),
                 content = { Text(stringResource(R.string.screen_room_attachment_source_gallery)) },
             )
         }
         ListItem(
-            modifier = Modifier.clickable { state.eventSink(MessageComposerEvent.PickAttachmentSource.FromFiles) },
+            onClick = { state.eventSink(MessageComposerEvent.PickAttachmentSource.FromFiles) },
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Attachment())),
             content = { Text(stringResource(R.string.screen_room_attachment_source_files)) },
         )
         if (showLocation && state.canShareLocation) {
             ListItem(
-                modifier = Modifier.clickable {
+                onClick = {
                     state.eventSink(MessageComposerEvent.PickAttachmentSource.Location)
                     onSendLocationClick()
                 },
@@ -148,7 +147,7 @@ private fun AttachmentSourcePickerMenu(
         }
         if (showPoll) {
             ListItem(
-                modifier = Modifier.clickable {
+                onClick = {
                     state.eventSink(MessageComposerEvent.PickAttachmentSource.Poll)
                     onCreatePollClick()
                 },
@@ -158,7 +157,7 @@ private fun AttachmentSourcePickerMenu(
         }
         if (enableTextFormatting) {
             ListItem(
-                modifier = Modifier.clickable { state.eventSink(MessageComposerEvent.ToggleTextFormatting(enabled = true)) },
+                onClick = { state.eventSink(MessageComposerEvent.ToggleTextFormatting(enabled = true)) },
                 leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.TextFormatting())),
                 content = { Text(stringResource(R.string.screen_room_attachment_text_formatting)) },
             )

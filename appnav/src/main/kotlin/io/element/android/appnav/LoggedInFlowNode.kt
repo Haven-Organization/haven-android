@@ -162,7 +162,7 @@ class LoggedInFlowNode(
     private val createRoomEntryPoint: CreateRoomEntryPoint,
     private val activeLiveLocationShareManager: ActiveLiveLocationShareManager,
     private val locationService: LocationService,
-    private val loggedInEventProcessorFactory: LoggedInEventProcessor.Factory,
+    loggedInEventProcessorFactory: LoggedInEventProcessor.Factory,
     // Haven: MSC4589 formatted display names
     private val formattedDisplayNames: io.element.android.libraries.matrix.ui.formattedname.FormattedDisplayNames,
     // Haven: user and member pages' View Profile button

@@ -56,7 +56,6 @@ import io.element.android.libraries.matrix.impl.rtc.messageLikeEvents
 import io.element.android.libraries.matrix.impl.roomdirectory.map
 import io.element.android.libraries.matrix.impl.timeline.RustTimeline
 import io.element.android.libraries.matrix.impl.timeline.item.event.TimelineEventContentMapper
-import io.element.android.libraries.matrix.impl.user.map
 import io.element.android.libraries.matrix.impl.util.MessageEventContent
 import io.element.android.libraries.matrix.impl.util.mxCallbackFlow
 import io.element.android.libraries.matrix.impl.widget.RustWidgetDriver
@@ -104,7 +103,7 @@ import org.matrix.rustcomponents.sdk.Timeline as InnerTimeline
 
 class JoinedRustRoom(
     private val baseRoom: RustBaseRoom,
-    private val liveInnerTimeline: InnerTimeline,
+    liveInnerTimeline: InnerTimeline,
     private val notificationSettingsService: NotificationSettingsService,
     private val coroutineDispatchers: CoroutineDispatchers,
     private val systemClock: SystemClock,
@@ -473,8 +472,8 @@ class JoinedRustRoom(
 
     override suspend fun resetPowerLevels(): Result<Unit> = withContext(roomDispatcher) {
         runCatchingExceptions {
-            innerRoom.resetPowerLevels().let {}
-        }
+            innerRoom.resetPowerLevels()
+        }.map { }
     }
 
     override suspend fun kickUser(userId: UserId, reason: String?): Result<Unit> = withContext(roomDispatcher) {
@@ -516,6 +515,7 @@ class JoinedRustRoom(
                         return getElementCallRequiredPermissions(sessionId.value, baseRoom.deviceId.value)
                     }
                 },
+                ioDispatcher = coroutineDispatchers.io,
             )
         }
     }
@@ -556,10 +556,13 @@ class JoinedRustRoom(
                                 rtcTransports = false,
                                 rtcLivekitGetToken = false,
                                 rtcLivekitDelegateDelayedLeave = false,
+                                sendStickyEvent = false,
+                                receiveStickyEvent = false,
                             )
                         }
                     }
                 },
+                ioDispatcher = coroutineDispatchers.io,
             )
         }
     }
@@ -576,6 +579,8 @@ class JoinedRustRoom(
         capabilities.send.forEach { add("Send " + describe(it)) }
         if (capabilities.sendDelayedEvent || capabilities.updateDelayedEvent) add("Send and update delayed events")
         if (capabilities.downloadFiles) add("Download files")
+        if (capabilities.sendStickyEvent) add("Send sticky events")
+        if (capabilities.receiveStickyEvent) add("Receive sticky events")
         if (capabilities.rtcTransports || capabilities.rtcLivekitGetToken || capabilities.rtcLivekitDelegateDelayedLeave) add("Join calls")
     }
 

@@ -37,7 +37,7 @@ import java.io.File
 fun Project.havenBundledApps(): File? =
     (System.getenv("HAVEN_BUNDLED_APPS") ?: readLocalProperty("haven.bundledApps")).orEmpty().trim()
         .takeIf { it.isNotEmpty() }
-        ?.let { rootProject.file(it) }
+        ?.let { File(it).takeIf(File::isAbsolute) ?: isolated.rootProject.projectDirectory.file(it).asFile }
 
 /** Puts the bundled apps in `haven_apps/` of [outputDirectory], an assets folder. */
 abstract class BundleAppsTask : DefaultTask() {

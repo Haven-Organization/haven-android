@@ -273,7 +273,19 @@ fun TimelineItemEventContentView(
                     is TimelineItemVideoContent,
                     is TimelineItemGalleryContent,
                     is TimelineItemAttachmentsContent -> PaddingValues(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 0.dp)
-                    else -> PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    is TimelineItemTextBasedContent,
+                    is TimelineItemAudioContent,
+                    is TimelineItemFileContent,
+                    is TimelineItemStickerContent,
+                    is TimelineItemVoiceContent,
+                    is TimelineItemEncryptedContent,
+                    is TimelineItemLocationContent,
+                    is TimelineItemPollContent,
+                    is TimelineItemRtcNotificationContent,
+                    is TimelineItemStateContent,
+                    TimelineItemLegacyCallInviteContent,
+                    TimelineItemRedactedContent,
+                    TimelineItemUnknownContent -> PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 }
             }
             CaptionView(
@@ -333,13 +345,13 @@ private fun CaptionView(
             )
         }
     } else {
-        val caption = if (LocalInspectionMode.current) {
+        val displayedCaption = if (LocalInspectionMode.current) {
             SpannedString(caption)
         } else {
             formattedCaption ?: SpannedString(caption)
         }
         // Haven: resolve the caption's pills (names, avatars) and keep them within the bubble, like a text message's
-        val captionWithMentions = SpannedString.valueOf(LocalMentionSpanUpdater.current.rememberMentionSpans(caption))
+        val captionWithMentions = SpannedString.valueOf(LocalMentionSpanUpdater.current.rememberMentionSpans(displayedCaption))
         CompositionLocalProvider(
             LocalContentColor provides ElementTheme.colors.textPrimary,
             LocalTextStyle provides ElementTheme.typography.fontBodyLgRegular
@@ -349,7 +361,7 @@ private fun CaptionView(
             Box(modifier.limitMentionPillWidth(captionWithMentions)) {
                 EditorStyledText(
                     text = captionWithMentions,
-                    style = ElementRichTextEditorStyle.textStyle(),
+                    style = ElementRichTextEditorStyle.textStyle(fontScale = LocalTimelineEventRendererConfig.current.fontScale),
                     onLinkClickedListener = onLinkClick,
                     onLinkLongClickedListener = onLinkLongClick,
                     releaseOnDetach = false,
@@ -376,7 +388,15 @@ private fun ValidateMediaHelper(
         is TimelineItemVoiceContent -> listOf(content.mediaSource)
         is TimelineItemGalleryContent -> content.items.flatMap { listOfNotNull(it.thumbnailSource, it.mediaSource) }
         is TimelineItemAttachmentsContent -> content.attachments.flatMap { listOfNotNull(it.thumbnailSource, it.mediaSource) }
-        else -> return
+        is TimelineItemTextBasedContent,
+        is TimelineItemEncryptedContent,
+        is TimelineItemLocationContent,
+        is TimelineItemPollContent,
+        is TimelineItemRtcNotificationContent,
+        is TimelineItemStateContent,
+        TimelineItemLegacyCallInviteContent,
+        TimelineItemRedactedContent,
+        TimelineItemUnknownContent -> return
     }
     val updatedEventSink by rememberUpdatedState(eventSink)
     LaunchedEffect(eventId, mediaSources) {

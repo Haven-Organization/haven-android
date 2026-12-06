@@ -120,6 +120,9 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.launch
 
+internal const val MAX_MENTION_PILL_TEXT_LENGTH = 20
+private const val EVENT_LINK_PILL_PREFIX = "💬 > "
+
 /**
  * Renders a parsed message tree ([DocumentNode]) as native Compose content.
  *
@@ -309,7 +312,7 @@ private fun TextBlock(
 }
 
 /** Maps an `<h1>`–`<h6>` [level] to a Compound typography style, largest first. */
-@Composable
+@Composable // SC
 private fun headerTextStyle(level: Int): TextStyle = when (level) {
     // For safety reasons, use the same style for H1 and H2, to avoid people using H1 for 'shouting' spam that fills the timeline with huge text
     1, 2 -> ElementTheme.typography.fontHeadingLgBold
@@ -567,7 +570,8 @@ private fun buildMentionInlineContent(
     return mentions.mapValues { (id, mention) ->
         if (mention is MentionNodeContent.CustomEmoji) return@mapValues customEmojiInlineContent(mention, emojiScale)
         val look = looks[id] ?: PillLook(mention.displayText)
-        val displayText = look.text
+        // At most MAX_MENTION_PILL_TEXT_LENGTH characters, with a link to an event marked as one
+        val displayText = mention.pillText(look.text)
         val plainSize = PillTextSizeCache.getOrMeasure(displayText, pillTextStyle, density, layoutDirection, textMeasurer)
         // Haven: a formatted name is measured with its emoji's room; the avatar is as tall as the text
         val textSize = look.formattedText?.let { formatted ->
@@ -782,3 +786,23 @@ private val InlineCodeHorizontalPadding: Dp = 2.dp
 
 /** The width of the fading edge gradient drawn at the left and right of a [CodeBlockView]. */
 private val CodeBlockFadingEdgeWidth: Dp = 32.dp
+
+/**
+ * Returns the text to display in the mention pill for this [MentionNodeContent]: [displayText] truncated to
+ * [MAX_MENTION_PILL_TEXT_LENGTH] characters, prefixed with a message indicator if the mention links to an event.
+ */
+internal fun MentionNodeContent.pillText(displayText: String): String {
+    val leadingContent = if (this is MentionNodeContent.Room && eventId != null) EVENT_LINK_PILL_PREFIX else ""
+    val truncatedText = if (displayText.length > MAX_MENTION_PILL_TEXT_LENGTH) {
+        // Don't split a surrogate pair (i.e. an emoji) in half
+        val endIndex = if (displayText[MAX_MENTION_PILL_TEXT_LENGTH - 1].isHighSurrogate()) {
+            MAX_MENTION_PILL_TEXT_LENGTH - 1
+        } else {
+            MAX_MENTION_PILL_TEXT_LENGTH
+        }
+        displayText.take(endIndex) + "…"
+    } else {
+        displayText
+    }
+    return leadingContent + truncatedText
+}

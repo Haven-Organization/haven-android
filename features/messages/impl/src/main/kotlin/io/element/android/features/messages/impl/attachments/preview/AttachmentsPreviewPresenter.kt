@@ -357,7 +357,7 @@ class AttachmentsPreviewPresenter(
                         resetPreparedMedia(sendActionState)
                         imageEditorState = AttachmentImageEditorState(
                             localMedia = currentLocalMedia,
-                            edits = attachmentsAndEdits.get(currentIndex).edits,
+                            edits = attachmentsAndEdits[currentIndex].edits,
                             previewDebug = false,
                         )
                     }
@@ -621,7 +621,7 @@ class AttachmentsPreviewPresenter(
         }
     }.fold(
         onSuccess = {
-            mediaUploadInfos.forEach { cleanUp(it) }
+            mediaUploadInfos.forEach { mediaUploadInfo -> cleanUp(mediaUploadInfo) }
             sendActionState.value = SendActionState.Done
             onDoneListener()
         },
