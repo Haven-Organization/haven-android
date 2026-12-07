@@ -3,6 +3,7 @@ package io.element.android.libraries.matrix.ui.messages
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Document.OutputSettings
+import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
 import org.jsoup.safety.Safelist
 
@@ -11,12 +12,15 @@ internal fun fixInlineImages(
 ) {
     val images = dom.getElementsByTag("img")
     images.forEach {
-        val fallback = it.attr("title").takeIf(String::isNotBlank)?.ensureEmoteColons()
-            ?: it.attr("alt").takeIf(String::isNotBlank)?.ensureEmoteColons("[", "]")
-            ?: return@forEach
+        val fallback = inlineImageText(it) ?: return@forEach
         it.replaceWith(TextNode(fallback))
     }
 }
+
+/** The text an inline image (e.g. a custom emote) stands for: its title, else its alt text in brackets. */
+internal fun inlineImageText(image: Element): String? =
+    image.attr("title").takeIf(String::isNotBlank)?.ensureEmoteColons()
+        ?: image.attr("alt").takeIf(String::isNotBlank)?.ensureEmoteColons("[", "]")
 
 /**
  * Original from io.element.android.wysiwyg.utils,

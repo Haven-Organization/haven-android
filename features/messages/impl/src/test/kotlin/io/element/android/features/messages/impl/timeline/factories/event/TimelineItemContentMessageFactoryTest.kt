@@ -108,6 +108,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             htmlDocument = null,
             isEdited = false,
             formattedBody = SpannedString("body"),
+            formattedBodySc = scFormattedPlaintextBody("body", isRoomMention = null),
         )
         assertThat(result).isEqualTo(expected)
     }
@@ -146,6 +147,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             htmlDocument = null,
             isEdited = false,
             formattedBody = "body",
+            formattedBodySc = scFormattedPlaintextBody("body", isRoomMention = null),
         )
         assertThat(result).isEqualTo(expected)
     }
@@ -164,6 +166,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             htmlDocument = null,
             isEdited = false,
             formattedBody = SpannedString("body"),
+            formattedBodySc = scFormattedPlaintextBody("body", isRoomMention = null),
         )
         assertThat(result).isEqualTo(expected)
     }
@@ -177,11 +180,17 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             senderProfile = aProfileDetails(),
             eventId = AN_EVENT_ID,
         ) as TimelineItemTextContent
-        val expected = TimelineItemTextContent(body = "https://www.example.org", htmlDocument = null, isEdited = false, formattedBody = buildSpannedString {
-            inSpans(URLSpan("https://www.example.org")) {
-                append("https://www.example.org")
-            }
-        })
+        val expected = TimelineItemTextContent(
+            body = "https://www.example.org",
+            htmlDocument = null,
+            isEdited = false,
+            formattedBody = buildSpannedString {
+                inSpans(URLSpan("https://www.example.org")) {
+                    append("https://www.example.org")
+                }
+            },
+            formattedBodySc = scFormattedPlaintextBody("https://www.example.org", isRoomMention = null),
+        )
         assertThat(result.body).isEqualTo(expected.body)
         assertThat(result.htmlDocument).isEqualTo(expected.htmlDocument)
         assertThat(result.plainText).isEqualTo(expected.plainText)
@@ -239,7 +248,8 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
     }
 
     @Test
-    fun `test create TextMessageType with a formatted body containing only an image falls back to the body`() = runTest {
+    // SC: a body that's only an inline image (a custom emoji) is kept, so the image shows
+    fun `test create TextMessageType with a formatted body containing only an image keeps the image`() = runTest {
         val sut = createTimelineItemContentMessageFactory()
         val result = sut.create(
             content = createMessageContent(
@@ -252,9 +262,8 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             senderProfile = aProfileDetails(),
             eventId = AN_EVENT_ID,
         )
-        assertThat((result as TimelineItemTextContent).formattedBody).isEqualTo(SpannedString("\uD83D\uDE1C"))
-        assertThat(result.htmlDocument).isNull()
-        assertThat(result.plainText).isEqualTo("\uD83D\uDE1C")
+        assertThat((result as TimelineItemTextContent).htmlDocument?.select("img")).hasSize(1)
+        assertThat(result.plainText).isEqualTo("[\uD83D\uDE1C]")
     }
 
     @Test
@@ -271,6 +280,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 0L,
             caption = null,
             formattedCaption = null,
+            formattedCaptionSc = null,
             isEdited = false,
             duration = Duration.ZERO,
             mediaSource = MediaSource(url = "url", json = null),
@@ -325,6 +335,8 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 555L,
             caption = "body.mp4 caption",
             formattedCaption = SpannedString("formatted"),
+            // SC: the parsed caption is not under test here
+            formattedCaptionSc = (result as TimelineItemVideoContent).formattedCaptionSc,
             htmlCaption = "formatted",
             isEdited = true,
             duration = 1.minutes,
@@ -357,6 +369,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 0L,
             caption = null,
             formattedCaption = null,
+            formattedCaptionSc = null,
             isEdited = false,
             duration = Duration.ZERO,
             mediaSource = MediaSource(url = "url", json = null),
@@ -394,6 +407,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 123L,
             caption = null,
             formattedCaption = null,
+            formattedCaptionSc = null,
             isEdited = true,
             duration = 1.minutes,
             mediaSource = MediaSource(url = "url", json = null),
@@ -419,6 +433,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             eventId = AN_EVENT_ID,
             caption = null,
             formattedCaption = null,
+            formattedCaptionSc = null,
             isEdited = false,
             duration = Duration.ZERO,
             mediaSource = MediaSource(url = "url", json = null),
@@ -462,6 +477,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 123L,
             caption = null,
             formattedCaption = null,
+            formattedCaptionSc = null,
             isEdited = true,
             duration = 1.minutes,
             mediaSource = MediaSource(url = "url", json = null),
@@ -487,6 +503,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 0L,
             caption = "body",
             formattedCaption = null,
+            formattedCaptionSc = scFormattedPlaintextBody("body", isRoomMention = null),
             isEdited = false,
             mediaSource = MediaSource(url = "url", json = null),
             thumbnailSource = null,
@@ -518,6 +535,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 8_192L,
             caption = null,
             formattedCaption = null,
+            formattedCaptionSc = null,
             isEdited = false,
             mediaSource = MediaSource(url = "url", json = null),
             thumbnailSource = MediaSource(url = "thumbnail://url", json = null),
@@ -568,6 +586,8 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 888L,
             caption = "body.jpg caption",
             formattedCaption = SpannedString("formatted"),
+            // SC: the parsed caption is not under test here
+            formattedCaptionSc = (result as TimelineItemImageContent).formattedCaptionSc,
             htmlCaption = "formatted",
             isEdited = true,
             mediaSource = MediaSource(url = "url", json = null),
@@ -599,6 +619,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 0L,
             caption = null,
             formattedCaption = null,
+            formattedCaptionSc = null,
             isEdited = false,
             mediaSource = MediaSource(url = "url", json = null),
             thumbnailSource = null,
@@ -642,6 +663,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             fileSize = 123L,
             caption = null,
             formattedCaption = null,
+            formattedCaptionSc = null,
             isEdited = true,
             mediaSource = MediaSource(url = "url", json = null),
             thumbnailSource = MediaSource("url_thumbnail"),
@@ -665,6 +687,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             body = "body",
             htmlDocument = null,
             formattedBody = SpannedString("body"),
+            formattedBodySc = scFormattedPlaintextBody("body", isRoomMention = null),
             isEdited = false,
         )
         assertThat(result).isEqualTo(expected)
@@ -700,6 +723,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             body = "* Bob body",
             htmlDocument = null,
             formattedBody = SpannedString("* Bob body"),
+            formattedBodySc = scFormattedPlaintextBody("* Bob body", isRoomMention = null),
             isEdited = false,
         )
         assertThat(result).isEqualTo(expected)

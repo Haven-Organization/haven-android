@@ -94,6 +94,9 @@ private class PlainTextNodeVisitor : NodeVisitor {
             } else {
                 builder.append("• ")
             }
+        } else if (node is Element && node.tagName() == "img") {
+            // SC: an inline image (e.g. a custom emote) is its title or alt text, as when the body is shown as text
+            inlineImageText(node)?.let(builder::append)
         } else if (node is Element && node.tagName() == FALLBACK_REPLY_NODE_TAG) {
             // Remove the fallback reply node and its contents so they aren't added to the plain text message
             node.remove()
