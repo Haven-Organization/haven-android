@@ -13,7 +13,6 @@ import io.element.android.features.announcement.api.Announcement
 import io.element.android.features.announcement.test.FakeAnnouncementService
 import io.element.android.tests.testutils.lambda.lambdaError
 import io.element.android.tests.testutils.lambda.lambdaRecorder
-import io.element.android.tests.testutils.lambda.value
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -30,14 +29,14 @@ class AppMigration08Test {
     }
 
     @Test
-    fun `migration on upgrade should invoke the AnnouncementService`() = runTest {
+    fun `migration on upgrade should not invoke the AnnouncementService`() = runTest {
+        // SC keeps the system notification sound, so there's no new sound to announce
         val showAnnouncementResult = lambdaRecorder<Announcement, Unit> { }
         val service = FakeAnnouncementService(
             showAnnouncementResult = showAnnouncementResult,
         )
         val migration = AppMigration08(service)
         migration.migrate(isFreshInstall = false)
-        showAnnouncementResult.assertions().isCalledOnce()
-            .with(value(Announcement.NewNotificationSound))
+        showAnnouncementResult.assertions().isNeverCalled()
     }
 }

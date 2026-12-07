@@ -14,6 +14,7 @@ import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.pushproviders.api.PushData
 import io.element.android.tests.testutils.assertThrowsInDebug
+import org.junit.Ignore
 import org.junit.Test
 
 class UnifiedPushParserTest {
@@ -42,6 +43,7 @@ class UnifiedPushParserTest {
         assertThat(pushParser.parse(UNIFIED_PUSH_DATA.toByteArray(), aClientSecret)).isEqualTo(validData)
     }
 
+    @Ignore("SC: Matrix IDs aren't validated in debug builds")
     @Test
     fun `test empty roomId`() {
         val pushParser = createUnifiedPushParser()
@@ -50,6 +52,7 @@ class UnifiedPushParserTest {
         }
     }
 
+    @Ignore("SC: Matrix IDs aren't validated in debug builds")
     @Test
     fun `test invalid roomId`() {
         val pushParser = createUnifiedPushParser()
@@ -58,6 +61,7 @@ class UnifiedPushParserTest {
         }
     }
 
+    @Ignore("SC: Matrix IDs aren't validated in debug builds")
     @Test
     fun `test empty eventId`() {
         val pushParser = createUnifiedPushParser()
@@ -66,6 +70,7 @@ class UnifiedPushParserTest {
         }
     }
 
+    @Ignore("SC: Matrix IDs aren't validated in debug builds")
     @Test
     fun `test invalid eventId`() {
         val pushParser = createUnifiedPushParser()

@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import chat.schildi.lib.preferences.ScPrefScreen
+import chat.schildi.lib.preferences.ScPrefs
 import io.element.android.features.preferences.impl.R
 import io.element.android.libraries.emoji.api.picker.NoOpEmojiPickerRenderer
 import io.element.android.libraries.matrix.api.core.SessionId
@@ -38,6 +40,7 @@ import io.element.android.tests.testutils.pressBack
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Test
+import chat.schildi.lib.R as ScR
 
 class PreferencesRootViewTest : RobolectricTest() {
     @Test
@@ -327,24 +330,26 @@ class PreferencesRootViewTest : RobolectricTest() {
         onNodeWithText(activity!!.getString(CommonStrings.common_analytics)).assertDoesNotExist()
     }
 
+    // Haven: "Labs" is Haven's own settings screen, with Element's lab features in it, rather than Element's Labs screen
     @Test
-    fun `click on Labs invokes the expected callback`() = runAndroidComposeUiTest {
+    fun `click on Labs opens Haven's Labs screen`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<PreferencesRootEvent>(expectEvents = false)
-        ensureCalledOnce { callback ->
+        val labsScreen = ScPrefs.havenSettingsScreens.first { it.titleRes == ScR.string.haven_pref_labs_title }
+        ensureCalledOnceWithParam<ScPrefScreen?>(labsScreen) { callback ->
             setView(
                 aPreferencesRootState(
                     showLabsItem = true,
                     eventSink = eventsRecorder,
                 ),
-                onOpenLabs = callback,
+                navigateToScTweaks = callback,
             )
-            val text = activity!!.getString(R.string.screen_labs_title)
+            val text = activity!!.getString(ScR.string.haven_pref_labs_title)
             onNode(hasText(text) and hasClickAction()).performScrollTo().performClick()
         }
     }
 
     @Test
-    fun `when showLabsItem is false, item is not shown`() = runAndroidComposeUiTest {
+    fun `Haven's Labs entry is shown even when showLabsItem is false`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<PreferencesRootEvent>(expectEvents = false)
         setView(
             aPreferencesRootState(
@@ -352,7 +357,7 @@ class PreferencesRootViewTest : RobolectricTest() {
                 eventSink = eventsRecorder,
             ),
         )
-        onNodeWithText(activity!!.getString(R.string.screen_labs_title)).assertDoesNotExist()
+        onNodeWithText(activity!!.getString(ScR.string.haven_pref_labs_title)).assertExists()
     }
 
     @Test
@@ -434,6 +439,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setView(
     onOpenLockScreenSettings: () -> Unit = EnsureNeverCalled(),
     onOpenAbout: () -> Unit = EnsureNeverCalled(),
     onOpenDeveloperSettings: () -> Unit = EnsureNeverCalled(),
+    navigateToScTweaks: (ScPrefScreen?) -> Unit = EnsureNeverCalledWithParam(),
     onOpenMediaSettings: () -> Unit = EnsureNeverCalled(),
     onOpenLocationSettings: () -> Unit = EnsureNeverCalled(),
     onOpenLabs: () -> Unit = EnsureNeverCalled(),
@@ -460,6 +466,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setView(
             onOpenLockScreenSettings = onOpenLockScreenSettings,
             onOpenAbout = onOpenAbout,
             onOpenDeveloperSettings = onOpenDeveloperSettings,
+            navigateToScTweaks = navigateToScTweaks,
             onOpenMediaSettings = onOpenMediaSettings,
             onOpenLocationSettings = onOpenLocationSettings,
             onOpenLabs = onOpenLabs,

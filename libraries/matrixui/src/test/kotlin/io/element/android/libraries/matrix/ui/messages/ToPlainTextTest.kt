@@ -151,7 +151,7 @@ class ToPlainTextTest : RobolectricTest() {
     }
 
     @Test
-    fun `TextMessageType toPlainText - returns the body if the formatted one only contains an image`() {
+    fun `TextMessageType toPlainText - returns the image's alt text if the formatted one only contains an image`() {
         val messageType = TextMessageType(
             body = "\uD83D\uDE1C",
             formatted = FormattedBody(
@@ -159,6 +159,7 @@ class ToPlainTextTest : RobolectricTest() {
                 body = "<img data-mx-emoticon src=\"mxc://matrix.org/anImage\" height=\"32\" width=\"32\" alt=\"\uD83D\uDE1C\" />"
             )
         )
-        assertThat(messageType.toPlainText(permalinkParser = FakePermalinkParser())).isEqualTo("\uD83D\uDE1C")
+        // SC: inline images (e.g. custom emotes) are replaced by their alt text in brackets
+        assertThat(messageType.toPlainText(permalinkParser = FakePermalinkParser())).isEqualTo("[\uD83D\uDE1C]")
     }
 }

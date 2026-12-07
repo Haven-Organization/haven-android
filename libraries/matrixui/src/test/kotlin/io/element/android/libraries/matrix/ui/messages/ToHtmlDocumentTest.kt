@@ -105,7 +105,7 @@ class ToHtmlDocumentTest : RobolectricTest() {
     }
 
     @Test
-    fun `toHtmlDocument - returns null if the body only contains unsupported tags`() {
+    fun `toHtmlDocument - keeps a body which only contains an inline image`() {
         val body = FormattedBody(
             format = MessageFormat.HTML,
             body = "<img data-mx-emoticon src=\"mxc://matrix.org/anImage\" height=\"32\" width=\"32\" alt=\"\uD83D\uDE1C\" />"
@@ -113,7 +113,8 @@ class ToHtmlDocumentTest : RobolectricTest() {
 
         val document = body.toHtmlDocument(permalinkParser = FakePermalinkParser())
 
-        assertThat(document).isNull()
+        // SC: inline images such as custom emotes are rendered, so they're kept
+        assertThat(document?.getElementsByTag("img")?.size).isEqualTo(1)
     }
 
     @Test

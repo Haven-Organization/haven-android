@@ -20,6 +20,7 @@ import io.element.android.tests.testutils.lambda.assert
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.test.runTest
+import org.junit.Ignore
 import org.junit.Test
 import java.util.Optional
 
@@ -36,6 +37,7 @@ class JoinBaseRoomByAddressPresenterTest {
     }
 
     @Test
+    @Ignore("SC: Matrix IDs aren't validated in debug builds")
     fun `present - invalid address`() = runTest {
         val presenter = createJoinRoomByAddressPresenter(
             roomAliasHelper = FakeRoomAliasHelper(

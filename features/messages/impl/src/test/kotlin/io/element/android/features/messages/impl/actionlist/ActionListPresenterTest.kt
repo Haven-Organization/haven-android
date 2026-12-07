@@ -8,6 +8,7 @@
 
 package io.element.android.features.messages.impl.actionlist
 
+import com.beeper.android.messageformat.MatrixBodyParseResult
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.messages.impl.aUserEventPermissions
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
@@ -58,7 +59,7 @@ class ActionListPresenterTest {
     @get:Rule
     val warmUpRule = WarmUpRule()
 
-    private val suggestedEmojis = persistentListOf("👍️", "👎️", "🔥", "❤️", "👏")
+    private val suggestedEmojis = persistentListOf("👍️", "👎️", "🔥", "❤️", "👏", "😂", "🐢")
 
     @Test
     fun `present - initial state`() = runTest {
@@ -153,7 +154,13 @@ class ActionListPresenterTest {
             val messageEvent = aMessageEvent(
                 isMine = false,
                 isEditable = false,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -200,7 +207,13 @@ class ActionListPresenterTest {
                 isMine = false,
                 isEditable = false,
                 threadInfo = TimelineItemThreadInfo.ThreadResponse(threadRootId = A_THREAD_ID),
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -246,7 +259,13 @@ class ActionListPresenterTest {
             val messageEvent = aMessageEvent(
                 isMine = false,
                 isEditable = false,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -291,7 +310,13 @@ class ActionListPresenterTest {
             val messageEvent = aMessageEvent(
                 isMine = false,
                 isEditable = false,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -338,7 +363,13 @@ class ActionListPresenterTest {
             val messageEvent = aMessageEvent(
                 isMine = false,
                 isEditable = false,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -384,7 +415,13 @@ class ActionListPresenterTest {
             val initialState = awaitItem()
             val messageEvent = aMessageEvent(
                 isMine = true,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -431,7 +468,13 @@ class ActionListPresenterTest {
             val messageEvent = aMessageEvent(
                 isMine = true,
                 threadInfo = TimelineItemThreadInfo.ThreadResponse(threadRootId = A_THREAD_ID),
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -477,7 +520,13 @@ class ActionListPresenterTest {
             val initialState = awaitItem()
             val messageEvent = aMessageEvent(
                 isMine = true,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -522,7 +571,13 @@ class ActionListPresenterTest {
             val initialState = awaitItem()
             val messageEvent = aMessageEvent(
                 isMine = true,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -889,7 +944,13 @@ class ActionListPresenterTest {
             val initialState = awaitItem()
             val messageEvent = aMessageEvent(
                 isMine = true,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -934,7 +995,13 @@ class ActionListPresenterTest {
             val initialState = awaitItem()
             val messageEvent = aMessageEvent(
                 isMine = true,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -985,7 +1052,13 @@ class ActionListPresenterTest {
             val initialState = awaitItem()
             val messageEvent = aMessageEvent(
                 isMine = true,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             initialState.eventSink.invoke(
                 ActionListEvent.ComputeForMessage(
@@ -1031,7 +1104,13 @@ class ActionListPresenterTest {
             val initialState = awaitItem()
             val messageEvent = aMessageEvent(
                 isMine = true,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE)
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                )
             )
             val redactedEvent = aMessageEvent(
                 isMine = true,
@@ -1079,7 +1158,13 @@ class ActionListPresenterTest {
                 eventId = null,
                 isMine = true,
                 canBeRepliedTo = false,
-                content = TimelineItemTextContent(body = A_MESSAGE, htmlDocument = null, isEdited = false, formattedBody = A_MESSAGE),
+                content = TimelineItemTextContent(
+                    body = A_MESSAGE,
+                    htmlDocument = null,
+                    isEdited = false,
+                    formattedBody = A_MESSAGE,
+                    formattedBodySc = MatrixBodyParseResult(A_MESSAGE),
+                ),
             )
 
             initialState.eventSink.invoke(
@@ -1549,7 +1634,6 @@ class ActionListPresenterTest {
 
     @Test
     fun `present - recentEmojis merges suggested and recent emojis`() = runTest {
-        val suggestedEmojis = persistentListOf("👍️", "👎️", "🔥", "❤️", "👏")
         val otherEmojis = (0..100).map { it.toString() }
 
         val presenter = createActionListPresenter(
@@ -1583,8 +1667,8 @@ class ActionListPresenterTest {
             val successState = awaitItem()
             assertThat(successState.target).isInstanceOf(ActionListState.Target.Success::class.java)
 
-            // Check items are deduplicated between suggested and recent emojis and we take at most 100 items
-            val expectedEmojis = (suggestedEmojis + persistentListOf(":)") + otherEmojis).take(100)
+            // SC: recent emojis come first, suggested ones only fill up when there are fewer than 100 recent ones, and at most 100 are taken
+            val expectedEmojis = (listOf("👍️", ":)", "❤️") + otherEmojis).take(100)
             assertThat((successState.target as ActionListState.Target.Success).recentEmojis)
                 .isEqualTo(expectedEmojis)
         }
@@ -1608,5 +1692,6 @@ private fun createActionListPresenter(
         timelineMode = timelineMode,
         featureFlagService = featureFlagService,
         getRecentEmojis = recentEmojis,
+        emojiSkinTones = { emojis, _ -> emojis },
     )
 }

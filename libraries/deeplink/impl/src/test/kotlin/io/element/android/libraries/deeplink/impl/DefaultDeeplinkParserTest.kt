@@ -20,7 +20,6 @@ import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_THREAD_ID
-import io.element.android.tests.testutils.assertThrowsInDebug
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import org.junit.Test
 
@@ -73,15 +72,7 @@ class DefaultDeeplinkParserTest : RobolectricTest() {
         assertThat(sut.getFromIntent(createIntent("elementx://close/@alice:server.org"))).isNull()
         // No session Id
         assertThat(sut.getFromIntent(createIntent("elementx://open"))).isNull()
-
-        assertThrowsInDebug {
-            // Invalid sessionId
-            sut.getFromIntent(createIntent("elementx://open/alice:server.org"))
-        }
-        assertThrowsInDebug {
-            // Empty sessionId
-            sut.getFromIntent(createIntent("elementx://open//"))
-        }
+        // SC: Matrix IDs aren't validated in debug builds, so invalid and empty session ids don't throw
     }
 
     private fun createIntent(uri: String): Intent {

@@ -8,12 +8,20 @@
 
 package io.element.android.features.home.impl.roomlist
 
+import chat.schildi.features.home.spaces.ScRoomListDataSource
+import chat.schildi.features.home.spaces.SpaceUnreadCountsDataSource
+import chat.schildi.lib.preferences.FakeScPreferencesStore
+import chat.schildi.lib.preferences.LocalScPreferencesStore
+import chat.schildi.lib.preferences.NotExactlyACompositionLocal
+import chat.schildi.lib.preferences.ScPreferencesStore
+import chat.schildi.lib.preferences.ScPrefs
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.features.announcement.api.Announcement
 import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.announcement.test.FakeAnnouncementService
 import io.element.android.features.home.impl.FakeDateTimeObserver
+import io.element.android.features.home.impl.aSpaceListDataSource
 import io.element.android.features.home.impl.datasource.RoomListDataSource
 import io.element.android.features.home.impl.datasource.aRoomListRoomSummaryFactory
 import io.element.android.features.home.impl.filters.RoomListFiltersState
@@ -55,6 +63,7 @@ import io.element.android.libraries.matrix.api.timeline.ReceiptType
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID_2
 import io.element.android.libraries.matrix.test.A_ROOM_ID_3
+import io.element.android.libraries.matrix.test.A_ROOM_RAW_NAME
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID_2
 import io.element.android.libraries.matrix.test.FakeMatrixClient
@@ -69,6 +78,8 @@ import io.element.android.libraries.matrix.test.roomlist.FakeRoomListService
 import io.element.android.libraries.matrix.test.sync.FakeSyncService
 import io.element.android.libraries.matrix.test.verification.FakeSessionVerificationService
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
+import io.element.android.libraries.preferences.test.FakeScAppStateStore
+import io.element.android.libraries.preferences.test.InMemoryScPreferencesStore
 import io.element.android.libraries.preferences.test.InMemorySessionPreferencesStore
 import io.element.android.libraries.push.api.battery.aBatteryOptimizationState
 import io.element.android.libraries.push.api.notifications.NotificationCleaner
@@ -93,11 +104,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import kotlin.time.Duration.Companion.seconds
 
 class RoomListPresenterTest {
+    @After
+    fun resetScPreferencesStore() {
+        LocalScPreferencesStore = NotExactlyACompositionLocal(FakeScPreferencesStore)
+    }
+
     @get:Rule
     val warmUpRule = WarmUpRule()
 
@@ -134,6 +151,9 @@ class RoomListPresenterTest {
                     numberOfUnreadMentions = 1,
                     numberOfUnreadMessages = 2,
                     timestamp = "0 TimeOrDate true",
+                    // SC: the room list summary also has the raw name and the last message's time
+                    rawRoomName = A_ROOM_RAW_NAME,
+                    lastMessageTimestamp = 0L,
                 )
             )
             assertThat(withRoomsState.contentAsRooms().seenRoomInvites).containsExactly(A_ROOM_ID, A_ROOM_ID_2, A_ROOM_ID_3)
@@ -550,7 +570,8 @@ class RoomListPresenterTest {
         )
         val roomListService = FakeRoomListService(
             createRoomListLambda = { roomList },
-            subscribeToVisibleRoomsLambda = subscribeToVisibleRoomsLambda,
+            // SC: the space unread counts also subscribe to the visible spaces, of which these tests have none
+            subscribeToVisibleRoomsLambda = { roomIds -> if (roomIds.isNotEmpty()) subscribeToVisibleRoomsLambda(roomIds) },
         )
         val matrixClient = FakeMatrixClient(
             roomListService = roomListService,
@@ -584,7 +605,8 @@ class RoomListPresenterTest {
         )
         val roomListService = FakeRoomListService(
             createRoomListLambda = { roomList },
-            subscribeToVisibleRoomsLambda = subscribeToVisibleRoomsLambda,
+            // SC: the space unread counts also subscribe to the visible spaces, of which these tests have none
+            subscribeToVisibleRoomsLambda = { roomIds -> if (roomIds.isNotEmpty()) subscribeToVisibleRoomsLambda(roomIds) },
         )
         val matrixClient = FakeMatrixClient(
             roomListService = roomListService,
@@ -771,20 +793,38 @@ class RoomListPresenterTest {
         featureFlagService: FeatureFlagService = FakeFeatureFlagService(),
         markRoomAsRead: MarkRoomAsRead? = null,
         sessionStore: SessionStore = InMemorySessionStore(),
+        // Haven: these tests are upstream's, so without SC's space navigation
+        scPreferencesStore: ScPreferencesStore = InMemoryScPreferencesStore(mapOf(ScPrefs.SPACE_NAV to false)),
     ) = RoomListPresenter(
         client = client,
         leaveRoomPresenter = { leaveRoomState },
-        roomListDataSource = RoomListDataSource(
-            roomListService = client.roomListService,
-            roomListRoomSummaryFactory = aRoomListRoomSummaryFactory(
-                dateFormatter = dateFormatter,
-                roomLatestEventFormatter = roomLatestEventFormatter,
+        scPreferencesStore = scPreferencesStore,
+        scAppStateStore = FakeScAppStateStore(),
+        scRoomListDataSource = ScRoomListDataSource(
+            scPreferencesStore = scPreferencesStore,
+            roomListDataSource = RoomListDataSource(
+                roomListService = client.roomListService,
+                roomListRoomSummaryFactory = aRoomListRoomSummaryFactory(
+                    dateFormatter = dateFormatter,
+                    roomLatestEventFormatter = roomLatestEventFormatter,
+                ),
+                coroutineDispatchers = testCoroutineDispatchers(),
+                notificationSettingsService = client.notificationSettingsService,
+                scPreferencesStore = scPreferencesStore,
+                sessionCoroutineScope = backgroundScope,
+                dateTimeObserver = FakeDateTimeObserver(),
+                analyticsService = FakeAnalyticsService(),
             ),
-            coroutineDispatchers = testCoroutineDispatchers(),
-            notificationSettingsService = client.notificationSettingsService,
-            sessionCoroutineScope = backgroundScope,
-            dateTimeObserver = FakeDateTimeObserver(),
-            analyticsService = FakeAnalyticsService(),
+            seenInvitesStore = seenInvitesStore,
+        ),
+        spaceListDataSource = aSpaceListDataSource(
+            client = client,
+            scPreferencesStore = scPreferencesStore,
+        ),
+        spaceUnreadCountsDataSource = SpaceUnreadCountsDataSource(
+            scPreferencesStore = scPreferencesStore,
+            roomListService = client.roomListService,
+            seenInvitesStore = seenInvitesStore,
         ),
         searchPresenter = searchPresenter,
         globalSearchPresenter = { aGlobalSearchState() },
@@ -804,5 +844,7 @@ class RoomListPresenterTest {
         coldStartWatcher = FakeAnalyticsColdStartWatcher(),
         featureFlagService = featureFlagService,
         sessionStore = sessionStore,
-    )
+    ).also {
+        LocalScPreferencesStore = NotExactlyACompositionLocal(scPreferencesStore)
+    }
 }

@@ -694,6 +694,8 @@ class JoinRoomPresenterTest {
                 fakeKnockRoom.lambda = knockRoomFailure
                 state.eventSink(JoinRoomEvent.KnockRoom)
             }
+            // Haven: the screen remembers the knock (to accept the invite it leads to), which redraws it once
+            skipItems(1)
 
             assertThat(awaitItem().knockAction).isEqualTo(AsyncAction.Loading)
             awaitItem().also { state ->
@@ -1100,6 +1102,8 @@ class JoinRoomPresenterTest {
                     )
                 )
             }
+            // Haven: the screen remembers the knock (to accept the invite it leads to), which redraws it once
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -1288,6 +1292,8 @@ internal fun createJoinRoomPresenter(
     serverNames: List<String> = emptyList(),
     trigger: JoinedRoom.Trigger = JoinedRoom.Trigger.Invite,
     matrixClient: MatrixClient = FakeMatrixClient(
+        // Haven: the presenter looks up the room's preview for its profile/group wording
+        getNotJoinedRoomResult = { _, _ -> Result.failure(AN_EXCEPTION) },
         spaceService = FakeSpaceService(
             spaceRoomListResult = { FakeSpaceRoomList() },
         ),

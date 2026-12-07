@@ -163,7 +163,8 @@ class RoomDetailsViewTest : RobolectricTest() {
         }
     }
 
-    @Config(qualifiers = "h1024dp")
+    // Haven: taller, as Haven adds room widgets and emoji & stickers items above
+    @Config(qualifiers = "h1500dp")
     @Test
     fun `click on security and privacy invokes expected callback`() = runAndroidComposeUiTest {
         ensureCalledOnce { callback ->
@@ -270,7 +271,8 @@ class RoomDetailsViewTest : RobolectricTest() {
         eventsRecorder.assertSingle(RoomDetailsEvent.UnmuteNotification)
     }
 
-    @Config(qualifiers = "h1024dp")
+    // Haven: taller, as Haven adds room widgets and emoji & stickers items above
+    @Config(qualifiers = "h1500dp")
     @Test
     fun `click on favorite emit expected Event`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<RoomDetailsEvent>()

@@ -16,6 +16,7 @@ import app.cash.molecule.RecompositionMode
 import app.cash.molecule.moleculeFlow
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Composer
 import im.vector.app.features.analytics.plan.Interaction
@@ -38,6 +39,7 @@ import io.element.android.libraries.emoji.api.picker.EmojiPickerPresenter
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.emoji.api.recentemojis.EmptyGetRecentEmojis
 import io.element.android.libraries.emoji.test.FakeEmojiPickerState
+import io.element.android.libraries.emoji.test.FakeImagePackService
 import io.element.android.libraries.emoji.test.fakeEmojiPickerPresenter
 import io.element.android.libraries.emoji.test.fakeEmojiPickerPresenterFactory
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -1377,6 +1379,8 @@ class MessageComposerPresenterTest : RobolectricTest() {
                 roomAliases = emptyList(),
                 hasAtRoomMention = false
             )
+            // Haven: a blank reply isn't sent, and the composer was cleared by the first send
+            initialState.textEditorState.setHtml(A_MESSAGE)
 
             initialState.eventSink(MessageComposerEvent.SendMessage)
             advanceUntilIdle()
@@ -1795,6 +1799,7 @@ class MessageComposerPresenterTest : RobolectricTest() {
             room = room,
             liveTimeline = timeline,
             roomCoroutineScope = backgroundScope,
+            scPreferencesStore = PreviewScPreferencesStore,
             dispatchers = testCoroutineDispatchers(),
         ),
         draftService = draftService,
@@ -1811,6 +1816,9 @@ class MessageComposerPresenterTest : RobolectricTest() {
         emojiPickerPresenterFactory = fakeEmojiPickerPresenterFactory(emojiPickerPresenter),
         getRecentEmojis = EmptyGetRecentEmojis,
         addRecentEmoji = addRecentEmoji,
+        imagePackService = FakeImagePackService(),
+        havenMarkdown = { null },
+        scPreferencesStore = PreviewScPreferencesStore,
     ).apply {
         isTesting = true
         showTextFormatting = isRichTextEditorEnabled

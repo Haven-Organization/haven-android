@@ -8,6 +8,7 @@
 
 package io.element.android.features.rageshake.impl.reporter
 
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.appconfig.RageshakeConfig
 import io.element.android.features.rageshake.api.logs.ApplicationInfoLogger
@@ -29,6 +30,7 @@ import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.libraries.matrix.test.notificationsettings.FakeNotificationSettingsService
 import io.element.android.libraries.matrix.test.tracing.FakeTracingService
 import io.element.android.libraries.network.useragent.DefaultUserAgentProvider
+import io.element.android.libraries.preferences.test.FakeScAppStateStore
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.libraries.sessionstorage.test.InMemorySessionStore
 import io.element.android.libraries.sessionstorage.test.aSessionData
@@ -319,17 +321,18 @@ class DefaultBugReporterTest : RobolectricTest() {
                 .setResponseCode(200)
         )
         server.start()
-        val hugeCrashCallStack = "a".repeat(RageshakeConfig.MAX_DESCRIPTION_SIZE * 2)
+        // SC only sends the first 5000 characters of the crash call stack, so make the description itself too long
+        val hugeDescription = "a bug occurred" + "a".repeat(RageshakeConfig.MAX_DESCRIPTION_SIZE * 2)
         val sut = createDefaultBugReporter(
             server = server,
-            crashDataStore = FakeCrashDataStore(hugeCrashCallStack, true),
+            crashDataStore = FakeCrashDataStore("I did crash", true),
         )
 
         sut.sendBugReport(
             withDevicesLogs = true,
             withCrashLogs = true,
             withScreenshot = true,
-            problemDescription = "a bug occurred",
+            problemDescription = hugeDescription,
             canContact = true,
             listener = NoopBugReporterListener(),
         )
@@ -539,6 +542,8 @@ class DefaultBugReporterTest : RobolectricTest() {
             sessionStore = sessionStore,
             buildMeta = buildMeta,
             bugReporterUrlProvider = { flowOf(server.url("/")) },
+            scAppStateStore = FakeScAppStateStore(),
+            scPreferencesStore = PreviewScPreferencesStore,
             sdkMetadata = FakeSdkMetadata("123456789"),
             matrixClientProvider = matrixClientProvider,
             logFolderProvider = logFolderProvider,
@@ -548,7 +553,8 @@ class DefaultBugReporterTest : RobolectricTest() {
     }
 
     companion object {
-        private const val EXPECTED_NUMBER_OF_PROGRESS_VALUE = 18
+        // SC adds 18 more form parts (settings, push and device details), each reporting progress
+        private const val EXPECTED_NUMBER_OF_PROGRESS_VALUE = 36
         private const val GITHUB_MAX_ISSUE_BODY_SIZE = 65_536
         private const val TRUNCATION_MARKER_MAX_SIZE = 200
     }

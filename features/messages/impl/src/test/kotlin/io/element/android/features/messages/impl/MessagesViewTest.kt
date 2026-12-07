@@ -31,6 +31,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
+import chat.schildi.lib.preferences.FakeScPreferencesStore
+import chat.schildi.lib.preferences.LocalScPreferencesStore
+import chat.schildi.lib.preferences.NotExactlyACompositionLocal
+import chat.schildi.lib.preferences.ScPrefs
 import io.element.android.emojibasebindings.Emoji
 import io.element.android.emojibasebindings.EmojibaseCategory
 import io.element.android.features.messages.impl.actionlist.ActionListEvent
@@ -64,6 +68,7 @@ import io.element.android.features.messages.impl.timeline.sendfailure.SendFailur
 import io.element.android.features.roomcall.api.aStandByCallState
 import io.element.android.libraries.emoji.impl.picker.DefaultEmojiPickerRenderer
 import io.element.android.libraries.emoji.impl.picker.anEmojiPickerState
+import io.element.android.libraries.emoji.test.FakeImagePackService
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.tombstone.SuccessorRoom
@@ -72,6 +77,7 @@ import io.element.android.libraries.matrix.api.timeline.item.event.getAvatarUrl
 import io.element.android.libraries.matrix.api.timeline.item.event.getDisplayName
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
+import io.element.android.libraries.preferences.test.InMemoryScPreferencesStore
 import io.element.android.libraries.testtags.TestTags
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.EnsureCalledOnceWithTwoParamsAndResult
@@ -92,11 +98,17 @@ import io.element.android.tests.testutils.setSafeContent
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
+import org.junit.After
 import org.junit.Test
 import org.robolectric.annotation.Config
 import kotlin.time.Duration.Companion.milliseconds
 
 class MessagesViewTest : RobolectricTest() {
+    @After
+    fun resetScPreferencesStore() {
+        LocalScPreferencesStore = NotExactlyACompositionLocal(FakeScPreferencesStore)
+    }
+
     @Test
     fun `clicking on back invoke expected callback`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<MessagesEvent>(expectEvents = false)
@@ -830,7 +842,16 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
     onThreadsListClicked: () -> Unit = EnsureNeverCalled(),
     knockRequestsBannerView: @Composable () -> Unit = {},
 ) {
-    val emojiPickerRenderer = DefaultEmojiPickerRenderer()
+    val emojiPickerRenderer = DefaultEmojiPickerRenderer(imagePackService = FakeImagePackService())
+    // Haven: these tests are upstream's, so the call buttons and the pinned messages banner are shown as upstream does
+    LocalScPreferencesStore = NotExactlyACompositionLocal(
+        InMemoryScPreferencesStore(
+            mapOf(
+                ScPrefs.HIDE_CALL_TOOLBAR_ACTION to false,
+                ScPrefs.PINNED_MESSAGE_OVERLAY to true,
+            )
+        )
+    )
     setSafeContent {
         // Cannot use the RichTextEditor, so simulate a LocalInspectionMode
         CompositionLocalProvider(LocalInspectionMode provides true) {
@@ -852,6 +873,9 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
                         state = state.customReactionState,
                         onSelectEmoji = { uniqueId, emoji ->
                             state.eventSink(MessagesEvent.ToggleReaction(emoji.unicode, uniqueId))
+                        },
+                        onSelectCustomEmoji = { uniqueId, emoji ->
+                            state.eventSink(MessagesEvent.ToggleReaction(emoji, uniqueId))
                         },
                         emojiPickerRenderer = emojiPickerRenderer,
                     )

@@ -18,7 +18,9 @@ import io.element.android.features.rageshake.impl.screenshot.A_SCREENSHOT_URI
 import io.element.android.features.rageshake.impl.screenshot.FakeScreenshotHolder
 import io.element.android.features.rageshake.impl.screenshot.ScreenshotHolder
 import io.element.android.libraries.architecture.AsyncAction
+import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.matrix.test.A_FAILURE_REASON
+import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import io.element.android.tests.testutils.test
@@ -211,7 +213,8 @@ class BugReportPresenterTest {
 
     @Test
     fun `present - send failure description too short`() = runTest {
-        val presenter = createPresenter()
+        // SC: internal (debuggable) builds accept descriptions of 3 characters
+        val presenter = createPresenter(buildMeta = aBuildMeta(isDebuggable = false))
         presenter.test {
             // Skip the item emitted before canIncludeLogs is known
             skipItems(1)
@@ -312,10 +315,12 @@ internal fun TestScope.createPresenter(
     crashDataStore: CrashDataStore = FakeCrashDataStore(),
     screenshotHolder: ScreenshotHolder = FakeScreenshotHolder(),
     canIncludeLogsProvider: CanIncludeLogsProvider = CanIncludeLogsProvider { flowOf(true) },
+    buildMeta: BuildMeta = aBuildMeta(),
 ) = BugReportPresenter(
     bugReporter = bugReporter,
     crashDataStore = crashDataStore,
     screenshotHolder = screenshotHolder,
     canIncludeLogsProvider = canIncludeLogsProvider,
     appCoroutineScope = this,
+    buildMeta = buildMeta,
 )

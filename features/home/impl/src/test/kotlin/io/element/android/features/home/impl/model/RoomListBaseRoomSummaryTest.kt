@@ -8,6 +8,7 @@
 
 package io.element.android.features.home.impl.model
 
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
@@ -25,7 +26,7 @@ class RoomListBaseRoomSummaryTest {
             isMarkedUnread = false,
         )
         assertThat(sut.isHighlighted).isFalse()
-        assertThat(sut.hasNewContent).isFalse()
+        assertThat(sut.hasNewContent(PreviewScPreferencesStore)).isFalse()
     }
 
     @Test
@@ -34,7 +35,7 @@ class RoomListBaseRoomSummaryTest {
             userDefinedNotificationMode = RoomNotificationMode.MUTE,
         )
         assertThat(sut.isHighlighted).isFalse()
-        assertThat(sut.hasNewContent).isFalse()
+        assertThat(sut.hasNewContent(PreviewScPreferencesStore)).isFalse()
     }
 
     @Test
@@ -44,7 +45,7 @@ class RoomListBaseRoomSummaryTest {
             userDefinedNotificationMode = RoomNotificationMode.MUTE,
         )
         assertThat(sut.isHighlighted).isTrue()
-        assertThat(sut.hasNewContent).isTrue()
+        assertThat(sut.hasNewContent(PreviewScPreferencesStore)).isTrue()
     }
 
     @Test
@@ -54,7 +55,7 @@ class RoomListBaseRoomSummaryTest {
             userDefinedNotificationMode = RoomNotificationMode.MUTE,
         )
         assertThat(sut.isHighlighted).isFalse()
-        assertThat(sut.hasNewContent).isTrue()
+        assertThat(sut.hasNewContent(PreviewScPreferencesStore)).isTrue()
     }
 
     @Test
@@ -63,16 +64,17 @@ class RoomListBaseRoomSummaryTest {
             isMarkedUnread = true,
         )
         assertThat(sut.isHighlighted).isTrue()
-        assertThat(sut.hasNewContent).isTrue()
+        assertThat(sut.hasNewContent(PreviewScPreferencesStore)).isTrue()
     }
 
     @Test
-    fun `when display type is invite then isHighlighted and hasNewContent are false`() {
+    fun `when display type is invite then isHighlighted is false and hasNewContent is true`() {
         val sut = createRoomListRoomSummary(
             displayType = RoomSummaryDisplayType.INVITE,
         )
         assertThat(sut.isHighlighted).isFalse()
-        assertThat(sut.hasNewContent).isFalse()
+        // SC: invites count as new content, so they stand out in the room list
+        assertThat(sut.hasNewContent(PreviewScPreferencesStore)).isTrue()
     }
 }
 
@@ -89,6 +91,9 @@ internal fun createRoomListRoomSummary(
     isTombstoned: Boolean = false,
     isSpace: Boolean = false,
     dmUserStatus: DisplayedStatus? = null,
+    // SC
+    rawRoomName: String? = null,
+    lastMessageTimestamp: Long? = null,
 ) = RoomListRoomSummary(
     id = A_ROOM_ID.value,
     roomId = A_ROOM_ID,
@@ -113,4 +118,6 @@ internal fun createRoomListRoomSummary(
     isTombstoned = isTombstoned,
     isSpace = isSpace,
     dmUserStatus = dmUserStatus,
+    rawRoomName = rawRoomName,
+    lastMessageTimestamp = lastMessageTimestamp,
 )
