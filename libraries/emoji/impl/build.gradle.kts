@@ -42,5 +42,6 @@ dependencies {
     implementation(libs.network.okhttp)
 
     testImplementation(projects.libraries.matrix.test)
+    testImplementation(libs.network.mockwebserver) // Haven: the image packs' requests
     testCommonDependencies(libs, includeTestComposeView = true)
 }
