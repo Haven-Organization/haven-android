@@ -1,6 +1,8 @@
 name: Release
 
-# Builds, signs and publishes the Haven Android APKs when a version tag (v*) is pushed.
+# Builds, signs and publishes the Haven Android APKs when a version tag is pushed: haven-android-v<ours>+element-x.<Element X's>,
+# like Synaxis's tags (e.g. haven-android-v0.4.0+element-x.26.12.0). A tag of its own, as Element X's old tags (v0.1.0 to
+# v0.7.x) come with every upstream fetch.
 #
 # Security model (see docs/haven-release.md):
 # - The signing key and passwords are secrets of the protected "release" environment only, never repository secrets.
@@ -10,7 +12,7 @@ name: Release
 
 on:
   push:
-    tags: [ 'v*' ]
+    tags: [ 'haven-android-v*' ]
 
 permissions: {}
 
@@ -45,11 +47,15 @@ jobs:
 
       - name: Check the tag matches the app version
         run: |
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${GITHUB_REF_NAME#haven-android-v}"
           versionName=$(grep -m1 -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          echo "Tag: ${tag}, versionName: ${versionName}"
-          if [[ "${versionName}" != "${tag}" && "${versionName}" != "${tag}-"* ]]; then
-            echo "::error::Tag v${tag} does not match versionName ${versionName} in app/build.gradle.kts"
+          echo "Tag: ${GITHUB_REF_NAME}, versionName: ${versionName}"
+          if [[ ! "${tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+element-x\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} isn't haven-android-vX.Y.Z+element-x.A.B.C"
+            exit 1
+          fi
+          if [[ "${versionName}" != "${tag}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match versionName ${versionName} in app/build.gradle.kts"
             exit 1
           fi
 
@@ -97,7 +103,9 @@ jobs:
       - name: Verify signatures and collect APKs
         run: |
           apksigner="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)/apksigner"
-          version="${GITHUB_REF_NAME#v}"
+          # Our own version, without Element X's
+          full="${GITHUB_REF_NAME#haven-android-v}"
+          version="${full%%+*}"
           mkdir -p dist
           for abi in arm64-v8a armeabi-v7a x86_64; do
             src="app/build/outputs/apk/fdroidScDefault/release/app-fdroid-sc-default-${abi}-release.apk"
@@ -118,8 +126,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          full="${TAG#haven-android-v}"
+          version="${full%%+*}"
+          upstream="${full#*+element-x.}"
           cat > notes.md <<EOF
-          Haven Android ${TAG#v}, based on Element X Android and SchildiChat Next.
+          Haven Android ${version}, based on Element X Android ${upstream} and SchildiChat Next.
 
           ## Changelog
           Changelog to come.
@@ -130,4 +141,4 @@ jobs:
           APKs are signed with the Haven release key. Certificate SHA-256:
           \`${HAVEN_RELEASE_CERT_SHA256}\`
           EOF
-          gh release create "${TAG}" dist/* --repo "${GITHUB_REPOSITORY}" --title "Haven Android ${TAG#v}" --notes-file notes.md --verify-tag --draft
+          gh release create "${TAG}" dist/* --repo "${GITHUB_REPOSITORY}" --title "Haven Android ${version} (Element X ${upstream})" --notes-file notes.md --verify-tag --draft

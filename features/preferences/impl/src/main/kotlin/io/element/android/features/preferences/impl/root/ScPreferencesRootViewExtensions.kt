@@ -10,7 +10,8 @@ import io.element.android.libraries.core.meta.isGplayBuild
 import io.element.android.libraries.matrix.api.core.DeviceId
 
 private fun String.removeUpstreamVersionString(): String {
-    val index = indexOf("-ex_")
+    // Haven: "0.4.0+element-x.26.12.0" (SchildiChat's was "0.11.9-ex_26_11_1")
+    val index = indexOf('+').takeIf { it > 0 } ?: indexOf("-ex_")
     return if (index > 0) {
         substring(0, index)
     } else {
