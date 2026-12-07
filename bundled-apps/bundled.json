@@ -72,7 +72,9 @@
                     ],
                     "instances": [
                         "fosstodon.org",
-                        "mas.to"
+                        "techhub.social",
+                        "mastodon.gamedev.place",
+                        "photog.social"
                     ]
                 }
             }
