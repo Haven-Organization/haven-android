@@ -94,7 +94,7 @@ jobs:
               graph.allTasks.findAll { it.name.startsWith("lintVital") }.each { it.enabled = false }
           }
           EOF2
-          ./gradlew assembleFdroidScDefaultRelease --stacktrace --no-daemon --no-configuration-cache --init-script "${RUNNER_TEMP}/skip-lint.gradle"
+          ./gradlew assembleFdroidScDefaultRelease --stacktrace --no-daemon --no-configuration-cache -Dorg.gradle.unsafe.isolated-projects=false --init-script "${RUNNER_TEMP}/skip-lint.gradle"
 
       - name: Delete the signing keystore
         if: ${{ always() }}
