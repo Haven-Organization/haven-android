@@ -29,10 +29,12 @@ class PosthogEndpointConfigProvider(
             }
         } else if (buildMeta.isElement()) {
             when (buildMeta.buildType) {
+                BuildType.RELEASE_SC,
                 BuildType.RELEASE -> PosthogEndpointConfig(
                     host = "https://posthog.element.io",
                     apiKey = "phc_Jzsm6DTm6V2705zeU5dcNvQDlonOR68XvX2sh1sEOHO",
                 )
+                BuildType.DEBUG_SC,
                 BuildType.NIGHTLY,
                 BuildType.DEBUG -> PosthogEndpointConfig(
                     host = "https://posthog.element.dev",
