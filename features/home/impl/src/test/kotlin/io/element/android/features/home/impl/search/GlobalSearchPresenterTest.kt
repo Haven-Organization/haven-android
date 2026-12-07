@@ -9,6 +9,7 @@
 
 package io.element.android.features.home.impl.search
 
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.home.impl.datasource.aRoomListRoomSummaryFactory
 import io.element.android.features.home.impl.search.history.FakeSearchHistoryStore
@@ -493,6 +494,7 @@ private fun TestScope.createGlobalSearchPresenter(
                     coroutineScope = coroutineScope,
                     roomListService = roomListService,
                     coroutineDispatchers = testCoroutineDispatchers(),
+                    scPreferencesStore = PreviewScPreferencesStore,
                     roomSummaryFactory = aRoomListRoomSummaryFactory(),
                 )
             }

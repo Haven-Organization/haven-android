@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.matrix.impl
 
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.enterprise.test.FakeClientBuilderEnterpriseHook
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
@@ -39,6 +40,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import org.junit.Test
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientDelegate
@@ -151,6 +153,7 @@ private fun TestScope.createRustMatrixClientInnerFactory(
         isMessageSearchAvailable = isMessageSearchAvailable,
         sessionDelegate = sessionDelegate,
         sessionStore = sessionStore,
+        scPreferencesStore = PreviewScPreferencesStore,
         appCoroutineScope = backgroundScope,
         dispatchers = testCoroutineDispatchers(),
         clock = FakeSystemClock(),
@@ -169,5 +172,6 @@ private fun TestScope.createRustMatrixClientInnerFactory(
                 workManagerScheduler = workManagerScheduler,
             )
         },
+        okHttpClient = { OkHttpClient() },
     )
 }

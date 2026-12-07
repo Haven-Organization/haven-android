@@ -328,6 +328,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setRoomListView(
                 showMultiAccountAnnouncement = showMultiAccountAnnouncement,
                 eventSink = homeEventSink,
             ),
+            matrixClient = null,
             onRoomClick = { roomId, _ -> onRoomClick(roomId) },
             onSettingsClick = onSettingsClick,
             onAddAccountClick = onAddAccountClick,

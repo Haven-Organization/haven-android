@@ -137,6 +137,8 @@ class RoomListContextMenuTest : RobolectricTest() {
         setSafeContent {
             RoomListContextMenu(
                 contextMenu = contextMenu,
+                roomListState = aRoomListState(),
+                matrixClient = null,
                 canReportRoom = canReportRoom,
                 onRoomSettingsClick = onRoomSettingsClick,
                 onReportRoomClick = onReportRoomClick,

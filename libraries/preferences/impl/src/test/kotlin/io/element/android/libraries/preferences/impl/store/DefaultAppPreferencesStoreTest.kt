@@ -9,6 +9,7 @@ package io.element.android.libraries.preferences.impl.store
 
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.core.meta.BuildMeta
+import io.element.android.libraries.core.meta.ScBuildMeta
 import io.element.android.libraries.core.meta.BuildType
 import io.element.android.libraries.preferences.api.store.MessageTextSize
 import io.element.android.libraries.preferences.test.FakePreferenceDataStoreFactory
@@ -18,6 +19,7 @@ import org.junit.Test
 
 class DefaultAppPreferencesStoreTest {
     private val buildMeta = BuildMeta(
+        scBuildMeta = ScBuildMeta("1.2.3", "ex0", null),
         buildType = BuildType.DEBUG,
         isDebuggable = true,
         applicationName = "Element X",

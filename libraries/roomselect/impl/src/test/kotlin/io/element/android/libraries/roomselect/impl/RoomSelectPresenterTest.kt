@@ -688,11 +688,13 @@ internal fun TestScope.createRoomSelectPresenter(
         Result.success(FakeMatrixClient(sessionId = sessionId, roomListService = roomListService))
     },
     navigator: RoomSelectNavigator = RoomSelectNavigator { lambdaError() },
+    preselectedRoomId: RoomId? = null,
 ) = RoomSelectPresenter(
     initialSessionId = initialSessionId,
     mode = mode,
     maxNumberOfRooms = maxNumberOfRooms,
     navigator = navigator,
+    preselectedRoomId = preselectedRoomId,
     dataSourceFactory = object : RoomSelectSearchDataSource.Factory {
         override fun create(
             coroutineScope: CoroutineScope,

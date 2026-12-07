@@ -23,7 +23,10 @@ import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class) // Haven: SC message formatting and presenter code need Android
 class ThreadsListPresenterTest {
     @Test
     fun `present - initial state`() = runTest {

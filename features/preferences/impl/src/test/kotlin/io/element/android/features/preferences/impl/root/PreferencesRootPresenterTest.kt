@@ -401,6 +401,7 @@ class PreferencesRootPresenterTest {
         locationService: LocationService = FakeLocationService(isServiceAvailable = true),
         matrixClientProvider: MatrixClientProvider = FakeMatrixClientProvider(),
     ) = PreferencesRootPresenter(
+        buildMeta = aBuildMeta(),
         matrixClient = matrixClient,
         analyticsService = FakeAnalyticsService(),
         versionFormatter = FakeVersionFormatter(),

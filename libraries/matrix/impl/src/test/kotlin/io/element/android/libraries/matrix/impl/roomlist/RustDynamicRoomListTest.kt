@@ -28,7 +28,7 @@ class RustDynamicRoomListTest {
         sut.updateFilter(RoomListFilter.NormalizedMatchRoomName("query"))
         val controller = FakeFfiRoomListDynamicEntriesController()
         sut.onControllerCreated(controller, initialFilter = RoomListFilter.all())
-        assertThat(controller.filters).containsExactly(RoomListFilterMapper.toRustFilter(RoomListFilter.NormalizedMatchRoomName("query")))
+        assertThat(controller.filters).containsExactly(RoomListFilterMapper.toRustFilter(RoomListFilter.NormalizedMatchRoomName("query"), isSpaceList = false))
     }
 
     @Test
@@ -45,7 +45,7 @@ class RustDynamicRoomListTest {
         val controller = FakeFfiRoomListDynamicEntriesController()
         sut.onControllerCreated(controller, initialFilter = RoomListFilter.all())
         sut.updateFilter(RoomListFilter.NormalizedMatchRoomName("query"))
-        assertThat(controller.filters).containsExactly(RoomListFilterMapper.toRustFilter(RoomListFilter.NormalizedMatchRoomName("query")))
+        assertThat(controller.filters).containsExactly(RoomListFilterMapper.toRustFilter(RoomListFilter.NormalizedMatchRoomName("query"), isSpaceList = false))
     }
 
     private fun TestScope.createRustDynamicRoomList(): RustDynamicRoomList {

@@ -59,6 +59,7 @@ class DefaultRoomDetailsEntryPointTest {
                 knockRequestsListEntryPoint = FakeKnockRequestsListEntryPoint(),
                 mediaViewerEntryPoint = FakeMediaViewerEntryPoint(),
                 mediaGalleryEntryPoint = FakeMediaGalleryEntryPoint(),
+                widgetsEntryPoint = FakeWidgetsEntryPoint(),
                 outgoingVerificationEntryPoint = FakeOutgoingVerificationEntryPoint(),
                 reportRoomEntryPoint = FakeReportRoomEntryPoint(),
                 changeRoomMemberRolesEntryPoint = FakeChangeRoomMemberRolesEntryPoint(),

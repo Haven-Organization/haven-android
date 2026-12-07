@@ -10,6 +10,7 @@
 
 package io.element.android.libraries.matrix.impl
 
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.core.data.bytes
 import io.element.android.libraries.core.extensions.runCatchingExceptions
@@ -49,6 +50,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -592,6 +594,7 @@ class RustMatrixClientTest {
         innerClient = client,
         sessionPaths = sessionPaths,
         sessionStore = sessionStore,
+        scPreferencesStore = PreviewScPreferencesStore,
         appCoroutineScope = backgroundScope,
         sessionDelegate = aRustClientSessionDelegate(
             sessionStore = sessionStore,
@@ -617,5 +620,6 @@ class RustMatrixClientTest {
                 workManagerScheduler = FakeWorkManagerScheduler(submitLambda = {}, cancelLambda = { _, _ -> }),
             )
         },
+        okHttpClient = { OkHttpClient() },
     )
 }

@@ -39,6 +39,7 @@ import io.element.android.libraries.matrix.ui.messages.RoomNamesCache
 import io.element.android.libraries.mediaviewer.test.FakeMediaViewerEntryPoint
 import io.element.android.libraries.textcomposer.mentions.MentionSpanTheme
 import io.element.android.libraries.textcomposer.mentions.MentionSpanUpdater
+import io.element.android.libraries.textcomposer.mentions.NoMentionPillProfiles
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.tests.testutils.lambda.lambdaError
 import io.element.android.tests.testutils.node.TestParentNode
@@ -82,6 +83,8 @@ class DefaultMessagesEntryPointTest {
                     override fun rememberMentionSpans(text: CharSequence) = text
                 },
                 mentionSpanTheme = MentionSpanTheme(A_USER_ID),
+                mentionPillProfiles = NoMentionPillProfiles,
+                widgetsEntryPoint = mockk(),
                 pinnedEventsTimelineProvider = createPinnedEventsTimelineProvider(),
                 timelineController = createTimelineController(),
                 knockRequestsListEntryPoint = FakeKnockRequestsListEntryPoint(),

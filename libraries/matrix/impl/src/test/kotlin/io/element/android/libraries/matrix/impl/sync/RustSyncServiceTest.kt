@@ -7,6 +7,7 @@
 
 package io.element.android.libraries.matrix.impl.sync
 
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.impl.fixtures.fakes.FakeFfiSyncService
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -22,7 +23,12 @@ class RustSyncServiceTest {
             stop = { calls.add("stop") },
             destroy = { calls.add("destroy") },
         )
-        val service = RustSyncService(inner, StandardTestDispatcher(testScheduler), backgroundScope)
+        val service = RustSyncService(
+            inner = inner,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scPreferencesStore = PreviewScPreferencesStore,
+            sessionCoroutineScope = backgroundScope,
+        )
 
         assertThat(service.startSync().isSuccess).isTrue()
         assertThat(service.stopSync().isSuccess).isTrue()
@@ -49,7 +55,12 @@ class RustSyncServiceTest {
             },
             destroy = { destroyCalls++ },
         )
-        val service = RustSyncService(inner, StandardTestDispatcher(testScheduler), backgroundScope)
+        val service = RustSyncService(
+            inner = inner,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scPreferencesStore = PreviewScPreferencesStore,
+            sessionCoroutineScope = backgroundScope,
+        )
 
         val result = service.stopSync()
         assertThat(result.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)

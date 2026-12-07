@@ -322,6 +322,7 @@ internal fun TestScope.createHomePresenter(
     snackbarDispatcher = snackbarDispatcher,
     indicatorService = indicatorService,
     roomListPresenter = { aRoomListState() },
+    spaceListDataSource = aSpaceListDataSource(client = client),
     homeSpacesPresenter = homeSpacesPresenter,
     rageshakeFeatureAvailability = rageshakeFeatureAvailability,
     sessionStore = sessionStore,

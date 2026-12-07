@@ -8,6 +8,7 @@
 package io.element.android.libraries.matrix.impl.roomlist
 
 import app.cash.turbine.test
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.roomlist.RoomListService
 import io.element.android.libraries.matrix.impl.fixtures.fakes.FakeFfiRoomListService
@@ -21,7 +22,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.matrix.rustcomponents.sdk.RoomListServiceSyncIndicator
-import org.matrix.rustcomponents.sdk.RoomListService as RustRoomListService
+import org.matrix.rustcomponents.sdk.RoomListService as InnerRustRoomListService
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RustBaseRoomListServiceTest {
@@ -44,7 +45,7 @@ class RustBaseRoomListServiceTest {
 }
 
 private fun TestScope.createRustRoomListService(
-    roomListService: RustRoomListService = FakeFfiRoomListService(),
+    roomListService: InnerRustRoomListService = FakeFfiRoomListService(),
 ) = RustRoomListService(
     innerRoomListService = roomListService,
     sessionDispatcher = StandardTestDispatcher(testScheduler),
@@ -56,5 +57,6 @@ private fun TestScope.createRustRoomListService(
         roomListService = roomListService,
         dispatchers = testCoroutineDispatchers(),
     ),
+    scPreferencesStore = PreviewScPreferencesStore,
     sessionCoroutineScope = backgroundScope,
 )

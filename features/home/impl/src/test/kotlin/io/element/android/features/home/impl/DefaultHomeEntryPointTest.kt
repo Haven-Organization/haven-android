@@ -21,6 +21,7 @@ import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.tests.testutils.lambda.lambdaError
 import io.element.android.tests.testutils.node.TestParentNode
 import io.element.android.tests.testutils.robolectric.RobolectricTest
+import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -42,6 +43,7 @@ class DefaultHomeEntryPointTest : RobolectricTest() {
                 changeRoomMemberRolesEntryPoint = { _, _, _, _ -> lambdaError() },
                 leaveRoomRenderer = { _, _, _ -> lambdaError() },
                 sessionCoroutineScope = backgroundScope,
+                havenAppsService = mockk(),
             )
         }
         val callback = object : HomeEntryPoint.Callback {

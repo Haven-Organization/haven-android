@@ -10,7 +10,10 @@
 
 package io.element.android.features.messages.impl
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.Lifecycle
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.PinUnpinAction
 import io.element.android.features.location.test.FakeActiveLiveLocationShareManager
@@ -29,6 +32,7 @@ import io.element.android.features.messages.impl.pinned.banner.aLoadedPinnedMess
 import io.element.android.features.messages.impl.threads.list.aThreadListItem
 import io.element.android.features.messages.impl.timeline.FakeMarkAsFullyRead
 import io.element.android.features.messages.impl.timeline.MarkAsFullyRead
+import io.element.android.features.messages.impl.timeline.ScReadState
 import io.element.android.features.messages.impl.timeline.SelectionAction
 import io.element.android.features.messages.impl.timeline.SelectionState
 import io.element.android.features.messages.impl.timeline.TimelineController
@@ -105,6 +109,7 @@ import io.element.android.libraries.matrix.test.room.threads.FakeThreadsListServ
 import io.element.android.libraries.matrix.test.timeline.FakeTimeline
 import io.element.android.libraries.matrix.test.timeline.aTimelineItemDebugInfo
 import io.element.android.libraries.matrix.ui.messages.reply.InReplyToDetails
+import io.element.android.libraries.preferences.test.InMemorySessionPreferencesStore
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.textcomposer.model.TextEditorState
 import io.element.android.libraries.textcomposer.model.aTextEditorStateMarkdown
@@ -411,6 +416,7 @@ class MessagesPresenterTest {
                     fileSize = 4 * 1024 * 1024L,
                     caption = null,
                     formattedCaption = null,
+                    formattedCaptionSc = null,
                     isEdited = false,
                     mediaSource = MediaSource(AN_AVATAR_URL),
                     thumbnailSource = null,
@@ -452,6 +458,7 @@ class MessagesPresenterTest {
                     fileSize = 50 * 1024 * 1024L,
                     caption = null,
                     formattedCaption = null,
+                    formattedCaptionSc = null,
                     isEdited = false,
                     duration = 10.milliseconds,
                     mediaSource = MediaSource(AN_AVATAR_URL),
@@ -495,6 +502,7 @@ class MessagesPresenterTest {
                     caption = null,
                     isEdited = false,
                     formattedCaption = null,
+                    formattedCaptionSc = null,
                     mediaSource = MediaSource(AN_AVATAR_URL),
                     thumbnailSource = MediaSource(AN_AVATAR_URL),
                     formattedFileSize = "10 MB",
@@ -1399,7 +1407,7 @@ class MessagesPresenterTest {
         )
         presenter.testWithLifecycleOwner {
             val initialState = awaitItem()
-            initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
+            initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit(aScReadState()))
 
             runCurrent()
 
@@ -1423,7 +1431,7 @@ class MessagesPresenterTest {
         )
         presenter.testWithLifecycleOwner {
             val initialState = awaitItem()
-            initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
+            initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit(aScReadState()))
 
             runCurrent()
 
@@ -1635,6 +1643,7 @@ class MessagesPresenterTest {
                 room = joinedRoom,
                 liveTimeline = timeline,
                 roomCoroutineScope = backgroundScope,
+                scPreferencesStore = PreviewScPreferencesStore,
                 dispatchers = coroutineDispatchers,
             ),
             permalinkParser = permalinkParser,
@@ -1643,8 +1652,18 @@ class MessagesPresenterTest {
             featureFlagService = featureFlagService,
             addRecentEmoji = addRecentEmoji,
             markAsFullyRead = markAsFullyRead,
+            sessionPreferencesStore = InMemorySessionPreferencesStore(),
+            scPreferencesStore = PreviewScPreferencesStore,
             liveLocationShareManager = liveLocationShareManager,
             sessionCoroutineScope = backgroundScope,
         )
     }
+
+    private fun aScReadState() = ScReadState(
+        lastReadMarkerIndex = mutableIntStateOf(Int.MAX_VALUE),
+        lastReadMarkerId = mutableStateOf(null),
+        readMarkerToSet = mutableStateOf(null),
+        sawUnreadLine = mutableStateOf(false),
+        fullyReadEventId = mutableStateOf(null),
+    )
 }

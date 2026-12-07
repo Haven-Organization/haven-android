@@ -32,7 +32,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class) // Haven: SC message formatting and presenter code need Android
 class TimelineItemsFactoryTest {
     @Test
     fun `messages sent close together are grouped`() = runTest {

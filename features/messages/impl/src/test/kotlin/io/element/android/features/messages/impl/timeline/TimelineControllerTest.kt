@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.timeline
 
 import app.cash.turbine.test
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.room.IntentionalMention
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
@@ -249,6 +250,7 @@ internal fun TestScope.createTimelineController(
         room = room,
         liveTimeline = liveTimeline,
         roomCoroutineScope = backgroundScope,
+        scPreferencesStore = PreviewScPreferencesStore,
         dispatchers = testCoroutineDispatchers(),
     )
 }

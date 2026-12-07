@@ -15,6 +15,7 @@ import io.element.android.libraries.matrix.test.A_SECRET
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.FakeMatrixClientProvider
+import io.element.android.libraries.preferences.test.FakeScAppStateStore
 import io.element.android.libraries.push.test.FakePusherSubscriber
 import io.element.android.libraries.pushproviders.api.PusherSubscriber
 import io.element.android.libraries.pushstore.api.UserPushStoreFactory
@@ -129,6 +130,7 @@ class DefaultUnifiedPushNewGatewayHandlerTest {
             pusherSubscriber = pusherSubscriber,
             userPushStoreFactory = userPushStoreFactory,
             pushClientSecret = pushClientSecret,
+            scAppStateStore = FakeScAppStateStore(),
             matrixClientProvider = matrixClientProvider,
         )
     }

@@ -11,6 +11,7 @@ package io.element.android.features.messages.impl.messagecomposer
 
 import android.net.Uri
 import app.cash.turbine.ReceiveTurbine
+import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.location.api.LocationService
 import io.element.android.features.location.test.FakeLocationService
@@ -25,6 +26,7 @@ import io.element.android.features.messages.impl.utils.FakeMentionSpanFormatter
 import io.element.android.features.messages.test.timeline.FakeTextPillificator
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.emoji.api.recentemojis.EmptyGetRecentEmojis
+import io.element.android.libraries.emoji.test.FakeImagePackService
 import io.element.android.libraries.emoji.test.fakeEmojiPickerPresenterFactory
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.core.ThreadId
@@ -314,6 +316,7 @@ class MessageComposerPresenterSlashCommandTest {
             room = room,
             liveTimeline = timeline,
             roomCoroutineScope = backgroundScope,
+            scPreferencesStore = PreviewScPreferencesStore,
             dispatchers = testCoroutineDispatchers(),
         ),
         draftService = draftService,
@@ -330,6 +333,9 @@ class MessageComposerPresenterSlashCommandTest {
         emojiPickerPresenterFactory = fakeEmojiPickerPresenterFactory(),
         getRecentEmojis = EmptyGetRecentEmojis,
         addRecentEmoji = { Result.success(Unit) },
+        imagePackService = FakeImagePackService(),
+        havenMarkdown = { null },
+        scPreferencesStore = PreviewScPreferencesStore,
     ).apply {
         isTesting = true
         showTextFormatting = isRichTextEditorEnabled

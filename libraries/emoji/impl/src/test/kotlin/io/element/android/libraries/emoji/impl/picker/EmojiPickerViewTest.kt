@@ -64,6 +64,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setEmojiPickerView() {
                     ),
                 ),
                 onSelectEmoji = {},
+                onSelectCustomEmoji = {},
                 selectedEmojis = persistentSetOf(),
                 modifier = Modifier.fillMaxSize(),
             )

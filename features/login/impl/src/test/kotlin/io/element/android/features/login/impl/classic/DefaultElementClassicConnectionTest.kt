@@ -527,6 +527,7 @@ class DefaultElementClassicConnectionTest : RobolectricTest() {
         coroutineScope = coroutineScope,
         matrixAuthenticationService = matrixAuthenticationService,
         homeServerLoginCompatibilityChecker = homeServerLoginCompatibilityChecker,
+        scLegacyPackageProvider = { "de.spiritcroc.riotx" },
         dispatchers = testCoroutineDispatchers(),
     )
 }
