@@ -541,47 +541,12 @@ class JoinedRustRoom(
                 widgetSettings = widgetSettings,
                 room = innerRoom,
                 widgetCapabilitiesProvider = object : WidgetCapabilitiesProvider {
-                    override suspend fun acquireCapabilities(capabilities: WidgetCapabilities): WidgetCapabilities {
-                        val descriptions = havenDescribeCapabilities(capabilities)
-                        return if (descriptions.isEmpty() || approveCapabilities(descriptions)) {
-                            capabilities
-                        } else {
-                            WidgetCapabilities(
-                                read = emptyList(),
-                                send = emptyList(),
-                                requiresClient = false,
-                                updateDelayedEvent = false,
-                                sendDelayedEvent = false,
-                                downloadFiles = false,
-                                rtcTransports = false,
-                                rtcLivekitGetToken = false,
-                                rtcLivekitDelegateDelayedLeave = false,
-                                sendStickyEvent = false,
-                                receiveStickyEvent = false,
-                            )
-                        }
-                    }
+                    override suspend fun acquireCapabilities(capabilities: WidgetCapabilities): WidgetCapabilities =
+                        HavenWidgetCapabilities.grant(capabilities, approveCapabilities)
                 },
                 ioDispatcher = coroutineDispatchers.io,
             )
         }
-    }
-
-    private fun havenDescribeCapabilities(capabilities: WidgetCapabilities): List<String> = buildList {
-        fun describe(filter: org.matrix.rustcomponents.sdk.WidgetEventFilter) = when (filter) {
-            is org.matrix.rustcomponents.sdk.WidgetEventFilter.MessageLikeWithType -> "${filter.eventType} events"
-            is org.matrix.rustcomponents.sdk.WidgetEventFilter.RoomMessageWithMsgtype -> "${filter.msgtype} messages"
-            is org.matrix.rustcomponents.sdk.WidgetEventFilter.StateWithType -> "${filter.eventType} state"
-            is org.matrix.rustcomponents.sdk.WidgetEventFilter.StateWithTypeAndStateKey -> "${filter.eventType} state (${filter.stateKey})"
-            else -> filter.toString()
-        }
-        capabilities.read.forEach { add("Read " + describe(it)) }
-        capabilities.send.forEach { add("Send " + describe(it)) }
-        if (capabilities.sendDelayedEvent || capabilities.updateDelayedEvent) add("Send and update delayed events")
-        if (capabilities.downloadFiles) add("Download files")
-        if (capabilities.sendStickyEvent) add("Send sticky events")
-        if (capabilities.receiveStickyEvent) add("Receive sticky events")
-        if (capabilities.rtcTransports || capabilities.rtcLivekitGetToken || capabilities.rtcLivekitDelegateDelayedLeave) add("Join calls")
     }
 
     override suspend fun setSendQueueEnabled(enabled: Boolean) {

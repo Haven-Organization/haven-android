@@ -51,6 +51,7 @@ dependencies {
     implementation(libs.serialization.json)
 
     testImplementation(libs.coroutines.test)
+    testImplementation(projects.libraries.matrix.test) // Haven
     testImplementation(libs.test.junit)
     testImplementation(libs.test.truth)
     // Haven: the widget API's JSON (org.json, from Robolectric's Android)
