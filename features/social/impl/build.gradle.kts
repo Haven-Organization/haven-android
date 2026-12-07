@@ -69,4 +69,9 @@ dependencies {
     implementation(libs.network.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.jsoup)
+
+    // Haven: the apps' account data and bundled apps (org.json, from Robolectric's Android)
+    testImplementation(libs.test.junit)
+    testImplementation(libs.test.truth)
+    testImplementation(libs.test.robolectric)
 }
