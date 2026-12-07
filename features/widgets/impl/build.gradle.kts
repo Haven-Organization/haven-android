@@ -53,4 +53,6 @@ dependencies {
     testImplementation(libs.coroutines.test)
     testImplementation(libs.test.junit)
     testImplementation(libs.test.truth)
+    // Haven: the widget API's JSON (org.json, from Robolectric's Android)
+    testImplementation(libs.test.robolectric)
 }
