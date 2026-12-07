@@ -26,4 +26,16 @@ class OAuthConfigurationProviderTest {
         assertThat(result.clientName).isEqualTo("myName")
         assertThat(result.redirectUri).isEqualTo(FAKE_REDIRECT_URL)
     }
+
+    @Test
+    fun `with the device info hidden, the app's name isn't given, as the server puts it in the device's name`() {
+        val result = OAuthConfigurationProvider(
+            buildMeta = aBuildMeta(
+                applicationName = "myName",
+            ),
+            oAuthRedirectUrlProvider = FakeOAuthRedirectUrlProvider(),
+        ).get(havenHideDeviceInfo = true)
+        assertThat(result.clientName).isNull()
+        assertThat(result.redirectUri).isEqualTo(FAKE_REDIRECT_URL)
+    }
 }

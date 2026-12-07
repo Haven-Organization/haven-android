@@ -23,7 +23,10 @@ import uniffi.matrix_sdk_crypto.CollectStrategy
 import uniffi.matrix_sdk_crypto.DecryptionSettings
 
 class FakeFfiClientBuilder(
-    val buildResult: () -> Client = { FakeFfiClient(withUtdHook = {}) }
+    // Haven: to see what's sent to the server (the user agent, when the device info is hidden). Before [buildResult],
+    // which tests give as a trailing lambda.
+    private val httpSettingsLambda: (HttpSettings) -> Unit = {},
+    val buildResult: () -> Client = { FakeFfiClient(withUtdHook = {}) },
 ) : ClientBuilder(NoHandle) {
     override fun autoEnableBackups(autoEnableBackups: Boolean) = this
     override fun autoEnableCrossSigning(autoEnableCrossSigning: Boolean) = this
@@ -39,7 +42,7 @@ class FakeFfiClientBuilder(
     override fun sessionPaths(dataPath: String, cachePath: String) = this
     override fun setSessionDelegate(sessionDelegate: ClientSessionDelegate) = this
     override fun slidingSyncVersionBuilder(versionBuilder: SlidingSyncVersionBuilder) = this
-    override fun httpSettings(settings: HttpSettings) = this
+    override fun httpSettings(settings: HttpSettings) = apply { httpSettingsLambda(settings) }
     override fun serverNameFromUserId(userId: String): ClientBuilder = this
     override fun enableShareHistoryOnInvite(enableShareHistoryOnInvite: Boolean): ClientBuilder = this
     override fun threadsEnabled(enabled: Boolean, threadSubscriptions: Boolean): ClientBuilder = this

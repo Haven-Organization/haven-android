@@ -15,6 +15,7 @@ import io.element.android.features.enterprise.api.ClientEnterpriseHook
 import io.element.android.features.enterprise.api.EnterpriseService
 import io.element.android.features.enterprise.test.FakeEnterpriseService
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
+import io.element.android.libraries.matrix.api.auth.HavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.api.paths.SessionPaths
 import io.element.android.libraries.matrix.api.paths.UnusedSessionPathsCleaner
 import io.element.android.libraries.matrix.impl.ClientBuilderProvider
@@ -56,6 +57,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
+import org.matrix.rustcomponents.sdk.HttpSettings
 import org.matrix.rustcomponents.sdk.HumanQrLoginException
 import java.io.File
 
@@ -131,6 +133,66 @@ class RustMatrixAuthenticationServiceTest {
 
         // The two clients share the same session paths, so the login one must be closed first.
         assertThat(events).containsExactly("build login client", "close login client", "build session client").inOrder()
+    }
+
+    @Test
+    fun `a password login with the device info hidden gives no device name or user agent, and keeps hiding them`() = runTest {
+        val deviceNames = mutableListOf<String?>()
+        val userAgents = mutableListOf<String?>()
+        val privacy = FakeHavenDeviceInfoPrivacy(hideForNextLogin = true)
+        val sut = createRustMatrixAuthenticationService(
+            havenDeviceInfoPrivacy = privacy,
+            clientBuilderProvider = FakeSequentialClientBuilderProvider(
+                {
+                    FakeFfiClient(
+                        homeserverLoginDetailsResult = { FakeFfiHomeserverLoginDetails() },
+                        loginResult = { _, _ -> },
+                        loginDeviceNameLambda = { deviceNames += it },
+                        closeResult = {},
+                    )
+                },
+                { FakeFfiClient(withUtdHook = {}) },
+                httpSettingsLambda = { userAgents += it.userAgent },
+            ),
+        )
+
+        assertThat(sut.setHomeserver("matrix.org").isSuccess).isTrue()
+        assertThat(sut.login("alice", "password").getOrNull()).isEqualTo(A_USER_ID)
+
+        assertThat(deviceNames).containsExactly(null)
+        // The client used to log in, and the account's own from then on
+        assertThat(userAgents).hasSize(2)
+        assertThat(userAgents.all { it == "" }).isTrue()
+        assertThat(privacy.isHidden(A_USER_ID.value)).isTrue()
+    }
+
+    @Test
+    fun `a password login without the option names the device and sends the user agent`() = runTest {
+        val deviceNames = mutableListOf<String?>()
+        val userAgents = mutableListOf<String?>()
+        val privacy = FakeHavenDeviceInfoPrivacy()
+        val sut = createRustMatrixAuthenticationService(
+            havenDeviceInfoPrivacy = privacy,
+            clientBuilderProvider = FakeSequentialClientBuilderProvider(
+                {
+                    FakeFfiClient(
+                        homeserverLoginDetailsResult = { FakeFfiHomeserverLoginDetails() },
+                        loginResult = { _, _ -> },
+                        loginDeviceNameLambda = { deviceNames += it },
+                        closeResult = {},
+                    )
+                },
+                { FakeFfiClient(withUtdHook = {}) },
+                httpSettingsLambda = { userAgents += it.userAgent },
+            ),
+        )
+
+        assertThat(sut.setHomeserver("matrix.org").isSuccess).isTrue()
+        assertThat(sut.login("alice", "password").getOrNull()).isEqualTo(A_USER_ID)
+
+        assertThat(deviceNames.single()).isNotEmpty()
+        assertThat(userAgents.all { !it.isNullOrEmpty() }).isTrue()
+        assertThat(privacy.isHidden(A_USER_ID.value)).isFalse()
     }
 
     @Test
@@ -288,9 +350,10 @@ class RustMatrixAuthenticationServiceTest {
      */
     private class FakeSequentialClientBuilderProvider(
         private vararg val clients: () -> Client,
+        private val httpSettingsLambda: (HttpSettings) -> Unit = {},
     ) : ClientBuilderProvider {
         private var index = 0
-        override fun provide(): ClientBuilder = FakeFfiClientBuilder(buildResult = clients[index++])
+        override fun provide(): ClientBuilder = FakeFfiClientBuilder(buildResult = clients[index++], httpSettingsLambda = httpSettingsLambda)
     }
 
     @Test
@@ -445,6 +508,7 @@ class RustMatrixAuthenticationServiceTest {
         sqliteStoreBuilderProvider: SqliteStoreBuilderProvider = FakeSqliteStoreBuilderProvider(),
         unusedSessionPathsCleaner: UnusedSessionPathsCleaner = FakeUnusedSessionPathsCleaner(cleanLambda = {}),
         clientEnterpriseHook: ClientEnterpriseHook = ClientEnterpriseHook {},
+        havenDeviceInfoPrivacy: HavenDeviceInfoPrivacy = FakeHavenDeviceInfoPrivacy(),
     ): RustMatrixAuthenticationService {
         val rustMatrixClientFactory = createRustMatrixClientFactory(
             cacheDirectory = File("/cache"),
@@ -452,6 +516,7 @@ class RustMatrixAuthenticationServiceTest {
             clientBuilderProvider = clientBuilderProvider,
             workManagerScheduler = FakeWorkManagerScheduler(submitLambda = {}, cancelLambda = { _, _ -> }),
             sqliteStoreBuilderProvider = sqliteStoreBuilderProvider,
+            havenDeviceInfoPrivacy = havenDeviceInfoPrivacy,
         )
         return RustMatrixAuthenticationService(
             sessionPathsFactory = sessionPathsFactory,
@@ -469,7 +534,7 @@ class RustMatrixAuthenticationServiceTest {
             clientEnterpriseHook = clientEnterpriseHook,
             unusedSessionPathsCleaner = unusedSessionPathsCleaner,
             httpClientFactory = FakeHttpClientFactory(),
-            havenDeviceInfoPrivacy = FakeHavenDeviceInfoPrivacy(),
+            havenDeviceInfoPrivacy = havenDeviceInfoPrivacy,
             havenDeviceName = HavenDeviceName { error("Not used") },
         )
     }

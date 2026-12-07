@@ -12,6 +12,7 @@ import chat.schildi.lib.preferences.PreviewScPreferencesStore
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.enterprise.test.FakeClientBuilderEnterpriseHook
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
+import io.element.android.libraries.matrix.api.auth.HavenDeviceInfoPrivacy
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.paths.SessionPaths
 import io.element.android.libraries.matrix.api.scanner.ContentScanner
@@ -103,6 +104,34 @@ class RustMatrixClientFactoryTest {
         aliceClient.destroy()
         bobClient.destroy()
     }
+
+    @Test
+    fun `an account logged in to with the device info hidden sends no user agent, others do`() = runTest {
+        val hiddenUserId = "@alice:server.org"
+        val shownUserId = "@bob:server.org"
+        val userAgents = mutableListOf<String?>()
+        val userIds = ArrayDeque(listOf(hiddenUserId, shownUserId))
+        val sut = createRustMatrixClientFactory(
+            workManagerScheduler = FakeWorkManagerScheduler(submitLambda = {}, cancelLambda = { _, _ -> }),
+            havenDeviceInfoPrivacy = FakeHavenDeviceInfoPrivacy(hiddenUserIds = mutableSetOf(hiddenUserId)),
+            clientBuilderProvider = FakeClientBuilderProvider {
+                val userId = userIds.removeFirst()
+                FakeFfiClientBuilder(
+                    buildResult = { FakeFfiClient(userId = userId, withUtdHook = {}) },
+                    httpSettingsLambda = { userAgents += it.userAgent },
+                )
+            },
+        )
+
+        val hidden = sut.create(aSessionData(sessionId = hiddenUserId))
+        val shown = sut.create(aSessionData(sessionId = shownUserId))
+
+        assertThat(userAgents).hasSize(2)
+        assertThat(userAgents[0]).isEqualTo("")
+        assertThat(userAgents[1]).isNotEmpty()
+        hidden.destroy()
+        shown.destroy()
+    }
 }
 
 fun TestScope.createRustMatrixClientFactory(
@@ -113,12 +142,13 @@ fun TestScope.createRustMatrixClientFactory(
     clientBuilderProvider: ClientBuilderProvider = FakeClientBuilderProvider(),
     workManagerScheduler: FakeWorkManagerScheduler = FakeWorkManagerScheduler(cancelLambda = { _, _ -> }),
     sqliteStoreBuilderProvider: SqliteStoreBuilderProvider = FakeSqliteStoreBuilderProvider(),
+    havenDeviceInfoPrivacy: HavenDeviceInfoPrivacy = FakeHavenDeviceInfoPrivacy(),
 ) = RustMatrixClientFactory(
     cacheDirectory = cacheDirectory,
     appCoroutineScope = backgroundScope,
     coroutineDispatchers = testCoroutineDispatchers(),
     sessionStore = sessionStore,
-    havenDeviceInfoPrivacy = FakeHavenDeviceInfoPrivacy(),
+    havenDeviceInfoPrivacy = havenDeviceInfoPrivacy,
     httpSettings = AppMatrixBindingContainer.provideHttpSettings(
         userAgentProvider = SimpleUserAgentProvider(),
         proxyProvider = FakeProxyProvider(),

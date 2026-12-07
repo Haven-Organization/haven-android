@@ -62,6 +62,8 @@ class FakeFfiClient(
     private val getProfileResult: (String) -> UserProfile = { aRustUserProfile() },
     private val homeserverLoginDetailsResult: () -> HomeserverLoginDetails = { lambdaError() },
     private val loginResult: (String, String) -> Unit = { _, _ -> lambdaError() },
+    // Haven: the device's name given at login (none when the device info is hidden)
+    private val loginDeviceNameLambda: (String?) -> Unit = {},
     private val newLoginWithQrCodeHandlerResult: () -> LoginWithQrCodeHandler = { lambdaError() },
     private val getStoreSizesResult: () -> StoreSizes = { lambdaError() },
     private val createRoomResult: (CreateRoomParameters) -> String = { lambdaError() },
@@ -142,6 +144,7 @@ class FakeFfiClient(
     }
 
     override suspend fun login(username: String, password: String, initialDeviceName: String?, deviceId: String?) {
+        loginDeviceNameLambda(initialDeviceName)
         loginResult(username, password)
     }
 
