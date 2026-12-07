@@ -42,9 +42,12 @@ import io.element.android.libraries.matrix.api.roomlist.awaitRoomListLoaded
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.room.havenStateEventRaw
+import io.element.android.services.appnavstate.api.AppForegroundStateService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +58,7 @@ import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
 import java.security.MessageDigest
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Pinned apps, widget apps and game apps, in account data shared with Haven Desktop (see HavenAppsCodec), and the apps
@@ -75,6 +79,7 @@ class DefaultHavenAppsService(
     private val accountData: HavenAccountDataStore,
     private val lazyGameData: Lazy<HavenGameData>,
     @ApplicationContext context: Context,
+    appForegroundStateService: AppForegroundStateService,
 ) : HavenAppsService {
     private val bundled = BundledApps.read(context)
     override val gameData: HavenGameData get() = lazyGameData.value
@@ -129,6 +134,20 @@ class DefaultHavenAppsService(
             socialRepository.refreshSocialRooms()
             // One sliding sync request for the feed rooms' latest posts (no room timelines are opened for this).
             socialTimelineStore.prefetchFeed(socialRepository.feedRooms.value.map { it.roomId })
+        }
+        // What Haven Desktop or another device changes (pinning an app, say) shows as soon as the sync brings it. The SDK can't
+        // tell us when custom account data changes, so while the app is in the foreground the session's store is looked at
+        // (no request to the server) for a change.
+        sessionScope.launch {
+            var seen: List<String?>? = null
+            appForegroundStateService.isInForeground.collectLatest { inForeground ->
+                while (inForeground) {
+                    val now = WATCHED_ACCOUNT_DATA.map { matrixClient.getAccountData(it).getOrNull() }
+                    if (seen != null && now != seen && readAccountData()) save()
+                    seen = now
+                    delay(WATCH_INTERVAL)
+                }
+            }
         }
     }
 
@@ -466,6 +485,18 @@ class DefaultHavenAppsService(
     private companion object {
         /** The least time between two [refresh]es. */
         const val REFRESH_INTERVAL_MS = 60_000L
+
+        /** How often the session's store is looked at for a change to the apps' account data. */
+        val WATCH_INTERVAL = 2.seconds
+
+        /** The account data the bars and the Apps menu show. */
+        val WATCHED_ACCOUNT_DATA = listOf(
+            HavenAccountData.PINNED_APPS,
+            HavenAccountData.APPS_WIDGETS,
+            HavenAccountData.APPS_GAMES,
+            HavenAccountData.APP_SETTINGS,
+            HavenAccountData.APP_PREFERENCES,
+        )
 
         /** Px; the same size the icons were already asked for, at most 64dp-ish on the bars. */
         const val ICON_SIZE = 128L
