@@ -149,6 +149,10 @@ class DefaultScPreferencesStore(
 }
 
 object FakeScPreferencesStore : ScPreferencesStore {
+    // Haven: unit tests, which can't all provide a store, get the defaults like previews do. JUnit isn't in the app.
+    private val isUnitTest by lazy { runCatching { Class.forName("org.junit.Test") }.isSuccess }
+    private val fallback get() = PreviewScPreferencesStore.takeIf { isUnitTest }
+
     private fun shouldNotUsedInProduction() {
         val e = Exception("Should use CompositionLocalProvider with proper LocalScPreferencesStore")
         if (BuildConfig.DEBUG) {
@@ -157,15 +161,21 @@ object FakeScPreferencesStore : ScPreferencesStore {
             Timber.e(e, "No proper SC preferences store provided")
         }
     }
-    override suspend fun <T> setSetting(scPref: ScPref<T>, value: T) = shouldNotUsedInProduction()
-    override suspend fun <T> setSettingTypesafe(scPref: ScPref<T>, value: Any?) = shouldNotUsedInProduction()
-    override fun <T> settingFlow(scPref: ScPref<T>): Flow<T> = emptyFlow<T>().also { shouldNotUsedInProduction() }
-    override fun <T> combinedSettingValueAndEnabledFlow(transform: ((ScPref<*>) -> Any?, (ScPref<*>) -> Boolean) -> T): Flow<T> = emptyFlow<T>().also { shouldNotUsedInProduction() }
-    override fun isEnabledFlow(scPref: AbstractScPref): Flow<Boolean> = emptyFlow<Boolean>().also { shouldNotUsedInProduction() }
-    override fun <T> getCachedOrDefaultValue(scPref: ScPref<T>): T = scPref.defaultValue.also { shouldNotUsedInProduction() }
+    override suspend fun <T> setSetting(scPref: ScPref<T>, value: T) =
+        fallback?.setSetting(scPref, value) ?: shouldNotUsedInProduction()
+    override suspend fun <T> setSettingTypesafe(scPref: ScPref<T>, value: Any?) =
+        fallback?.setSettingTypesafe(scPref, value) ?: shouldNotUsedInProduction()
+    override fun <T> settingFlow(scPref: ScPref<T>): Flow<T> =
+        fallback?.settingFlow(scPref) ?: emptyFlow<T>().also { shouldNotUsedInProduction() }
+    override fun <T> combinedSettingValueAndEnabledFlow(transform: ((ScPref<*>) -> Any?, (ScPref<*>) -> Boolean) -> T): Flow<T> =
+        fallback?.combinedSettingValueAndEnabledFlow(transform) ?: emptyFlow<T>().also { shouldNotUsedInProduction() }
+    override fun isEnabledFlow(scPref: AbstractScPref): Flow<Boolean> =
+        fallback?.isEnabledFlow(scPref) ?: emptyFlow<Boolean>().also { shouldNotUsedInProduction() }
+    override fun <T> getCachedOrDefaultValue(scPref: ScPref<T>): T =
+        scPref.defaultValue.also { if (fallback == null) shouldNotUsedInProduction() }
 
-    override suspend fun reset() = shouldNotUsedInProduction()
-    override suspend fun prefetch() = shouldNotUsedInProduction()
+    override suspend fun reset() = fallback?.reset() ?: shouldNotUsedInProduction()
+    override suspend fun prefetch() = fallback?.prefetch() ?: shouldNotUsedInProduction()
 }
 
 object PreviewScPreferencesStore : ScPreferencesStore {

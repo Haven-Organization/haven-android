@@ -8,23 +8,43 @@
 
 package io.element.android.tests.testutils
 
+import android.content.Context
+import androidx.compose.runtime.InternalComposeApi
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.currentComposer
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.cash.molecule.RecompositionMode
 import app.cash.molecule.moleculeFlow
 import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import io.element.android.libraries.architecture.Presenter
 import kotlinx.coroutines.CancellationException
+import org.robolectric.RuntimeEnvironment
 import org.junit.Assert.fail
 import kotlin.time.Duration
 
+@OptIn(InternalComposeApi::class)
 suspend fun <State> Presenter<State>.test(
     timeout: Duration? = null,
     name: String? = null,
     validate: suspend TurbineTestContext<State>.() -> Unit,
 ) {
     try {
+        // Haven: some SC presenter code reads the lifecycle owner and, under Robolectric, the context.
+        val locals = listOfNotNull<ProvidedValue<*>>(
+            LocalLifecycleOwner provides ResumedLifecycleOwner(),
+            robolectricContext()?.let { LocalContext provides it },
+        )
         moleculeFlow(RecompositionMode.Immediate) {
-            present()
+            // Like CompositionLocalProvider, but without a separate recompose scope, which would stop new states reaching Molecule.
+            currentComposer.startProviders(locals.toTypedArray())
+            val state = present()
+            currentComposer.endProviders()
+            state
         }.test(timeout, name, validate)
     } catch (e: CancellationException) {
         throw e
@@ -41,3 +61,9 @@ suspend fun <State> Presenter<State>.test(
         throw t
     }
 }
+
+private class ResumedLifecycleOwner : LifecycleOwner {
+    override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+}
+
+private fun robolectricContext(): Context? = runCatching { RuntimeEnvironment.getApplication() }.getOrNull()
