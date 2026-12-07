@@ -13,7 +13,12 @@ import io.element.android.libraries.matrix.api.room.join.JoinRule
 import uniffi.matrix_sdk_ui.TimelineEventFilter
 
 class FakeTimelineEventFilterFactory : TimelineEventFilterFactory {
-    override fun create(joinRule: JoinRule?, isEncrypted: Boolean?, excludedStateTypes: List<StateEventType>): TimelineEventFilter {
+    override fun create(
+        hideMembershipInPublicChats: Boolean,
+        joinRule: JoinRule?,
+        isEncrypted: Boolean?,
+        excludedStateTypes: List<StateEventType>,
+    ): TimelineEventFilter {
         return TimelineEventFilter.Exclude(emptyList())
     }
 }

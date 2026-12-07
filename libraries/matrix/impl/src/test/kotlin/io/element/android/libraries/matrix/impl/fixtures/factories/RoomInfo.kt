@@ -11,6 +11,7 @@ package io.element.android.libraries.matrix.impl.fixtures.factories
 import io.element.android.libraries.matrix.impl.fixtures.fakes.FakeFfiRoomPowerLevels
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_ROOM_NAME
+import org.matrix.rustcomponents.sdk.BridgeState
 import org.matrix.rustcomponents.sdk.JoinRule
 import org.matrix.rustcomponents.sdk.Membership
 import org.matrix.rustcomponents.sdk.RoomHero
@@ -21,6 +22,7 @@ import org.matrix.rustcomponents.sdk.RoomNotificationMode
 import org.matrix.rustcomponents.sdk.RoomPowerLevels
 import org.matrix.rustcomponents.sdk.RtcCallIntentConsensus
 import org.matrix.rustcomponents.sdk.SpaceCatchAllInfo
+import org.matrix.rustcomponents.sdk.SpaceChildInfo
 import org.matrix.rustcomponents.sdk.SuccessorRoom
 import uniffi.matrix_sdk_base.EncryptionState
 
@@ -66,6 +68,13 @@ internal fun aRustRoomInfo(
     activeRoomCallConsensusIntent: RtcCallIntentConsensus = RtcCallIntentConsensus.None,
     activeServiceMembersCount: Int = 0,
     isDm: Boolean = false,
+    unreadCount: ULong = 0uL,
+    privateRoomName: String? = null,
+    spaceChildren: List<SpaceChildInfo> = emptyList(),
+    canonicalSpaceParent: String? = null,
+    canUserManageSpaces: Boolean = false,
+    hasIncompleteUnreadCount: Boolean = false,
+    bridgeStates: List<BridgeState> = emptyList(),
 ) = RoomInfo(
     id = id,
     displayName = displayName,
@@ -108,4 +117,11 @@ internal fun aRustRoomInfo(
     activeRoomCallConsensusIntent = activeRoomCallConsensusIntent,
     activeServiceMembersCount = activeServiceMembersCount.toULong(),
     isDm = isDm,
+    unreadCount = unreadCount,
+    privateRoomName = privateRoomName,
+    spaceChildren = spaceChildren,
+    canonicalSpaceParent = canonicalSpaceParent,
+    canUserManageSpaces = canUserManageSpaces,
+    hasIncompleteUnreadCount = hasIncompleteUnreadCount,
+    bridgeStates = bridgeStates,
 )

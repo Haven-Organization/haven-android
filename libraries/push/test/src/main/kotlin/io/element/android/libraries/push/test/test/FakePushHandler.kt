@@ -25,7 +25,4 @@ class FakePushHandler(
         handleInvalidResult(providerInfo, data)
     }
 
-    override suspend fun scHandleReceived() {}
-    override suspend fun scHandleDeferred(providerInfo: String, pushData: PushData?) {}
-    override suspend fun scHandleLookupFailure(providerInfo: String, pushData: PushData) {}
 }

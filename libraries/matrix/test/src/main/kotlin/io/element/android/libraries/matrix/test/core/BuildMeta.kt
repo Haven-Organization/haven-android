@@ -9,6 +9,7 @@
 package io.element.android.libraries.matrix.test.core
 
 import io.element.android.libraries.core.meta.BuildMeta
+import io.element.android.libraries.core.meta.ScBuildMeta
 import io.element.android.libraries.core.meta.BuildType
 
 fun aBuildMeta(
@@ -27,6 +28,7 @@ fun aBuildMeta(
     flavorDescription: String = "",
     flavorShortDescription: String = "",
 ) = BuildMeta(
+    scBuildMeta = ScBuildMeta("1.2.3", "ex0", null),
     buildType = buildType,
     isDebuggable = isDebuggable,
     applicationName = applicationName,

@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.matrix.test.room
 
+import chat.schildi.matrixsdk.ScTimelineFilterSettings
 import io.element.android.libraries.core.bool.orFalse
 import io.element.android.libraries.matrix.api.core.DeviceId
 import io.element.android.libraries.matrix.api.core.EventId
@@ -104,7 +105,10 @@ class FakeJoinedRoom(
         baseRoom.givenRoomInfo(roomInfo)
     }
 
-    override suspend fun createTimeline(createTimelineParams: CreateTimelineParams): Result<Timeline> = simulateLongTask {
+    override suspend fun createTimeline(
+        createTimelineParams: CreateTimelineParams,
+        scTimelineFilterSettings: ScTimelineFilterSettings,
+    ): Result<Timeline> = simulateLongTask {
         createTimelineResult(createTimelineParams)
     }
 
@@ -118,9 +122,7 @@ class FakeJoinedRoom(
     }
 
     // SC start
-    override suspend fun addSpaceChild(childId: RoomId): Result<Unit> = Result.success(Unit)
-    override suspend fun removeSpaceChild(childId: RoomId): Result<Unit> = Result.success(Unit)
-    override suspend fun setIsLowPriority(isLowPriority: Boolean): Result<Unit> = Result.success(Unit)
+    override suspend fun setAvatarUrl(url: String): Result<Unit> = Result.success(Unit)
     // SC end
 
     override suspend fun typingNotice(isTyping: Boolean): Result<Unit> = simulateLongTask {

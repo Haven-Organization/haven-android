@@ -205,6 +205,20 @@ class FakeBaseRoom(
     override suspend fun threadRootIdForEvent(eventId: EventId): Result<ThreadId?> {
         return threadRootIdForEventResult(eventId)
     }
+
+    // SC start
+    override suspend fun addSpaceChild(childId: RoomId): Result<Unit> = Result.success(Unit)
+    override suspend fun removeSpaceChild(childId: RoomId): Result<Unit> = Result.success(Unit)
+    override suspend fun setIsLowPriority(isLowPriority: Boolean): Result<Unit> = Result.success(Unit)
+    override suspend fun forceSendSingleReadReceipt(receiptType: ReceiptType, eventId: EventId): Result<Unit> = Result.success(Unit)
+    override suspend fun sendRaw(eventType: String, content: String): Result<String> = Result.success("")
+    override suspend fun sendRawState(eventType: String, stateKey: String, content: String): Result<String> = Result.success("")
+    override suspend fun getRawState(eventType: String, stateKey: String): Result<String?> = Result.success(null)
+    override suspend fun getRawState(eventType: String): Result<List<String>> = Result.success(emptyList())
+    var fetchFullRoomStateResult: () -> Result<List<String>> = { Result.success(emptyList()) }
+    override suspend fun fetchFullRoomState(): Result<List<String>> = fetchFullRoomStateResult()
+    override suspend fun setRoomUserDisplayName(displayName: String?): Result<Unit> = Result.success(Unit)
+    // SC end
 }
 
 fun defaultRoomPowerLevelValues() = RoomPowerLevelsValues(
