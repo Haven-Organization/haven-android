@@ -140,14 +140,19 @@ internal fun PackImageCell(
         // The still thumbnail shows quickly; an animated image then loads its original over it (decoded at the cell's
         // size), so the grid isn't left empty while the GIFs download. As a file, like the timeline's stickers: some
         // are tens of MB, too big to hold in memory (they stayed frozen), and the file stays cached on the device.
-        AsyncImage(
-            model = packThumbnailModel(image.url, imageSize),
-            contentDescription = image.label,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size(imageSize),
-        )
+        // Once the original is in, the thumbnail goes: it would show through the animation's transparent parts.
+        var originalLoaded by remember(image.url) { mutableStateOf(false) }
+        if (!(animated && originalLoaded)) {
+            AsyncImage(
+                model = packThumbnailModel(image.url, imageSize),
+                contentDescription = image.label,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(imageSize),
+            )
+        }
         if (animated) {
             AsyncImage(
+                onSuccess = { originalLoaded = true },
                 model = MediaRequestData(
                     source = MediaSource(image.url),
                     kind = MediaRequestData.Kind.File(
@@ -155,7 +160,7 @@ internal fun PackImageCell(
                         mimeType = image.mimetype ?: "application/octet-stream",
                     ),
                 ),
-                contentDescription = null,
+                contentDescription = image.label.takeIf { originalLoaded },
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(imageSize),
             )
