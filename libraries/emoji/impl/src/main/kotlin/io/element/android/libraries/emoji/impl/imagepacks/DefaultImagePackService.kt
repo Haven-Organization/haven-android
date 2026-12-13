@@ -391,6 +391,7 @@ class DefaultImagePackService(
             iconUrl = meta?.optString("avatar_url")?.takeIf { it.startsWith("mxc://") } ?: images.first().url,
             roomName = roomName,
             images = images,
+            roomAvatarUrl = roomAvatar?.takeIf { it.startsWith("mxc://") },
         )
     }
 

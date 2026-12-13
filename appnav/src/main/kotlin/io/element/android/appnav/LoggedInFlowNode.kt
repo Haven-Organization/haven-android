@@ -167,6 +167,8 @@ class LoggedInFlowNode(
     private val formattedDisplayNames: io.element.android.libraries.matrix.ui.formattedname.FormattedDisplayNames,
     // Haven: user and member pages' View Profile button
     socialProfileLinks: io.element.android.features.social.api.SocialProfileLinks,
+    // Haven: the emoji and sticker pickers' settings button
+    private val emojiSettingsOpener: io.element.android.libraries.emoji.api.picker.EmojiSettingsOpener,
 ) : BaseFlowNode<LoggedInFlowNode.NavTarget>(
     backstack = BackStack(
         initialElement = NavTarget.Placeholder,
@@ -235,6 +237,10 @@ class LoggedInFlowNode(
                             is FtueState.Complete -> backstack.safeRoot(NavTarget.Home)
                         }
                     }
+                    .launchIn(lifecycleScope)
+                // Haven: from wherever a picker is shown
+                emojiSettingsOpener.requests
+                    .onEach { backstack.push(NavTarget.Settings(PreferencesEntryPoint.InitialTarget.EmojiAndStickers)) }
                     .launchIn(lifecycleScope)
             },
             onResume = {

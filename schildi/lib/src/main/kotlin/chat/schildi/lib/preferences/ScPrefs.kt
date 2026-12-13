@@ -166,7 +166,22 @@ object ScPrefs {
         R.string.haven_gun_emoji_style_title,
         R.string.haven_gun_emoji_style_summary,
     )
+    // Haven: Haven Desktop's "Group emoji & stickers in picker by", kept with the account (drawn by the settings screen)
+    val HAVEN_EMOJI_PICKER_GROUPING = ScCustomPref("HAVEN_EMOJI_PICKER_GROUPING", R.string.haven_emoji_picker_grouping_title, R.string.haven_emoji_picker_grouping_summary)
     val HAVEN_FAVORITE_PACKS = ScCustomPref("HAVEN_FAVORITE_PACKS", R.string.haven_favorite_packs_title, R.string.haven_favorite_packs_summary)
+
+    // Haven: Settings > Emoji & Stickers, also opened by the pickers' settings button
+    val HAVEN_EMOJI_STICKERS_SCREEN = ScPrefScreen(R.string.haven_pref_emoji_stickers_title, R.string.haven_pref_emoji_stickers_summary, listOf(
+        HAVEN_SEND_IMAGE_PACK_REFERENCES,
+        HAVEN_DISABLE_CUSTOM_EMOJI_PICKER,
+        HAVEN_EMOJI_SKIN_TONE,
+        HAVEN_GUN_EMOJI_STYLE,
+        HAVEN_EMOJI_PICKER_GROUPING,
+        // Last, like Haven Desktop
+        ScPrefCategory(R.string.haven_favorite_packs_title, null, listOf(
+            HAVEN_FAVORITE_PACKS,
+        )),
+    ))
 
     // Haven: Labs, which also holds Element's lab features (drawn by the settings screen) and SchildiChat's experimental ones
     val HAVEN_ELEMENT_LABS = ScCustomPref("HAVEN_ELEMENT_LABS", R.string.haven_pref_labs_title)
@@ -352,16 +367,7 @@ object ScPrefs {
                 ALWAYS_SHOW_REACTION_SEARCH_BAR,
             )),
         )),
-        ScPrefScreen(R.string.haven_pref_emoji_stickers_title, R.string.haven_pref_emoji_stickers_summary, listOf(
-            HAVEN_SEND_IMAGE_PACK_REFERENCES,
-            HAVEN_DISABLE_CUSTOM_EMOJI_PICKER,
-            HAVEN_EMOJI_SKIN_TONE,
-            HAVEN_GUN_EMOJI_STYLE,
-            // Last, like Haven Desktop
-            ScPrefCategory(R.string.haven_favorite_packs_title, null, listOf(
-                HAVEN_FAVORITE_PACKS,
-            )),
-        )),
+        HAVEN_EMOJI_STICKERS_SCREEN,
         // Haven: like Haven Desktop's Apps tab
         ScPrefScreen(R.string.haven_pref_apps_title, R.string.haven_pref_apps_summary, listOf(
             HAVEN_APPS_SETTINGS,

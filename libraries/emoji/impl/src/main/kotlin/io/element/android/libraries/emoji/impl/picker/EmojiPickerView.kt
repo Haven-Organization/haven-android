@@ -86,18 +86,24 @@ internal fun EmojiPickerView(
     // Haven: custom emoji from image packs
     packs: ImmutableList<ImagePack> = persistentListOf(),
     onSelectPackImage: (PackImage) -> Unit = {},
+    // Haven: one rail button for each room's packs rather than for each pack
+    packsByRoom: Boolean = false,
+    // Haven: the settings button at the end of the rail, like Haven Desktop's
+    onOpenSettings: (() -> Unit)? = null,
+    // Haven: Frequently Used with custom emoji in it (null: the recent emoji only)
+    recents: HavenRecents? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
 
     // Haven: the chosen skin tone, applied to the emoji shown
     val skinTone = ScPrefs.EmojiSkinTone.modifierHex(ScPrefs.HAVEN_EMOJI_SKIN_TONE.value())
-    val pages = remember(state.categories, packs, skinTone) {
+    val pages = remember(state.categories, packs, skinTone, packsByRoom, recents) {
         val categories = if (skinTone == null) {
             state.categories
         } else {
             state.categories.map { category -> category.copy(emojis = category.emojis.map { it.withSkinTone(skinTone) }.toImmutableList()) }
         }
-        buildPickerPages(categories, packs)
+        buildPickerPages(categories, packs, packsByRoom, recents, skinTone = { it.withSkinTone(skinTone) }, untoned = state.categories)
     }
 
     val pagerState = rememberPagerState(
@@ -138,7 +144,8 @@ internal fun EmojiPickerView(
                     Tab(
                         icon = {
                             when (page) {
-                                is PickerPage.Pack -> PackTabIcon(page.pack)
+                                is PickerPage.Packs -> PackTabIcon(page.group)
+                                is PickerPage.Recent -> RecentTabIcon()
                                 is PickerPage.Unicode -> when (val icon = page.category.icon) {
                                     is IconSource.Resource -> Icon(
                                         resourceId = icon.id,
@@ -162,6 +169,9 @@ internal fun EmojiPickerView(
                 if (onBackspace != null) {
                     BackspaceTab(onBackspace = onBackspace)
                 }
+                if (onOpenSettings != null) {
+                    PickerSettingsTab(onOpenSettings)
+                }
             }
             if (packs.isEmpty()) {
                 SecondaryTabRow(selectedTabIndex = pagerState.currentPage) { tabs() }
@@ -169,9 +179,10 @@ internal fun EmojiPickerView(
                 // Haven: with packs there can be too many to fit, so the rail scrolls. Each tab keeps the width it has
                 // without packs (the row shared out between the stock tabs), so the spacing stays the stock spacing.
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val stockTabCount = (pages.size - packs.size) + 1 +
+                    val stockTabCount = pages.count { it !is PickerPage.Packs } + 1 +
                         (if (ScPrefs.ALWAYS_SHOW_REACTION_SEARCH_BAR.value()) 0 else 1) +
-                        (if (onBackspace != null) 1 else 0)
+                        (if (onBackspace != null) 1 else 0) +
+                        (if (onOpenSettings != null) 1 else 0)
                     SecondaryScrollableTabRow(
                         selectedTabIndex = pagerState.currentPage,
                         edgePadding = 0.dp,
@@ -200,7 +211,19 @@ internal fun EmojiPickerView(
                 }
 
                 when (val page = pages[index]) {
-                    is PickerPage.Pack -> PackImageGrid(images = page.pack.images, onSelect = onSelectPackImage)
+                    is PickerPage.Packs -> PackGroupGrid(group = page.group, onSelect = onSelectPackImage)
+                    is PickerPage.Recent -> EmojiResults(
+                        emojis = persistentListOf(),
+                        recents = page.items,
+                        isEmojiSelected = { selectedEmojis.contains(it.unicode) },
+                        onSelectEmoji = onSelectEmoji,
+                        onLongPress = { skinPickerEmoji = it },
+                        skinPickerEmoji = skinPickerEmoji,
+                        onDismissSkinPicker = { skinPickerEmoji = null },
+                        selectedEmojis = selectedEmojis,
+                        contentDescription = contentDescription,
+                        onSelectPackImage = onSelectPackImage,
+                    )
                     is PickerPage.Unicode -> EmojiResults(
                         emojis = page.category.emojis,
                         isEmojiSelected = { selectedEmojis.contains(it.unicode) },
@@ -288,7 +311,23 @@ private fun EmojiResults(
     contentDescription: @Composable (emoji: Emoji, isSelected: Boolean) -> String,
     packImages: List<PackImage> = emptyList(),
     onSelectPackImage: (PackImage) -> Unit = {},
+    // Haven: Frequently Used, standard and custom emoji mixed
+    recents: List<RecentItem> = emptyList(),
 ) {
+    @Composable
+    fun EmojiCell(item: Emoji) = EmojiItem(
+        modifier = Modifier.aspectRatio(1f),
+        item = item,
+        isSelected = isEmojiSelected(item),
+        onSelectEmoji = onSelectEmoji,
+        onLongPress = onLongPress,
+        skinPickerEmoji = skinPickerEmoji,
+        onDismissSkinPicker = onDismissSkinPicker,
+        emojiSize = 32.dp.toSp(),
+        selectedSkinUnicodes = selectedEmojis,
+        hasSelectedSkin = item.skins?.any { skin -> skin.unicode in selectedEmojis } == true,
+        contentDescription = contentDescription,
+    )
     LazyVerticalGrid(
         modifier = Modifier.fillMaxSize(),
         columns = GridCells.Adaptive(minSize = 48.dp),
@@ -300,21 +339,21 @@ private fun EmojiResults(
         items(packImages, key = { "pack/${it.pack.roomId}/${it.pack.stateKey}/${it.shortcode}" }) { image ->
             PackImageCell(image = image, imageSize = 32.dp, onClick = onSelectPackImage, modifier = Modifier.aspectRatio(1f))
         }
-        items(emojis, key = { it.unicode }) { item ->
-            EmojiItem(
-                modifier = Modifier.aspectRatio(1f),
-                item = item,
-                isSelected = isEmojiSelected(item),
-                onSelectEmoji = onSelectEmoji,
-                onLongPress = onLongPress,
-                skinPickerEmoji = skinPickerEmoji,
-                onDismissSkinPicker = onDismissSkinPicker,
-                emojiSize = 32.dp.toSp(),
-                selectedSkinUnicodes = selectedEmojis,
-                hasSelectedSkin = item.skins?.any { skin -> skin.unicode in selectedEmojis } == true,
-                contentDescription = contentDescription,
-            )
+        items(
+            recents,
+            key = { item ->
+                when (item) {
+                    is RecentItem.Unicode -> "recent/${item.emoji.unicode}"
+                    is RecentItem.Image -> "recent/pack/${item.image.url}"
+                }
+            },
+        ) { item ->
+            when (item) {
+                is RecentItem.Unicode -> EmojiCell(item.emoji)
+                is RecentItem.Image -> PackImageCell(image = item.image, imageSize = 32.dp, onClick = onSelectPackImage, modifier = Modifier.aspectRatio(1f))
+            }
         }
+        items(emojis, key = { it.unicode }) { item -> EmojiCell(item) }
     }
 }
 

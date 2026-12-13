@@ -68,7 +68,10 @@ import io.element.android.features.messages.impl.timeline.sendfailure.SendFailur
 import io.element.android.features.roomcall.api.aStandByCallState
 import io.element.android.libraries.emoji.impl.picker.DefaultEmojiPickerRenderer
 import io.element.android.libraries.emoji.impl.picker.anEmojiPickerState
+import io.element.android.libraries.emoji.test.FakeEmojiPickerSettings
+import io.element.android.libraries.emoji.test.FakeEmojiSettingsOpener
 import io.element.android.libraries.emoji.test.FakeImagePackService
+import io.element.android.libraries.emoji.test.FakeRecentPackImages
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.tombstone.SuccessorRoom
@@ -77,6 +80,7 @@ import io.element.android.libraries.matrix.api.timeline.item.event.getAvatarUrl
 import io.element.android.libraries.matrix.api.timeline.item.event.getDisplayName
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
+import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.preferences.test.InMemoryScPreferencesStore
 import io.element.android.libraries.testtags.TestTags
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -842,7 +846,13 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
     onThreadsListClicked: () -> Unit = EnsureNeverCalled(),
     knockRequestsBannerView: @Composable () -> Unit = {},
 ) {
-    val emojiPickerRenderer = DefaultEmojiPickerRenderer(imagePackService = FakeImagePackService())
+    val emojiPickerRenderer = DefaultEmojiPickerRenderer(
+        imagePackService = FakeImagePackService(),
+        pickerSettings = FakeEmojiPickerSettings(),
+        recentPackImages = FakeRecentPackImages(),
+        matrixClient = FakeMatrixClient(getAccountDataLambda = { Result.success(null) }),
+        settingsOpener = FakeEmojiSettingsOpener(),
+    )
     // Haven: these tests are upstream's, so the call buttons and the pinned messages banner are shown as upstream does
     LocalScPreferencesStore = NotExactlyACompositionLocal(
         InMemoryScPreferencesStore(

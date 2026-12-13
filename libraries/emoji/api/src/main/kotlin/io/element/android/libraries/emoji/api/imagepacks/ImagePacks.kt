@@ -53,6 +53,8 @@ data class ImagePack(
     val iconUrl: String?,
     val roomName: String?,
     val images: List<PackImage>,
+    /** Haven: its room's avatar, for the rail's button for the room when the picker groups packs by room. */
+    val roomAvatarUrl: String? = null,
 ) {
     fun imagesFor(usage: ImageUsage) = images.filter { usage in it.usages }
 }

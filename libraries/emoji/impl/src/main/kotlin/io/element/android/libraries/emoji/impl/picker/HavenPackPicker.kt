@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -45,16 +47,20 @@ import androidx.compose.ui.unit.dp
 import chat.schildi.lib.R
 import coil3.compose.AsyncImage
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.emojibasebindings.Emoji
 import io.element.android.libraries.designsystem.theme.components.CircularProgressIndicator
+import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.emoji.api.imagepacks.ImagePack
 import io.element.android.libraries.emoji.api.imagepacks.ImagePackService
 import io.element.android.libraries.emoji.api.imagepacks.ImageUsage
 import io.element.android.libraries.emoji.api.imagepacks.PackImage
+import io.element.android.libraries.emoji.api.imagepacks.RecentPackImage
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrixmedia.api.MediaRequestData
+import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
@@ -71,18 +77,119 @@ import kotlinx.coroutines.launch
 /** The pack service, for the grid cells (to check whether images without the animated flag are animated). */
 internal val LocalImagePackService = androidx.compose.runtime.staticCompositionLocalOf<ImagePackService?> { null }
 
-/** One page of the emoji picker: a standard emoji category, or a pack of custom emoji. */
+/** One page of the emoji picker: a standard emoji category, or custom emoji (a pack, or a room's packs). */
 internal sealed interface PickerPage {
     data class Unicode(val category: EmojiCategory) : PickerPage
-    data class Pack(val pack: ImagePack) : PickerPage
+    data class Packs(val group: PackGroup) : PickerPage
+
+    /** Haven: Frequently Used, with custom emoji among the standard ones, like Haven Desktop. */
+    data class Recent(val items: List<RecentItem>) : PickerPage
 }
 
-/** Packs go right after the recent emoji, before the standard categories, like Haven Desktop. */
-internal fun buildPickerPages(categories: List<EmojiCategory>, packs: List<ImagePack>): ImmutableList<PickerPage> {
-    val unicode = categories.map { PickerPage.Unicode(it) }
-    val packPages = packs.map { PickerPage.Pack(it) }
-    val recentCount = if (categories.firstOrNull()?.titleId == io.element.android.libraries.emoji.impl.R.string.emoji_picker_category_recent) 1 else 0
-    return (unicode.take(recentCount) + packPages + unicode.drop(recentCount)).toImmutableList()
+/** One of Frequently Used's emoji: a standard one, or a custom emoji (or sticker) from a pack. */
+internal sealed interface RecentItem {
+    data class Unicode(val emoji: Emoji) : RecentItem
+    data class Image(val image: PackImage) : RecentItem
+}
+
+/**
+ * What Frequently Used is made of, read once when the picker opens (so picking something doesn't reshuffle it): the recent
+ * emoji, and the custom emoji (or stickers) picked, each with how many times, most used first.
+ */
+internal data class HavenRecents(val unicode: List<Pair<String, Int>>, val images: List<RecentPackImage>)
+
+/**
+ * The custom emoji or stickers in [recents] that are in [packs] (the ones this picker has: the room's and the favorite
+ * ones), with how many times each was picked. One whose pack isn't there is left out, but stays recorded.
+ */
+internal fun resolveRecentImages(recents: List<RecentPackImage>, packs: List<ImagePack>): List<Pair<PackImage, Int>> {
+    val byUrl = HashMap<String, PackImage>()
+    packs.forEach { pack -> pack.images.forEach { byUrl.putIfAbsent(it.url, it) } }
+    return recents.mapNotNull { recent -> byUrl[recent.mxc]?.let { it to recent.total } }
+}
+
+/**
+ * Haven Desktop's Frequently Used: the recent emoji (the [limit] most used) and the custom ones, merged by how many times
+ * each was picked, most first; on a tie the standard emoji first. At most [limit].
+ */
+internal fun mergeRecents(unicode: List<Pair<Emoji, Int>>, images: List<Pair<PackImage, Int>>, limit: Int = RECENT_LIMIT): List<RecentItem> {
+    // Each once (the grid needs each to be unique), its most used
+    val u = unicode.sortedByDescending { it.second }.distinctBy { it.first.unicode }.take(limit)
+    val i = images.sortedByDescending { it.second }.distinctBy { it.first.url }
+    val merged = ArrayList<RecentItem>(limit)
+    var a = 0
+    var b = 0
+    while (merged.size < limit && (a < u.size || b < i.size)) {
+        merged += if (b >= i.size || a < u.size && u[a].second >= i[b].second) {
+            RecentItem.Unicode(u[a++].first)
+        } else {
+            RecentItem.Image(i[b++].first)
+        }
+    }
+    return merged
+}
+
+/** How many Frequently Used shows: emoji, and stickers (two rows of four), as on Haven Desktop. */
+internal const val RECENT_LIMIT = 24
+internal const val RECENT_STICKERS_LIMIT = 8
+
+/**
+ * A rail button's packs: one pack, or (Haven Desktop's "By Room" grouping) every pack of one room, with a header for each.
+ */
+internal data class PackGroup(val packs: List<ImagePack>, val byRoom: Boolean) {
+    val images: List<PackImage> get() = packs.flatMap { it.images }
+}
+
+/**
+ * The packs as the rail shows them: one by one, or by room, the rooms in the order of their first pack (the room's own
+ * packs come first, then the favorite ones), like Haven Desktop.
+ */
+internal fun groupPacks(packs: List<ImagePack>, byRoom: Boolean): List<PackGroup> =
+    if (byRoom) {
+        packs.groupBy { it.ref.roomId }.values.map { PackGroup(it, byRoom = true) }
+    } else {
+        packs.map { PackGroup(listOf(it), byRoom = false) }
+    }
+
+/**
+ * Packs go right after the recent emoji, before the standard categories, like Haven Desktop. With [recents] (custom emoji
+ * are on), Frequently Used is made from them instead of the recent emoji category, custom emoji among the standard ones.
+ */
+internal fun buildPickerPages(
+    categories: List<EmojiCategory>,
+    packs: List<ImagePack>,
+    byRoom: Boolean = false,
+    recents: HavenRecents? = null,
+    skinTone: (Emoji) -> Emoji = { it },
+    // The emoji before [skinTone], to find the recent ones by
+    untoned: List<EmojiCategory> = categories,
+): ImmutableList<PickerPage> {
+    val hasRecentCategory = categories.firstOrNull()?.titleId == io.element.android.libraries.emoji.impl.R.string.emoji_picker_category_recent
+    val recentCategory = categories.firstOrNull()?.takeIf { hasRecentCategory }
+    val standard = if (hasRecentCategory) categories.drop(1) else categories
+    val packPages = groupPacks(packs, byRoom).map { PickerPage.Packs(it) }
+    val recentPage = if (recents == null) {
+        recentCategory?.let { PickerPage.Unicode(it) }
+    } else {
+        // Each emoji by its own unicode, in the chosen skin tone, and each skin tone's by its unicode, as picked
+        val byUnicode = HashMap<String, Emoji>()
+        untoned.forEach { category ->
+            category.emojis.forEach { emoji ->
+                byUnicode.putIfAbsent(emoji.unicode, skinTone(emoji))
+                emoji.skins?.forEach { skin ->
+                    byUnicode.putIfAbsent(skin.unicode, Emoji(skin.hexcode, emoji.label, emoji.tags, emoji.shortcodes, skin.unicode, emoji.skins))
+                }
+            }
+        }
+        // Once each: with a skin tone chosen, an emoji and its toned one are the same emoji (the most used is kept)
+        val unicode = recents.unicode.mapNotNull { (unicode, total) -> byUnicode[unicode]?.let { it to total } }.distinctBy { it.first.unicode }.ifEmpty {
+            // Only the recent emoji's order is known (no totals): in that order
+            recentCategory?.emojis.orEmpty().map { it to 0 }
+        }
+        val items = mergeRecents(unicode, resolveRecentImages(recents.images, packs))
+        items.takeIf { it.isNotEmpty() }?.let { PickerPage.Recent(it) }
+    }
+    return (listOfNotNull(recentPage) + packPages + standard.map { PickerPage.Unicode(it) }).toImmutableList()
 }
 
 /**
@@ -98,17 +205,27 @@ internal fun packThumbnailModel(url: String, size: Dp): MediaRequestData {
     return MediaRequestData(MediaSource(url), MediaRequestData.Kind.Thumbnail(thumbnailPx(px)))
 }
 
+/** A rail button's icon: the pack's, or for a room's packs the room's avatar (else its first pack's icon), named after it. */
 @Composable
-internal fun PackTabIcon(pack: ImagePack) {
-    val iconUrl = pack.iconUrl
+internal fun PackTabIcon(group: PackGroup) {
+    val first = group.packs.first()
+    if (group.byRoom) {
+        RailIcon(iconUrl = first.roomAvatarUrl ?: first.iconUrl, name = first.roomName ?: first.displayName)
+    } else {
+        RailIcon(iconUrl = first.iconUrl, name = first.displayName)
+    }
+}
+
+@Composable
+private fun RailIcon(iconUrl: String?, name: String) {
     if (iconUrl == null) {
-        Text(pack.displayName.take(1), style = ElementTheme.typography.fontBodyLgMedium)
+        Text(name.take(1), style = ElementTheme.typography.fontBodyLgMedium)
         return
     }
     AsyncImage(
         // Always a (still) thumbnail: every rail icon loads as soon as the picker opens
         model = packThumbnailModel(iconUrl, RailIconSize),
-        contentDescription = pack.displayName,
+        contentDescription = name,
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .size(RailIconSize)
@@ -176,16 +293,50 @@ internal fun PackImageGrid(
     cellSize: Dp = 48.dp,
     imageSize: Dp = 32.dp,
 ) {
+    PackGrid(modifier, cellSize) { packImageItems(images, imageSize, onSelect) }
+}
+
+/** A rail button's page: its pack's images, or a room's packs one after another, each under a header with its name. */
+@Composable
+internal fun PackGroupGrid(
+    group: PackGroup,
+    onSelect: (PackImage) -> Unit,
+    modifier: Modifier = Modifier,
+    cellSize: Dp = 48.dp,
+    imageSize: Dp = 32.dp,
+) {
+    PackGrid(modifier, cellSize) {
+        group.packs.forEach { pack ->
+            if (group.byRoom) {
+                item(key = "header/${pack.ref.roomId}/${pack.ref.stateKey}", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = pack.displayName,
+                        style = ElementTheme.typography.fontBodySmMedium,
+                        color = ElementTheme.colors.textSecondary,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                    )
+                }
+            }
+            packImageItems(pack.images, imageSize, onSelect)
+        }
+    }
+}
+
+@Composable
+private fun PackGrid(modifier: Modifier, cellSize: Dp, content: LazyGridScope.() -> Unit) {
     LazyVerticalGrid(
         modifier = modifier.fillMaxSize(),
         columns = GridCells.Adaptive(minSize = cellSize),
         contentPadding = PaddingValues(vertical = 10.dp, horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        items(images, key = { "${it.pack.roomId}/${it.pack.stateKey}/${it.shortcode}" }) { image ->
-            PackImageCell(image = image, imageSize = imageSize, onClick = onSelect, modifier = Modifier.aspectRatio(1f))
-        }
+        content = content,
+    )
+}
+
+private fun LazyGridScope.packImageItems(images: List<PackImage>, imageSize: Dp, onSelect: (PackImage) -> Unit) {
+    items(images, key = { "${it.pack.roomId}/${it.pack.stateKey}/${it.shortcode}" }) { image ->
+        PackImageCell(image = image, imageSize = imageSize, onClick = onSelect, modifier = Modifier.aspectRatio(1f))
     }
 }
 
@@ -222,12 +373,21 @@ internal fun StickerPickerView(
     imagePackService: ImagePackService,
     onSelectSticker: (PackImage) -> Unit,
     modifier: Modifier = Modifier,
+    byRoom: Boolean = false,
+    onOpenSettings: (() -> Unit)? = null,
+    // Haven Desktop's Frequently Used, first, once a sticker has been sent (null: none)
+    recentStickers: List<RecentPackImage>? = null,
 ) {
     val packsUpdate by imagePackService.updates.collectAsState()
     val packs by produceState<ImmutableList<ImagePack>?>(null, roomId, packsUpdate) {
         value = imagePackService.packsFor(roomId, ImageUsage.Sticker).toImmutableList()
     }
-    val current = packs
+    val current = remember(packs, byRoom) { packs?.let { groupPacks(it, byRoom) } }
+    val recent = remember(packs, recentStickers) {
+        packs?.let { resolveRecentImages(recentStickers.orEmpty(), it).take(RECENT_STICKERS_LIMIT).map { (image, _) -> image } }.orEmpty()
+    }
+    // The pages after Frequently Used's, if there is one
+    val offset = if (recent.isEmpty()) 0 else 1
     Column(modifier) {
         when {
             current == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -240,34 +400,67 @@ internal fun StickerPickerView(
                 )
             }
             else -> {
-                val pagerState = rememberPagerState { current.size }
+                val pagerState = rememberPagerState { current.size + offset }
                 val scope = rememberCoroutineScope()
                 SecondaryScrollableTabRow(
-                    selectedTabIndex = pagerState.currentPage.coerceAtMost(current.lastIndex),
+                    selectedTabIndex = pagerState.currentPage.coerceAtMost(current.size + offset - 1),
                     edgePadding = 0.dp,
                     minTabWidth = PackRailTabMinWidth,
                 ) {
-                    current.forEachIndexed { index, pack ->
+                    if (offset > 0) {
                         Tab(
-                            selected = pagerState.currentPage == index,
-                            // Straight to the page: animating through the packs in between would start loading all of theirs too
-                            onClick = { scope.launch { pagerState.scrollToPage(index) } },
-                            icon = { PackTabIcon(pack) },
+                            selected = pagerState.currentPage == 0,
+                            onClick = { scope.launch { pagerState.scrollToPage(0) } },
+                            icon = { RecentTabIcon() },
                         )
+                    }
+                    current.forEachIndexed { index, group ->
+                        Tab(
+                            selected = pagerState.currentPage == index + offset,
+                            // Straight to the page: animating through the packs in between would start loading all of theirs too
+                            onClick = { scope.launch { pagerState.scrollToPage(index + offset) } },
+                            icon = { PackTabIcon(group) },
+                        )
+                    }
+                    if (onOpenSettings != null) {
+                        PickerSettingsTab(onOpenSettings)
                     }
                 }
                 HorizontalPager(state = pagerState, beyondViewportPageCount = 1, modifier = Modifier.fillMaxWidth()) { page ->
                     // Bigger cells for stickers, 4 or so per row like Haven Desktop
-                    PackImageGrid(
-                        images = current[page].images,
-                        onSelect = onSelectSticker,
-                        cellSize = 76.dp,
-                        imageSize = 68.dp,
-                    )
+                    if (page < offset) {
+                        PackImageGrid(images = recent, onSelect = onSelectSticker, cellSize = 76.dp, imageSize = 68.dp)
+                    } else {
+                        PackGroupGrid(
+                            group = current[page - offset],
+                            onSelect = onSelectSticker,
+                            cellSize = 76.dp,
+                            imageSize = 68.dp,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** Frequently Used's rail icon, the recent emoji's. */
+@Composable
+internal fun RecentTabIcon() {
+    Icon(
+        resourceId = io.element.android.compound.R.drawable.ic_compound_history,
+        contentDescription = stringResource(io.element.android.libraries.emoji.impl.R.string.emoji_picker_category_recent),
+    )
+}
+
+/** The settings button at the end of the pickers' rail, like Haven Desktop's: opens Settings > Emoji & Stickers. */
+@Composable
+internal fun PickerSettingsTab(onClick: () -> Unit) {
+    Tab(
+        selected = false,
+        onClick = onClick,
+        icon = { Icon(imageVector = CompoundIcons.Settings(), contentDescription = stringResource(CommonStrings.common_settings)) },
+    )
 }
 
 private val RailIconSize = 28.dp

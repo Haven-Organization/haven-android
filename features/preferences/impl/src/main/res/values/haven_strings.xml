@@ -7,7 +7,7 @@
     <string name="haven_screen_moderation_and_safety_send_typing_notifications_description">Let others see when you\'re typing.</string>
     <!-- Haven: Settings > Apps (like Haven Desktop's Apps tab) -->
     <string name="haven_apps_device_only_title">Use different settings from Desktop</string>
-    <string name="haven_apps_device_only_summary">This device keeps its own apps switches and pinned apps, Social\'s feed filter and cross-posting, instead of sharing them with Haven Desktop. It starts from a copy of the shared ones; turning this off goes back to them.</string>
+    <string name="haven_apps_device_only_summary">This device keeps its own apps switches and pinned apps, Social\'s feed filter and cross-posting, and how the emoji picker groups packs, instead of sharing them with Haven Desktop. It starts from a copy of the shared ones; turning this off goes back to them.</string>
     <string name="haven_apps_enable_title">Enable apps</string>
     <string name="haven_apps_enable_summary">Turning this off hides the Apps button and all your apps, including pinned ones. Nothing is removed.</string>
     <string name="haven_apps_origin_builtin">Built in</string>

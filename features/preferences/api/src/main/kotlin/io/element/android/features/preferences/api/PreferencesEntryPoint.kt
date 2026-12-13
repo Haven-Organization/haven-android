@@ -32,6 +32,10 @@ interface PreferencesEntryPoint : FeatureEntryPoint {
 
         @Parcelize
         data object DeveloperSettings : InitialTarget
+
+        /** Haven: Settings > Emoji & Stickers, from the emoji and sticker pickers' settings button. */
+        @Parcelize
+        data object EmojiAndStickers : InitialTarget
     }
 
     data class Params(val initialElement: InitialTarget) : NodeInputs

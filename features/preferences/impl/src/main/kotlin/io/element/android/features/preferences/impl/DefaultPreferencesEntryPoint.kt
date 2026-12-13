@@ -8,6 +8,7 @@
 
 package io.element.android.features.preferences.impl
 
+import chat.schildi.lib.preferences.ScPrefs
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
 import dev.zacsweers.metro.AppScope
@@ -47,4 +48,5 @@ internal fun PreferencesEntryPoint.InitialTarget.toNavTarget() = when (this) {
     is PreferencesEntryPoint.InitialTarget.NotificationSettings -> PreferencesFlowNode.NavTarget.NotificationSettings
     PreferencesEntryPoint.InitialTarget.NotificationTroubleshoot -> PreferencesFlowNode.NavTarget.TroubleshootNotifications
     PreferencesEntryPoint.InitialTarget.DeveloperSettings -> PreferencesFlowNode.NavTarget.DeveloperSettings
+    PreferencesEntryPoint.InitialTarget.EmojiAndStickers -> PreferencesFlowNode.NavTarget.ScTweaks(ScPrefs.HAVEN_EMOJI_STICKERS_SCREEN)
 }

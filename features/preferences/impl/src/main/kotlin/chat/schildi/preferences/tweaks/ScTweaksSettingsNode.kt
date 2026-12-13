@@ -21,6 +21,7 @@ import io.element.android.features.social.api.HavenAppsService
 import io.element.android.features.widgets.api.HavenAppSettingsUi
 import io.element.android.features.social.api.SocialSettings
 import androidx.compose.runtime.CompositionLocalProvider
+import io.element.android.libraries.emoji.api.imagepacks.EmojiPickerSettings
 import io.element.android.libraries.emoji.api.imagepacks.ImagePackService
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -66,6 +67,7 @@ class ScTweaksSettingsNode(
     private val socialSettings: SocialSettings,
     private val havenAppSettingsUi: HavenAppSettingsUi,
     private val havenAccountData: HavenAccountDataStore,
+    private val emojiPickerSettings: EmojiPickerSettings,
 ) : Node(buildContext, plugins = plugins) {
 
     data class Inputs(
@@ -86,6 +88,7 @@ class ScTweaksSettingsNode(
             LocalScCustomPrefContent provides { key ->
                 when (key) {
                     ScPrefs.HAVEN_FAVORITE_PACKS.key -> HavenFavoritePacks(imagePackService)
+                    ScPrefs.HAVEN_EMOJI_PICKER_GROUPING.key -> HavenEmojiPickerGrouping(emojiPickerSettings)
                     ScPrefs.HAVEN_ELEMENT_LABS.key -> HavenElementLabs(labsPresenter)
                     ScPrefs.HAVEN_APPS_SETTINGS.key -> HavenAppsSettings(havenAppsService, socialSettings, havenAppSettingsUi, havenAccountData)
                 }
