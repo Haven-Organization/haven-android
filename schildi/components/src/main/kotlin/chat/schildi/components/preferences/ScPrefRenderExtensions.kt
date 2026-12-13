@@ -321,6 +321,12 @@ fun <T>ScListPref<T>.Rendered(initial: Any, onChange: (Any) -> Unit) {
         } ?: {
             Text(selectedName)
         },
+        // Haven: what's chosen, at a glance, where the other settings have their switches
+        trailingContent = havenSelectionPreview(this, v as? String ?: defaultValue as? String)?.let { preview ->
+            io.element.android.libraries.designsystem.components.list.ListItemContent.Custom {
+                Text(preview, style = ElementTheme.typography.fontHeadingMdRegular)
+            }
+        },
         onClick = { if (enabled) openDialog.value = true },
         enabled = enabled,
     )
@@ -345,6 +351,19 @@ fun <T>ScListPref<T>.Rendered(initial: Any, onChange: (Any) -> Unit) {
             initialSelection = selectedIndex,
         )
     }
+}
+
+/** Haven: the emoji skin tone's 👍 in that tone, and the gun emoji's 🔫 in that style. */
+private fun havenSelectionPreview(pref: ScListPref<*>, value: String?): androidx.compose.ui.text.AnnotatedString? = when (pref) {
+    chat.schildi.lib.preferences.ScPrefs.HAVEN_EMOJI_SKIN_TONE -> {
+        val tone = value?.let { chat.schildi.lib.preferences.ScPrefs.EmojiSkinTone.modifierHex(it) }
+        androidx.compose.ui.text.AnnotatedString("\uD83D\uDC4D" + tone?.let { String(Character.toChars(it.toInt(16))) }.orEmpty())
+    }
+    chat.schildi.lib.preferences.ScPrefs.HAVEN_GUN_EMOJI_STYLE -> {
+        val index = pref.itemKeys.indexOf(value).takeIf { it >= 0 } ?: pref.itemKeys.indexOf(pref.defaultValue)
+        havenStyledOptionTitle(pref, index, "")?.let { it.subSequence(0, it.length - 1) }
+    }
+    else -> null
 }
 
 /**
