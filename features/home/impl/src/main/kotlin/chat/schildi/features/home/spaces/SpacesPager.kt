@@ -217,6 +217,14 @@ private fun ColumnScope.SpacesPager(
         }
     } else {
         if (ScPrefs.SPACE_SWIPE.value()) {
+            // Haven: past the last space on the Apps button's side, the swipe opens the Apps menu
+            val swipeApps = io.element.android.features.social.api.LocalHavenAppsBar.current
+                .takeIf { parentSelection.isEmpty() && ScPrefs.HAVEN_SWIPE_TO_APPS.value() }
+            val appsOnRight = ScPrefs.HAVEN_APPS_BUTTON_RIGHT.value()
+            var showAppsPicker by remember { mutableStateOf(false) }
+            if (showAppsPicker && swipeApps != null) {
+                io.element.android.features.social.api.HavenAppsPicker(state = swipeApps, onDismiss = { showAppsPicker = false })
+            }
             // Swipable content
             var offsetX by remember { mutableFloatStateOf(0f) }
             val draggableState = rememberDraggableState {
@@ -231,12 +239,14 @@ private fun ColumnScope.SpacesPager(
             // Note: we have spacesList.size+1 tabs
             val canSwipeUp = selectedTab < spacesList.size
             val canSwipeDown = if (allowAllRooms) selectedTab > 0 else selectedTab > 1
+            val canSwipeUpToApps = !canSwipeUp && swipeApps != null && appsOnRight
+            val canSwipeDownToApps = !canSwipeDown && swipeApps != null && !appsOnRight
             Box(
                 Modifier
                     .weight(1f, fill = true)
                     .draggable(
                         orientation = Orientation.Horizontal,
-                        enabled = spacesList.isNotEmpty(),
+                        enabled = spacesList.isNotEmpty() || swipeApps != null,
                         onDragStopped = { velocity ->
                             val targetOffsetX = decay.calculateTargetValue(
                                 offsetX,
@@ -247,6 +257,9 @@ private fun ColumnScope.SpacesPager(
                                 selectSpaceIndex(selectedTab + 1, spacesList, selectSpace, parentSelection)
                             } else if (targetOffsetX > swipeThreshold && canSwipeDown) {
                                 selectSpaceIndex(selectedTab - 1, spacesList, selectSpace, parentSelection)
+                            } else if (targetOffsetX < -swipeThreshold && canSwipeUpToApps ||
+                                targetOffsetX > swipeThreshold && canSwipeDownToApps) {
+                                showAppsPicker = true
                             }
                             offsetX = 0f
                         },
@@ -280,6 +293,31 @@ private fun ColumnScope.SpacesPager(
                                 val x = max(offsetX, 0f) - indicatorThreshold
                                 IntOffset(x.roundToInt(), 0)
                             }
+                    )
+                }
+                // Haven: the Apps menu's, past the last space on its side
+                if (canSwipeDownToApps) {
+                    SwipeIndicator(
+                        null, false, swipeProgress,
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .offset {
+                                val x = max(offsetX, 0f) - indicatorThreshold
+                                IntOffset(x.roundToInt(), 0)
+                            },
+                        icon = { HavenAppsSwipeIcon() },
+                    )
+                }
+                if (canSwipeUpToApps) {
+                    SwipeIndicator(
+                        null, true, swipeProgress,
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .offset {
+                                val x = min(offsetX, 0f) + indicatorThreshold
+                                IntOffset(x.roundToInt(), 0)
+                            },
+                        icon = { HavenAppsSwipeIcon() },
                     )
                 }
                 // Swipe up indicator
@@ -422,7 +460,14 @@ private fun selectSpaceIndex(
 }
 
 @Composable
-private fun SwipeIndicator(space: SpaceListDataSource.AbstractSpaceHierarchyItem?, upwards: Boolean, thresholdProgress: Float, modifier: Modifier) {
+private fun SwipeIndicator(
+    space: SpaceListDataSource.AbstractSpaceHierarchyItem?,
+    upwards: Boolean,
+    thresholdProgress: Float,
+    modifier: Modifier,
+    // Haven: something other than a space's icon (the Apps menu's)
+    icon: (@Composable () -> Unit)? = null,
+) {
     Row(modifier) {
         if (upwards) {
             SwipeIndicatorArrow(imageVector = Icons.AutoMirrored.Outlined.ArrowBackIos, thresholdProgress = thresholdProgress)
@@ -433,12 +478,26 @@ private fun SwipeIndicator(space: SpaceListDataSource.AbstractSpaceHierarchyItem
                 .background(MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.65f), CircleShape)
                 .padding(8.dp)
         ) {
-            AbstractSpaceIcon(space, AvatarSize.SpaceSwipeIndicator, color = MaterialTheme.colorScheme.inverseOnSurface)
+            if (icon != null) {
+                icon()
+            } else {
+                AbstractSpaceIcon(space, AvatarSize.SpaceSwipeIndicator, color = MaterialTheme.colorScheme.inverseOnSurface)
+            }
         }
         if (!upwards) {
             SwipeIndicatorArrow(imageVector = Icons.AutoMirrored.Outlined.ArrowForwardIos, thresholdProgress = thresholdProgress)
         }
     }
+}
+
+/** Haven: the Apps button's grid, the size of a space's icon in the swipe indicator. */
+@Composable
+private fun HavenAppsSwipeIcon() {
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(io.element.android.features.social.api.R.drawable.haven_apps_grid),
+        contentDescription = null,
+        modifier = Modifier.size(AvatarSize.SpaceSwipeIndicator.dp),
+    )
 }
 
 @Composable

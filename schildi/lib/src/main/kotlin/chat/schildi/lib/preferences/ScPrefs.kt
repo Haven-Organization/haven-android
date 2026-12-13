@@ -202,6 +202,11 @@ object ScPrefs {
     val HAVEN_APPS_BUTTON_RIGHT = ScBoolPref("HAVEN_APPS_BUTTON_RIGHT", false, R.string.haven_apps_button_right_title, R.string.haven_apps_button_right_summary, upstreamChoice = false, dependencies = SPACE_NAV.asDependencies())
     val HAVEN_PINNED_APPS_RIGHT = ScBoolPref("HAVEN_PINNED_APPS_RIGHT", false, R.string.haven_pinned_apps_right_title, R.string.haven_pinned_apps_right_summary, upstreamChoice = false, dependencies = SPACE_NAV.asDependencies())
     val SPACE_SWIPE = ScBoolPref("SPACE_SWIPE", true, R.string.sc_space_swipe_title, R.string.sc_space_swipe_summary, upstreamChoice = false, authorsChoice = true, dependencies = SPACE_NAV.asDependencies())
+    // Haven: past the last space on the Apps button's side, the swipe opens the Apps menu
+    val HAVEN_SWIPE_TO_APPS = ScBoolPref(
+        "HAVEN_SWIPE_TO_APPS", true, R.string.haven_swipe_to_apps_title, R.string.haven_swipe_to_apps_summary,
+        upstreamChoice = false, dependencies = SPACE_NAV.asDependencies() + SPACE_SWIPE.asDependencies(),
+    )
     val PSEUDO_SPACE_ALL_ROOMS = ScBoolPref("PSEUDO_SPACE_ALL_CHATS", false, R.string.sc_space_all_rooms_title, R.string.sc_space_all_rooms_summary, dependencies = SPACE_NAV.asDependencies()) // Haven: default false (SC: true)
     val PSEUDO_SPACE_FAVORITES = ScBoolPref("PSEUDO_SPACE_FAVORITES", false, R.string.sc_pseudo_space_favorites, null, dependencies = SPACE_NAV.asDependencies())
     val PSEUDO_SPACE_DMS = ScBoolPref("PSEUDO_SPACE_DMS", true, R.string.sc_pseudo_space_dms, null, dependencies = SPACE_NAV.asDependencies()) // Haven: default true (SC: false)
@@ -316,6 +321,7 @@ object ScPrefs {
             SPACE_NAV,
             SPACE_UNREAD_COUNTS,
             SPACE_SWIPE,
+            HAVEN_SWIPE_TO_APPS,
             COMPACT_ROOT_SPACES,
             HAVEN_APPS_BUTTON_RIGHT,
             HAVEN_PINNED_APPS_RIGHT,

@@ -364,7 +364,7 @@ private fun HavenBarButton(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun HavenAppsPicker(
+fun HavenAppsPicker(
     state: HavenAppsBarState,
     onDismiss: () -> Unit,
 ) {

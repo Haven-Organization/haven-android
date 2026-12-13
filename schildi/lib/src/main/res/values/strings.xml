@@ -24,6 +24,8 @@
     <string name="haven_pref_apps_title">Apps</string>
     <string name="haven_pref_apps_summary">Turn apps on or off, show or hide each one, and their settings</string>
     <string name="haven_apps_button_right_title">Apps button on the right</string>
+    <string name="haven_swipe_to_apps_title">Swipe to apps menu</string>
+    <string name="haven_swipe_to_apps_summary">Swiping past the last space on the Apps button\'s side opens the apps menu</string>
     <string name="haven_apps_button_right_summary">Show the Apps button at the right end of the space bar instead of the left</string>
     <string name="haven_pinned_apps_right_title">Pinned apps on the right</string>
     <string name="haven_pinned_apps_right_summary">Show pinned apps at the right end of the space bar instead of the left</string>
