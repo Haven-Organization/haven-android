@@ -254,6 +254,8 @@
     <string name="haven_pref_emoji_stickers_summary">Custom emoji, stickers, image packs and skin tone</string>
     <string name="haven_send_image_pack_references_title">Send pack information with emoji &amp; stickers</string>
     <string name="haven_send_image_pack_references_summary">Lets recipients find and add the pack a custom emoji or sticker came from. Does not affect your own ability to find packs from others.</string>
+    <string name="haven_voice_message_in_attachments_title">Voice messages in the + menu</string>
+    <string name="haven_voice_message_in_attachments_summary">Record voice messages from the + menu instead of with a button beside the message box.</string>
     <string name="haven_disable_custom_emoji_picker_title">Disable custom emoji &amp; sticker picker</string>
     <string name="haven_disable_custom_emoji_picker_summary">Restores Element\'s stock emoji picker. You\'ll still be able to view custom emoji and stickers from others, and manage image packs.</string>
     <string name="haven_emoji_skin_tone_title">Emoji skin tone</string>

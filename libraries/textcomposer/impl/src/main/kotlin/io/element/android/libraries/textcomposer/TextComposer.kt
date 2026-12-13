@@ -150,6 +150,8 @@ fun TextComposer(
     // Haven: false to not show the "replying to" chip in the text box (the screen shows the post already); the reply
     // mode itself is kept, so the message is still sent as a reply.
     showReplyPreview: Boolean = true,
+    // Haven: the voice message button is in the + menu: with nothing typed, a (disabled) send button instead of it.
+    voiceMessageInAttachments: Boolean = false,
 ) {
     // Haven: how the text box looks (see showReplyPreview); [composerMode] still decides how the message is sent.
     val boxMode = if (!showReplyPreview && composerMode is MessageComposerMode.Reply) MessageComposerMode.Normal else composerMode
@@ -287,6 +289,7 @@ fun TextComposer(
         composerMode.isEditing,
         voiceMessageState.endButtonKey(),
         canSendTextMessage,
+        voiceMessageInAttachments,
     ) {
         when {
             composerMode.isEditing -> EndButtonParams(
@@ -300,6 +303,17 @@ fun TextComposer(
                     SendButtonIcon(
                         canSendMessage = canSendTextMessage,
                         isEditing = true,
+                    )
+                },
+            )
+            // Haven: nothing to send, and the voice message button is in the + menu
+            !canSendTextMessage && voiceMessageInAttachments && voiceMessageState == VoiceMessageState.Idle -> EndButtonParams(
+                endButtonContentDescriptionResId = CommonStrings.action_send_message,
+                endButtonClick = {},
+                endButtonContent = @Composable {
+                    SendButtonIcon(
+                        canSendMessage = false,
+                        isEditing = false,
                     )
                 },
             )

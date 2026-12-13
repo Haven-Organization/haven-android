@@ -166,6 +166,7 @@ internal fun MessageComposerView(
         placeholderOverride = placeholderOverride,
         showAttachmentButton = showAttachmentButton,
         showReplyPreview = showReplyPreview,
+        voiceMessageInAttachments = ScPrefs.HAVEN_VOICE_MESSAGE_IN_ATTACHMENTS.value(),
     )
 
     AsyncActionView(

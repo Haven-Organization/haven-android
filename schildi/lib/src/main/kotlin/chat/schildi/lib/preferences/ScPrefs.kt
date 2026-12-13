@@ -135,6 +135,8 @@ object ScPrefs {
     )
     // Haven: Emoji & Stickers (like Haven Desktop's settings tab of that name)
     val HAVEN_SEND_IMAGE_PACK_REFERENCES = ScBoolPref("HAVEN_SEND_IMAGE_PACK_REFERENCES", false, R.string.haven_send_image_pack_references_title, R.string.haven_send_image_pack_references_summary, upstreamChoice = false)
+    // Haven: the voice message button in the + menu instead of beside the composer
+    val HAVEN_VOICE_MESSAGE_IN_ATTACHMENTS = ScBoolPref("HAVEN_VOICE_MESSAGE_IN_ATTACHMENTS", false, R.string.haven_voice_message_in_attachments_title, R.string.haven_voice_message_in_attachments_summary, upstreamChoice = false)
     val HAVEN_DISABLE_CUSTOM_EMOJI_PICKER = ScBoolPref("HAVEN_DISABLE_CUSTOM_EMOJI_PICKER", false, R.string.haven_disable_custom_emoji_picker_title, R.string.haven_disable_custom_emoji_picker_summary, upstreamChoice = true)
     val HAVEN_EMOJI_SKIN_TONE = ScStringListPref(
         "HAVEN_EMOJI_SKIN_TONE",
@@ -324,6 +326,7 @@ object ScPrefs {
             //RENDER_INLINE_IMAGES,
             FLOATING_DATE,
             HIDE_CALL_TOOLBAR_ACTION,
+            HAVEN_VOICE_MESSAGE_IN_ATTACHMENTS,
             VERBOSE_CONVERSATION_ICONS,
             REPLY_PREVIEW_LINE_COUNT,
             ScPrefCategory(R.string.sc_pref_category_timeline_event_visibility, null, listOf(

@@ -36,6 +36,7 @@ import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.ModalBottomSheet
 import io.element.android.libraries.designsystem.theme.components.Text
+import io.element.android.libraries.ui.strings.CommonStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +51,8 @@ internal fun AttachmentsBottomSheet(
     showGallery: Boolean = true,
     showLocation: Boolean = true,
     showPoll: Boolean = true,
+    // Haven: a "Voice message" entry, when the voice message button is here instead of beside the composer
+    onRecordVoiceMessage: (() -> Unit)? = null,
 ) {
     val localView = LocalView.current
     var isVisible by rememberSaveable { mutableStateOf(state.showAttachmentSourcePicker) }
@@ -92,6 +95,12 @@ internal fun AttachmentsBottomSheet(
                 showGallery = showGallery,
                 showLocation = showLocation,
                 showPoll = showPoll,
+                onRecordVoiceMessage = onRecordVoiceMessage?.let { record ->
+                    {
+                        isVisible = false
+                        record()
+                    }
+                },
             )
         }
     }
@@ -106,6 +115,7 @@ private fun AttachmentSourcePickerMenu(
     showGallery: Boolean = true,
     showLocation: Boolean = true,
     showPoll: Boolean = true,
+    onRecordVoiceMessage: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -135,6 +145,13 @@ private fun AttachmentSourcePickerMenu(
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Attachment())),
             content = { Text(stringResource(R.string.screen_room_attachment_source_files)) },
         )
+        if (onRecordVoiceMessage != null) {
+            ListItem(
+                onClick = onRecordVoiceMessage,
+                leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.MicOn())),
+                content = { Text(stringResource(CommonStrings.common_voice_message)) },
+            )
+        }
         if (showLocation && state.canShareLocation) {
             ListItem(
                 onClick = {
