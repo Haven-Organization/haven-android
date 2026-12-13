@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.preferences.impl.R
+import io.element.android.features.social.api.HavenAccountDataStore
 import io.element.android.features.social.api.HavenApp
 import io.element.android.features.social.api.HavenAppIcon
 import io.element.android.features.social.api.HavenAppItem
@@ -52,11 +53,18 @@ import timber.log.Timber
  * Haven: Settings > Apps, like Haven Desktop's Apps tab: a switch for apps as a whole, then every app (built-in apps, and
  * widgets and games, bundled or added), each with a switch to show or hide it, and a Settings button, which shows its
  * settings here instead of the list. An added app is removed from its settings. Turning apps off greys out every app's
- * controls. Below is what games keep. All of it is in account data, shared with Haven Desktop.
+ * controls. Below is what games keep. All of it is in account data, shared with Haven Desktop, though above it all a switch
+ * lets this device use its own apps switches, pinned apps and Social settings instead.
  */
 @Composable
-internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: SocialSettings, appSettingsUi: HavenAppSettingsUi) {
+internal fun HavenAppsSettings(
+    appsService: HavenAppsService,
+    socialSettings: SocialSettings,
+    appSettingsUi: HavenAppSettingsUi,
+    accountData: HavenAccountDataStore,
+) {
     val prefs by appsService.appPreferences.collectAsState()
+    val deviceOnly by accountData.deviceOnly.collectAsState()
     val widgetApps by appsService.widgetApps.collectAsState()
     val gameApps by appsService.gameApps.collectAsState()
     val scope = rememberCoroutineScope()
@@ -83,6 +91,13 @@ internal fun HavenAppsSettings(appsService: HavenAppsService, socialSettings: So
     }
 
     Column {
+        SwitchListItem(
+            headline = stringResource(R.string.haven_apps_device_only_title),
+            supportingText = stringResource(R.string.haven_apps_device_only_summary),
+            value = deviceOnly,
+            enabled = !busy,
+            onChange = { enabled -> change("switch between this device's settings and the shared ones") { accountData.setDeviceOnly(enabled) } },
+        )
         SwitchListItem(
             headline = stringResource(R.string.haven_apps_enable_title),
             supportingText = stringResource(R.string.haven_apps_enable_summary),

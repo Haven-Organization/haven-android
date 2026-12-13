@@ -74,4 +74,8 @@ dependencies {
     testImplementation(libs.test.junit)
     testImplementation(libs.test.truth)
     testImplementation(libs.test.robolectric)
+    // Haven: the account data store's own settings (the server's account data from a MockWebServer)
+    testImplementation(libs.coroutines.test)
+    testImplementation(projects.libraries.matrix.test)
+    testImplementation(libs.network.mockwebserver)
 }

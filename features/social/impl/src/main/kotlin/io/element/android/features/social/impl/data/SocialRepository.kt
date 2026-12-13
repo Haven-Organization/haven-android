@@ -9,6 +9,7 @@ package io.element.android.features.social.impl.data
 import android.content.Context
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import io.element.android.features.social.api.HavenAccountDataStore
 import io.element.android.features.social.impl.msc.HavenAccountData
 import io.element.android.features.social.impl.msc.Msc4501
 import io.element.android.features.social.impl.msc.optStringOrNull
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
@@ -105,6 +107,7 @@ class SocialRepository(
     private val httpApi: SocialHttpApi,
     @SessionCoroutineScope private val sessionScope: CoroutineScope,
     @ApplicationContext context: Context,
+    private val accountData: HavenAccountDataStore,
 ) {
     // A room's type never changes, so it's cached on disk ("" = not a typed room) to avoid re-checking every launch.
     private val typePrefs = context.getSharedPreferences(
@@ -143,7 +146,8 @@ class SocialRepository(
     init {
         sessionScope.launch { refreshSocialRooms() }
         sessionScope.launch { refreshOwnProfile() }
-        sessionScope.launch { refreshFeedFilter() }
+        // Read again whenever the device switches between its own settings and the shared ones
+        sessionScope.launch { accountData.deviceOnly.collectLatest { refreshFeedFilter() } }
     }
 
     /**
@@ -284,15 +288,15 @@ class SocialRepository(
     }
 
     suspend fun refreshFeedFilter() {
-        val json = matrixClient.getAccountData(HavenAccountData.FEED_FILTER).getOrNull()
-            ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
-        val content = json.optJSONObject("content") ?: json
-        _feedFilter.value = FeedFilter(
-            extraRoomTypes = content.optJSONArray("extraRoomTypes").toStringList(),
-            includedRoomIds = content.optJSONArray("includedRoomIds").toStringList(),
-            excludedRoomIds = content.optJSONArray("excludedRoomIds").toStringList(),
-            excludedUserIds = content.optJSONArray("excludedUserIds").toStringList(),
-        )
+        val content = accountData.read(HavenAccountData.FEED_FILTER).getOrElse { return }
+        _feedFilter.value = content?.let {
+            FeedFilter(
+                extraRoomTypes = it.optJSONArray("extraRoomTypes").toStringList(),
+                includedRoomIds = it.optJSONArray("includedRoomIds").toStringList(),
+                excludedRoomIds = it.optJSONArray("excludedRoomIds").toStringList(),
+                excludedUserIds = it.optJSONArray("excludedUserIds").toStringList(),
+            )
+        } ?: FeedFilter()
     }
 
     /**
@@ -307,15 +311,15 @@ class SocialRepository(
         return room.type != null && room.type in filter.extraRoomTypes
     }
 
-    /** Saves the feed filter to the same account data as Haven Desktop. */
+    /** Saves the feed filter to the same account data as Haven Desktop (or this device's own, see HavenAccountDataStore). */
     suspend fun saveFeedFilter(filter: FeedFilter): Result<Unit> {
         val content = JSONObject()
             .put("extraRoomTypes", JSONArray(filter.extraRoomTypes))
             .put("includedRoomIds", JSONArray(filter.includedRoomIds))
             .put("excludedRoomIds", JSONArray(filter.excludedRoomIds))
             .put("excludedUserIds", JSONArray(filter.excludedUserIds))
-        return matrixClient.setAccountData(HavenAccountData.FEED_FILTER, content.toString())
-            .onSuccess { _feedFilter.value = filter }
+        return accountData.change(HavenAccountData.FEED_FILTER) { content }
+            .map { _feedFilter.value = filter }
     }
 
     /**

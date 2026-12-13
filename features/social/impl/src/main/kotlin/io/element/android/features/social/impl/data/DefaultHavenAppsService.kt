@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -134,6 +135,10 @@ class DefaultHavenAppsService(
             socialRepository.refreshSocialRooms()
             // One sliding sync request for the feed rooms' latest posts (no room timelines are opened for this).
             socialTimelineStore.prefetchFeed(socialRepository.feedRooms.value.map { it.roomId })
+        }
+        // Switching between this device's own settings and the shared ones (see HavenAccountDataStore.deviceOnly)
+        sessionScope.launch {
+            accountData.deviceOnly.drop(1).collect { if (readAccountData()) save() }
         }
         // What Haven Desktop or another device changes (pinning an app, say) shows as soon as the sync brings it. The SDK can't
         // tell us when custom account data changes, so while the app is in the foreground the session's store is looked at

@@ -73,4 +73,10 @@ object HavenAccountData {
 
     /** Settings > Apps: `{"disabled": bool, "hidden": [app ids]}`. */
     const val APP_PREFERENCES = "software.haven.app_preferences"
+
+    /** Element Web's settings, where Haven Desktop keeps Social's (cross-posting replies). */
+    const val ELEMENT_WEB_SETTINGS = "im.vector.web.settings"
+
+    /** What can be this device's own instead of shared with Haven Desktop (see HavenAccountDataStore.deviceOnly). */
+    val DEVICE_ONLY_TYPES = setOf(APP_PREFERENCES, PINNED_APPS, FEED_FILTER, ELEMENT_WEB_SETTINGS)
 }

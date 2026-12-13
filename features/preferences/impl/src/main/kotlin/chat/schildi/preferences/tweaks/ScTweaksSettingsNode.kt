@@ -16,6 +16,7 @@
 
 package chat.schildi.preferences.tweaks
 
+import io.element.android.features.social.api.HavenAccountDataStore
 import io.element.android.features.social.api.HavenAppsService
 import io.element.android.features.widgets.api.HavenAppSettingsUi
 import io.element.android.features.social.api.SocialSettings
@@ -64,6 +65,7 @@ class ScTweaksSettingsNode(
     private val havenAppsService: HavenAppsService,
     private val socialSettings: SocialSettings,
     private val havenAppSettingsUi: HavenAppSettingsUi,
+    private val havenAccountData: HavenAccountDataStore,
 ) : Node(buildContext, plugins = plugins) {
 
     data class Inputs(
@@ -85,7 +87,7 @@ class ScTweaksSettingsNode(
                 when (key) {
                     ScPrefs.HAVEN_FAVORITE_PACKS.key -> HavenFavoritePacks(imagePackService)
                     ScPrefs.HAVEN_ELEMENT_LABS.key -> HavenElementLabs(labsPresenter)
-                    ScPrefs.HAVEN_APPS_SETTINGS.key -> HavenAppsSettings(havenAppsService, socialSettings, havenAppSettingsUi)
+                    ScPrefs.HAVEN_APPS_SETTINGS.key -> HavenAppsSettings(havenAppsService, socialSettings, havenAppSettingsUi, havenAccountData)
                 }
             },
         ) {
