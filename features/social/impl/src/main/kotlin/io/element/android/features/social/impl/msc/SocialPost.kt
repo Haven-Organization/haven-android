@@ -119,14 +119,15 @@ object SocialPostParser {
         val inReplyToId = relatesTo?.optJSONObject("m.in_reply_to")?.optStringOrNull("event_id")
         val relation = (content.optJSONObject(Msc4501.RELATES_TO) ?: originalContent.optJSONObject(Msc4501.RELATES_TO))
             ?.let { parseRelation(it, outerContent = content) }
-        val rawBody = content.optString("body")
+        // A plain repost, as Haven Desktop's isBareRepost: content_inline, or a text message with nothing of the reposter's
+        // own (its text empty or only a permalink to the post). Anything else is a quote, a picture-only one included.
+        // Its own text is MSC4501's body when present: the stock body may be a bridge's "🔁 X boosted Y's post" line.
+        val ownText = (if (content.has(Msc4501.BODY)) content.optString(Msc4501.BODY) else content.optString("body")).trim()
         val isPlainRepost = relation?.relType == PostRelation.RelType.Repost &&
             (
                 relation.contentInline ||
-                    isPermalinkTo(rawBody.trim(), relation.roomId, relation.eventId) ||
-                    // MSC4501's body fields present but empty: no commentary, whatever the stock body says (e.g. a
-                    // bridge's "🔁 X boosted Y's post" line for ordinary timelines).
-                    hasEmptyBodyOverride(content)
+                    content.optString("msgtype") in BARE_REPOST_MSGTYPES &&
+                    (ownText.isEmpty() || isPermalinkTo(ownText, relation.roomId, relation.eventId))
                 )
         val bundledReplyCount = event.optJSONObject("unsigned")
             ?.optJSONObject("m.relations")
@@ -271,10 +272,7 @@ object SocialPostParser {
     }
 
     /** MSC4501's body fields present, and both empty: the sender says there's no text to show as a post. */
-    private fun hasEmptyBodyOverride(content: JSONObject): Boolean =
-        (content.has(Msc4501.BODY) || content.has(Msc4501.FORMATTED_BODY)) &&
-            content.optString(Msc4501.BODY).isBlank() &&
-            content.optString(Msc4501.FORMATTED_BODY).isBlank()
+    private val BARE_REPOST_MSGTYPES = setOf("m.text", "m.notice", "m.emote")
 
     // software.haven.remove_header: the first line, as bridges send it (a top-level <p> and following <br>s in HTML; a
     // line and following blank lines in plain text), like Haven Desktop's stripLeadingHeaderLine.
