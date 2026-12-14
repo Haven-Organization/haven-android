@@ -49,4 +49,5 @@ internal fun PreferencesEntryPoint.InitialTarget.toNavTarget() = when (this) {
     PreferencesEntryPoint.InitialTarget.NotificationTroubleshoot -> PreferencesFlowNode.NavTarget.TroubleshootNotifications
     PreferencesEntryPoint.InitialTarget.DeveloperSettings -> PreferencesFlowNode.NavTarget.DeveloperSettings
     PreferencesEntryPoint.InitialTarget.EmojiAndStickers -> PreferencesFlowNode.NavTarget.ScTweaks(ScPrefs.HAVEN_EMOJI_STICKERS_SCREEN)
+    is PreferencesEntryPoint.InitialTarget.HavenAppSettings -> PreferencesFlowNode.NavTarget.ScTweaks(ScPrefs.HAVEN_APPS_SCREEN, openAppId = appId)
 }

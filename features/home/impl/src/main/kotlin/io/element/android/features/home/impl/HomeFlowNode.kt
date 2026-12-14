@@ -250,6 +250,8 @@ class HomeFlowNode(
                 onRemoveApp = { app -> havenAppRemoval.request(app) },
                 onGoToRoom = { roomId -> navigateToRoom(io.element.android.libraries.matrix.api.core.RoomId(roomId), null) },
                 appSettings = havenAppSettings,
+                onOpenSettings = { app -> callback.navigateToHavenAppSettings(app.id) },
+                onDisableApp = { app -> sessionCoroutineScope.launch { havenAppsService.setAppHidden(app.id, true) } },
             )
             val havenAppsEnabled = !havenAppPreferences.disabled
             androidx.compose.runtime.CompositionLocalProvider(io.element.android.features.social.api.LocalHavenAppsBar provides havenAppsBar.takeIf { havenAppsEnabled }) {

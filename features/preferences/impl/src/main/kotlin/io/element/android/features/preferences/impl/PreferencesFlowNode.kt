@@ -97,7 +97,7 @@ class PreferencesFlowNode(
         data object LocationSettings : NavTarget
 
         @Parcelize
-        data class ScTweaks(val prefScreen: ScPrefScreen?) : NavTarget
+        data class ScTweaks(val prefScreen: ScPrefScreen?, val openAppId: String? = null) : NavTarget
 
         @Parcelize
         data object Labs : NavTarget
@@ -365,7 +365,7 @@ class PreferencesFlowNode(
                 createNode<MediaSettingsNode>(buildContext)
             }
             is NavTarget.ScTweaks -> {
-                val input = ScTweaksSettingsNode.Inputs(navTarget.prefScreen)
+                val input = ScTweaksSettingsNode.Inputs(navTarget.prefScreen, navTarget.openAppId)
                 val callback = object : ScTweaksSettingsNode.Callback {
                     override fun navigateToScTweaks(scPrefScreen: ScPrefScreen) {
                         backstack.push(NavTarget.ScTweaks(scPrefScreen))

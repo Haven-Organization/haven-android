@@ -39,10 +39,10 @@ import io.element.android.features.widgets.api.HavenAppSettingsUi
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.list.SwitchListItem
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
-import io.element.android.libraries.designsystem.theme.components.ButtonSize
+import io.element.android.libraries.designsystem.theme.components.Icon
+import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
-import io.element.android.libraries.designsystem.theme.components.OutlinedButton
 import io.element.android.libraries.designsystem.theme.components.Switch
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -62,13 +62,14 @@ internal fun HavenAppsSettings(
     socialSettings: SocialSettings,
     appSettingsUi: HavenAppSettingsUi,
     accountData: HavenAccountDataStore,
+    initialAppId: String? = null,
 ) {
     val prefs by appsService.appPreferences.collectAsState()
     val deviceOnly by accountData.deviceOnly.collectAsState()
     val widgetApps by appsService.widgetApps.collectAsState()
     val gameApps by appsService.gameApps.collectAsState()
     val scope = rememberCoroutineScope()
-    var openAppId by remember { mutableStateOf<String?>(null) }
+    var openAppId by remember { mutableStateOf(initialAppId) }
     var busy by remember { mutableStateOf(false) }
 
     openAppId?.let { appId ->
@@ -160,12 +161,9 @@ private fun AppRow(
         },
         trailingContent = ListItemContent.Custom {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(
-                    text = stringResource(CommonStrings.common_settings),
-                    onClick = onOpenSettings,
-                    enabled = enabled,
-                    size = ButtonSize.Small,
-                )
+                IconButton(onClick = onOpenSettings, enabled = enabled) {
+                    Icon(CompoundIcons.Settings(), contentDescription = stringResource(CommonStrings.common_settings))
+                }
                 Switch(checked = shown, onCheckedChange = onShowChange, enabled = enabled)
             }
         },

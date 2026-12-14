@@ -71,7 +71,9 @@ class ScTweaksSettingsNode(
 ) : Node(buildContext, plugins = plugins) {
 
     data class Inputs(
-        val prefScreen: ScPrefScreen?
+        val prefScreen: ScPrefScreen?,
+        /** Haven: the app whose settings Settings → Apps opens at. */
+        val openAppId: String? = null,
     ) : NodeInputs
 
     interface Callback : Plugin {
@@ -79,6 +81,7 @@ class ScTweaksSettingsNode(
     }
 
     private val prefScreen = inputs<Inputs>().prefScreen
+    private val openAppId = inputs<Inputs>().openAppId
     val presenter = presenterFactory.create(prefScreen)
 
     @Composable
@@ -90,7 +93,7 @@ class ScTweaksSettingsNode(
                     ScPrefs.HAVEN_FAVORITE_PACKS.key -> HavenFavoritePacks(imagePackService)
                     ScPrefs.HAVEN_EMOJI_PICKER_GROUPING.key -> HavenEmojiPickerGrouping(emojiPickerSettings)
                     ScPrefs.HAVEN_ELEMENT_LABS.key -> HavenElementLabs(labsPresenter)
-                    ScPrefs.HAVEN_APPS_SETTINGS.key -> HavenAppsSettings(havenAppsService, socialSettings, havenAppSettingsUi, havenAccountData)
+                    ScPrefs.HAVEN_APPS_SETTINGS.key -> HavenAppsSettings(havenAppsService, socialSettings, havenAppSettingsUi, havenAccountData, openAppId)
                 }
             },
         ) {

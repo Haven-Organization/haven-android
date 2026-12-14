@@ -409,6 +409,10 @@ class LoggedInFlowNode(
                             else -> backstack.push(NavTarget.HavenApp(appId, isGame))
                         }
                     }
+
+                    override fun navigateToHavenAppSettings(appId: String) {
+                        backstack.push(NavTarget.Settings(PreferencesEntryPoint.InitialTarget.HavenAppSettings(appId)))
+                    }
                 }
                 homeEntryPoint.createNode(
                     parentNode = this,

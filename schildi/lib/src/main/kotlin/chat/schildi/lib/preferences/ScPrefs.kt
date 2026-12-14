@@ -198,6 +198,11 @@ object ScPrefs {
     // Haven: Settings > Apps (like Haven Desktop's Apps tab): turning apps off, each app, and their settings; kept in
     // account data, shared with Haven Desktop
     val HAVEN_APPS_SETTINGS = ScCustomPref("HAVEN_APPS_SETTINGS", R.string.haven_pref_apps_title)
+
+    /** Settings → Apps (also opened at one app's settings from an app's menu). */
+    val HAVEN_APPS_SCREEN = ScPrefScreen(R.string.haven_pref_apps_title, R.string.haven_pref_apps_summary, listOf(
+        HAVEN_APPS_SETTINGS,
+    ))
     // Haven: where the Apps button and pinned apps go on the space bar (left by default)
     val HAVEN_APPS_BUTTON_RIGHT = ScBoolPref("HAVEN_APPS_BUTTON_RIGHT", false, R.string.haven_apps_button_right_title, R.string.haven_apps_button_right_summary, upstreamChoice = false, dependencies = SPACE_NAV.asDependencies())
     val HAVEN_PINNED_APPS_RIGHT = ScBoolPref("HAVEN_PINNED_APPS_RIGHT", false, R.string.haven_pinned_apps_right_title, R.string.haven_pinned_apps_right_summary, upstreamChoice = false, dependencies = SPACE_NAV.asDependencies())
@@ -375,9 +380,7 @@ object ScPrefs {
         )),
         HAVEN_EMOJI_STICKERS_SCREEN,
         // Haven: like Haven Desktop's Apps tab
-        ScPrefScreen(R.string.haven_pref_apps_title, R.string.haven_pref_apps_summary, listOf(
-            HAVEN_APPS_SETTINGS,
-        )),
+        HAVEN_APPS_SCREEN,
         ScPrefScreen(R.string.sc_pref_category_notifications, null, listOf(
             NOTIFICATION_ONLY_ALERT_ONCE,
         )),

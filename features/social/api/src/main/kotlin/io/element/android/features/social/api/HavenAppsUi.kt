@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.libraries.designsystem.theme.components.DropdownMenu
 import io.element.android.libraries.designsystem.theme.components.DropdownMenuItem
 import io.element.android.libraries.designsystem.theme.components.Icon
@@ -75,6 +76,10 @@ data class HavenAppsBarState(
     val onGoToRoom: (String) -> Unit,
     /** The user's settings for each app, by app id. */
     val appSettings: Map<String, AppSettings> = emptyMap(),
+    /** Opens Settings → Apps at the app's settings. */
+    val onOpenSettings: (HavenAppItem) -> Unit = {},
+    /** Turns a built-in app off (Settings → Apps' switch): it can't be deleted. */
+    val onDisableApp: (HavenAppItem) -> Unit = {},
 )
 
 /** How a bar lays out its items, so app buttons match the buttons next to them. */
@@ -275,6 +280,14 @@ private fun HavenAppMenu(
                 state.onSetPinned(app, !isPinned)
             },
         )
+        DropdownMenuItem(
+            text = { Text(stringResource(CommonStrings.common_settings)) },
+            leadingIcon = { Icon(CompoundIcons.Settings(), contentDescription = null) },
+            onClick = {
+                onDismiss()
+                state.onOpenSettings(app)
+            },
+        )
         val target = app.targetRoom(state.appSettings[app.id] ?: AppSettings())
         if (target != null) {
             DropdownMenuItem(
@@ -286,9 +299,18 @@ private fun HavenAppMenu(
                 },
             )
         }
-        if (!app.isBundled) {
+        if (app.isBundled) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.haven_apps_remove), color = ElementTheme.colors.textCriticalPrimary) },
+                text = { Text(stringResource(R.string.haven_apps_disable)) },
+                leadingIcon = { Icon(CompoundIcons.VisibilityOff(), contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    state.onDisableApp(app)
+                },
+            )
+        } else {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.haven_apps_delete), color = ElementTheme.colors.textCriticalPrimary) },
                 leadingIcon = { Icon(CompoundIcons.Delete(), contentDescription = null, tint = ElementTheme.colors.iconCriticalPrimary) },
                 onClick = {
                     onDismiss()

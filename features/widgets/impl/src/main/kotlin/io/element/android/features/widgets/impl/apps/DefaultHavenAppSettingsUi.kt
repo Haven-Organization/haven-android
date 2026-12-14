@@ -26,6 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.libraries.designsystem.theme.components.IconButton
+import io.element.android.libraries.designsystem.theme.components.Icon
+import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.social.api.AppSettings
 import io.element.android.features.social.api.GameApp
 import io.element.android.features.social.api.GameSaves
@@ -224,8 +227,7 @@ class DefaultHavenAppSettingsUi(
                 content = { Text(stringResource(R.string.games_cache_used, size(cached), size(GameFiles.MAX_TOTAL_BYTES))) },
                 supportingContent = { Text(stringResource(R.string.games_cache_description)) },
                 trailingContent = ListItemContent.Custom {
-                    OutlinedButton(
-                        text = stringResource(R.string.games_clear),
+                    IconButton(
                         onClick = {
                             scope.launch {
                                 runCatching { files.clear() }.onFailure { Timber.w(it, "Couldn't clear the game cache") }
@@ -233,8 +235,9 @@ class DefaultHavenAppSettingsUi(
                             }
                         },
                         enabled = cached > 0,
-                        size = ButtonSize.Small,
-                    )
+                    ) {
+                        Icon(CompoundIcons.Delete(), contentDescription = stringResource(R.string.games_clear))
+                    }
                 },
             )
         }
@@ -261,12 +264,9 @@ class DefaultHavenAppSettingsUi(
             content = { Text(game.name ?: stringResource(R.string.games_unknown), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = { Text(kept.joinToString(", ")) },
             trailingContent = ListItemContent.Custom {
-                OutlinedButton(
-                    text = stringResource(R.string.games_clear),
-                    onClick = onClear,
-                    destructive = true,
-                    size = ButtonSize.Small,
-                )
+                IconButton(onClick = onClear) {
+                    Icon(CompoundIcons.Delete(), contentDescription = stringResource(R.string.games_clear), tint = ElementTheme.colors.iconCriticalPrimary)
+                }
             },
         )
     }

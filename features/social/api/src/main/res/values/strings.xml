@@ -5,7 +5,8 @@
     <string name="haven_apps_pin">Pin to bar</string>
     <string name="haven_apps_unpin">Unpin from bar</string>
     <string name="haven_apps_picker_title">Apps</string>
-    <string name="haven_apps_remove">Remove from Apps</string>
+    <string name="haven_apps_delete">Delete</string>
+    <string name="haven_apps_disable">Disable</string>
     <string name="haven_apps_add">Add to Apps</string>
     <string name="haven_apps_remove_confirm">Remove</string>
     <string name="haven_apps_remove_title">Remove %1$s from Apps?</string>
