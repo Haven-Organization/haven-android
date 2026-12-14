@@ -150,3 +150,84 @@ fun parseFormattedDisplayName(raw: JSONObject?, displayName: String?): Formatted
 /** [parseFormattedDisplayName] of the formatted name in [content] (an m.room.member event's, or a profile). */
 fun formattedDisplayNameIn(content: JSONObject?, displayName: String?): FormattedName? =
     parseFormattedDisplayName(rawFormattedDisplayName(content), displayName)
+
+/**
+ * Haven: the formatted name [raw] as message HTML (an event's formatted_body), for writing a person's name into a message
+ * the way it's shown, or null when it isn't valid or its text isn't [plain], whitespace aside. A port of Haven Desktop's
+ * formattedNameMessageHtml, output for output: the same checks as [parseFormattedDisplayName], with custom emoji kept as
+ * mxc images in the composer's form (`<img data-mx-emoticon height="32" src alt title />`, title falling back to alt),
+ * the permitted formatting tags bare, an image that isn't a custom emoji as its alt text, and any other tag dropped,
+ * keeping what's in it. Doesn't depend on the formatted names setting, which only governs display.
+ */
+fun formattedNameMessageHtml(raw: JSONObject?, plain: String?): String? {
+    if (plain.isNullOrEmpty() || raw == null) return null
+    if (raw.opt("format") != HTML_FORMAT) return null
+    val body = raw.opt("formatted_body") as? String ?: return null
+    if (body.isEmpty() || body.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
+
+    val text = StringBuilder()
+    var images = 0
+    var tooDeep = false
+
+    fun write(from: Node, depth: Int): String {
+        if (depth > MAX_DEPTH) {
+            tooDeep = true
+            return ""
+        }
+        val html = StringBuilder()
+        for (node in from.childNodes()) {
+            // A script's or style's text is a DataNode in Jsoup, a text node in a browser's DOM
+            val nodeText = when (node) {
+                is TextNode -> node.wholeText
+                is org.jsoup.nodes.DataNode -> node.wholeData
+                else -> null
+            }
+            if (nodeText != null) {
+                text.append(nodeText)
+                html.append(escapeMessageHtml(nodeText))
+                continue
+            }
+            if (node !is Element) continue
+            val tag = node.normalName()
+            if (tag == "img") {
+                images++
+                val alt = node.attr("alt")
+                text.append(alt)
+                val src = node.attr("src")
+                if (node.hasAttr("data-mx-emoticon") && MXC_URI.matches(src)) {
+                    val title = node.attr("title").ifEmpty { alt }
+                    html.append("<img data-mx-emoticon height=\"32\" src=\"${escapeMessageHtml(src)}\" ")
+                        .append("alt=\"${escapeMessageHtml(alt)}\" title=\"${escapeMessageHtml(title)}\" />")
+                } else {
+                    html.append(escapeMessageHtml(alt))
+                }
+            } else if (tag in MESSAGE_FORMAT_TAGS) {
+                html.append("<$tag>").append(write(node, depth + 1)).append("</$tag>")
+            } else {
+                html.append(write(node, depth + 1))
+            }
+        }
+        return html.toString()
+    }
+    val html = write(Jsoup.parseBodyFragment(body).body(), 0)
+
+    if (tooDeep || images > MAX_IMAGES) return null
+    if (normalizeJsWhitespace(text.toString()) != normalizeJsWhitespace(plain)) return null
+    return html
+}
+
+private val MESSAGE_FORMAT_TAGS = setOf("b", "strong", "i", "em", "u", "s", "del")
+
+private fun escapeMessageHtml(text: String): String = text
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
+    .replace("'", "&#39;")
+
+// JavaScript's \s, which isn't Kotlin's: name.replace(/\s+/g, " ").trim() as Haven Desktop compares names
+private val JS_WHITESPACE_RUN = Regex("[\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+")
+
+private fun normalizeJsWhitespace(name: String): String = name.replace(JS_WHITESPACE_RUN, " ").let { collapsed ->
+    collapsed.removePrefix(" ").removeSuffix(" ")
+}

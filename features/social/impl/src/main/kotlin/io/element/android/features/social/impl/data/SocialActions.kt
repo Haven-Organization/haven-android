@@ -19,7 +19,8 @@ import android.net.Uri
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.element.android.features.social.impl.msc.Msc4501
-import io.element.android.features.social.impl.msc.PostReference
+import io.element.android.features.social.impl.msc.PostFallback
+import io.element.android.features.social.impl.msc.SocialPostParser
 import io.element.android.features.social.impl.msc.SocialContentBuilder
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.MatrixClient
@@ -75,7 +76,11 @@ class SocialActions(
         if (crossPostReplies && profileRoomId != null && profileRoomId != parent.roomId) {
             runCatching {
                 val profileRoom = timelineStore.joinedRoom(profileRoomId) ?: return@runCatching
-                val content = SocialContentBuilder.crossPostedReply(body, reference(parent), html)
+                val related = reference(parent)
+                // As Haven Desktop's crossPostReplyToProfile: with a "⤵️ Reply to X's post:" line for clients without MSC4501
+                val content = textContent(body, html)
+                PostFallback.addReplyFallback(content, related)
+                content.put(Msc4501.RELATES_TO, PostFallback.relatesTo(Msc4501.REL_TYPE_REPLY, related))
                 profileRoom.sendRaw(SocialContentBuilder.POST_EVENT_TYPE, content.toString()).getOrThrow()
             }.onFailure { Timber.w(it, "Couldn't cross-post reply to profile") }
         }
@@ -90,6 +95,7 @@ class SocialActions(
      */
     suspend fun publishQuote(original: FeedPost, markdown: String, html: String?, attachment: PostAttachment?, roomId: RoomId): Result<Unit> {
         if (attachment == null) return quotePost(original, markdown, targetRoomId = roomId, html = html)
+        val related = runCatching { reference(original) }.getOrElse { return Result.failure(it) }
         return runCatching {
             val room = timelineStore.joinedRoom(roomId) ?: throw SocialActionException("Not a member of this room")
             if (room.info().isEncrypted != false) {
@@ -100,7 +106,8 @@ class SocialActions(
                 val config = mediaOptimizationConfigProviderFactory.create(matrixClient).get()
                 val info = sender.preProcessMedia(attachment.uri, attachment.mimeType, config).getOrThrow()
                 val content = uploadedMediaContent(info, markdown, html)
-                content.put(Msc4501.RELATES_TO, SocialContentBuilder.quotePost("", reference(original)).getJSONObject(Msc4501.RELATES_TO))
+                content.put(Msc4501.RELATES_TO, PostFallback.relatesTo(Msc4501.REL_TYPE_REPOST, related))
+                PostFallback.addQuoteFallback(content, related)
                 room.sendRaw(SocialContentBuilder.POST_EVENT_TYPE, content.toString()).getOrThrow()
             } finally {
                 sender.cleanUp()
@@ -170,19 +177,43 @@ class SocialActions(
 
     /** Reposts [original] to the user's own profile, and counts it with a 🔁 reaction (MSC4501 "Repost counts"). */
     suspend fun repost(original: FeedPost): Result<Unit> = runCatching {
-        val profileRoomId = ownProfileRoomId()
-        val ref = reference(original)
-        val permalink = permalinkFor(original) ?: throw SocialActionException("Couldn't make a link to this post")
-        val profileRoom = timelineStore.joinedRoom(profileRoomId) ?: throw SocialActionException("Your profile room isn't joined")
-        profileRoom.sendRaw(SocialContentBuilder.POST_EVENT_TYPE, SocialContentBuilder.repost(permalink, ref).toString()).getOrThrow()
+        val profileRoom = timelineStore.joinedRoom(ownProfileRoomId()) ?: throw SocialActionException("Your profile room isn't joined")
+        profileRoom.sendRaw(SocialContentBuilder.POST_EVENT_TYPE, plainRepost(reference(original)).toString()).getOrThrow()
         sendRepostReaction(original)
     }
+
+    /**
+     * A plain repost's content, as Haven Desktop's sendRepost (and the bridges) send it: a copy of the post where it can be
+     * one (content_inline), so a client without MSC4501 shows its media too, under a "🔁 reposted X's post:" line.
+     */
+    private fun plainRepost(related: PostFallback.RelatedPost): JSONObject {
+        val inline = PostFallback.canRepostInline(related.content)
+        return PostFallback.plainRepostContent(related, inline)
+            .put(Msc4501.RELATES_TO, PostFallback.relatesTo(Msc4501.REL_TYPE_REPOST, related, inline = inline))
+    }
+
+    /** A text post's content before its fallback, as Haven Desktop builds it. */
+    private fun textContent(body: String, html: String?): JSONObject = JSONObject()
+        .put("body", body)
+        .put("msgtype", "m.text")
+        .apply { if (!html.isNullOrEmpty()) put("format", "org.matrix.custom.html").put("formatted_body", html) else put("format", "plain") }
 
     /** A quote post: [commentary] plus the embedded original, posted to [targetRoomId] (the user's profile by default). */
     suspend fun quotePost(original: FeedPost, commentary: String, targetRoomId: RoomId? = null, html: String? = null): Result<Unit> = runCatching {
         val roomId = targetRoomId ?: ownProfileRoomId()
         val room = timelineStore.joinedRoom(roomId) ?: throw SocialActionException("Not a member of this room")
-        room.sendRaw(SocialContentBuilder.POST_EVENT_TYPE, SocialContentBuilder.quotePost(commentary, reference(original), html).toString()).getOrThrow()
+        val related = reference(original)
+        // No words of the user's own, or only a link to the post: a plain repost (as Haven Desktop's sendRepost)
+        val trimmed = PostFallback.jsTrim(commentary)
+        val content = if (trimmed.isEmpty() || SocialPostParser.parsePermalink(trimmed)?.second == related.eventId) {
+            plainRepost(related)
+        } else {
+            textContent(commentary, html).apply {
+                put(Msc4501.RELATES_TO, PostFallback.relatesTo(Msc4501.REL_TYPE_REPOST, related))
+                PostFallback.addQuoteFallback(this, related)
+            }
+        }
+        room.sendRaw(SocialContentBuilder.POST_EVENT_TYPE, content.toString()).getOrThrow()
         sendRepostReaction(original)
     }
 
@@ -194,26 +225,39 @@ class SocialActions(
     suspend fun editPost(post: FeedPost, text: String, html: String? = null): Result<Unit> = runCatching {
         val eventId = post.eventId ?: throw SocialActionException("This post isn't sent yet")
         val room = timelineStore.joinedRoom(post.roomId) ?: throw followRequired(post)
-        val newContent = post.contentJson?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject().put("msgtype", "m.text")
-        newContent.remove("m.relates_to")
-        newContent.remove("m.new_content")
-        if (newContent.has(Msc4501.BODY)) {
-            // The post's own text is its MSC4501 body (its body is a fallback, e.g. a link)
-            newContent.put(Msc4501.BODY, text)
-            if (html != null) newContent.put(Msc4501.FORMATTED_BODY, html) else newContent.remove(Msc4501.FORMATTED_BODY)
+        val original = post.contentJson?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject().put("msgtype", "m.text")
+        // As Haven Desktop's buildEditedContent: the text is rebuilt (a media post keeps its file, its name the body
+        // without a caption), the rest kept; a quote post's or cross-posted reply's fallback is made again from it.
+        val newContent = JSONObject(original.toString())
+        EDIT_TEXT_KEYS.forEach { newContent.remove(it) }
+        val msgtype = newContent.opt("msgtype") as? String
+        val caption = PostFallback.jsTrim(text)
+        if (msgtype in EDIT_MEDIA_MSGTYPES && caption.isEmpty()) {
+            newContent.put("body", (original.opt("filename") as? String) ?: (original.opt("body") as? String).orEmpty())
         } else {
-            newContent.put("body", text)
-            if (html != null) {
-                newContent.put("format", "org.matrix.custom.html").put("formatted_body", html)
-            } else {
-                newContent.remove("format")
-                newContent.remove("formatted_body")
-            }
+            newContent.put("body", caption)
+            if (html != null) newContent.put("format", "org.matrix.custom.html").put("formatted_body", html)
         }
         if (!newContent.has("msgtype")) newContent.put("msgtype", "m.text")
+        original.optJSONObject("m.mentions")?.let { newContent.put("m.mentions", it) }
+        val relation = newContent.optJSONObject(Msc4501.RELATES_TO)
+        val related = PostFallback.RelatedPost.of(relation)
+        if (post.post.eventType == SocialContentBuilder.POST_EVENT_TYPE && related != null) {
+            when (relation?.optString("rel_type")) {
+                Msc4501.REL_TYPE_REPOST -> PostFallback.addQuoteFallback(newContent, related)
+                Msc4501.REL_TYPE_REPLY -> PostFallback.addReplyFallback(newContent, related)
+            }
+        }
+        // Desktop's makeEditContent: its m.mentions only those the edit newly mentions (none: they're kept as they were)
         val edit = JSONObject()
             .put("msgtype", newContent.optString("msgtype"))
-            .put("body", "* $text")
+            .put("body", "* " + newContent.optString("body"))
+            .apply {
+                (newContent.opt("formatted_body") as? String)?.takeIf { it.isNotEmpty() }?.let {
+                    put("format", "org.matrix.custom.html").put("formatted_body", "* $it")
+                }
+            }
+            .put("m.mentions", JSONObject())
             .put("m.new_content", newContent)
             .put("m.relates_to", JSONObject().put("rel_type", "m.replace").put("event_id", eventId.value))
         room.sendRaw(post.post.eventType, edit.toString()).getOrThrow()
@@ -307,21 +351,32 @@ class SocialActions(
 
     private fun followRequired(post: FeedPost) = FollowRequiredException(post.roomId, post.eventId?.value, viaFor(post))
 
-    private suspend fun reference(post: FeedPost): PostReference {
+    private suspend fun reference(post: FeedPost): PostFallback.RelatedPost {
         val eventId = post.eventId ?: throw SocialActionException("Post not sent yet")
         val via = permalinkFor(post)?.let { link ->
             runCatching { Uri.parse(link.replace("#/", "")).getQueryParameters("via") }.getOrNull()
         }.orEmpty().ifEmpty { viaFor(post) }
-        return PostReference(
+        val related = PostFallback.RelatedPost(
             eventId = eventId.value,
             roomId = post.roomId.value,
             sender = post.sender.value,
             displayname = post.senderName,
             via = via,
-            contentJson = post.contentJson,
+            content = post.contentJson?.let { runCatching { JSONObject(it) }.getOrNull() },
         )
+        // The plain name only in the header lines: Element X drops a formatted name's custom emoji (inline images), and
+        // Haven shows the formatted name there itself (the user link's mention pill)
+        return related
     }
+
 }
+
+/** What an edit rebuilds from the editor's text, as Haven Desktop's postEdit TEXT_KEYS. */
+private val EDIT_TEXT_KEYS = listOf(
+    "body", "format", "formatted_body", "m.mentions", "m.relates_to", "m.new_content", "org.matrix.msc1767.text",
+    Msc4501.BODY, Msc4501.FORMATTED_BODY, Msc4501.REMOVE_HEADER,
+)
+private val EDIT_MEDIA_MSGTYPES = setOf("m.image", "m.video", "m.audio", "m.file", "m.location")
 
 fun FeedPost.eventOrTransactionId(): EventOrTransactionId =
     EventOrTransactionId.from(eventId, transactionId)

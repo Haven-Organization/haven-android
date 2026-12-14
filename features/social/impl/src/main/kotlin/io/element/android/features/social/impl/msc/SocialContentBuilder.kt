@@ -6,19 +6,7 @@
 
 package io.element.android.features.social.impl.msc
 
-import org.json.JSONArray
 import org.json.JSONObject
-
-/** A post referenced by a repost, quote post or cross-posted reply. */
-data class PostReference(
-    val eventId: String,
-    val roomId: String,
-    val sender: String,
-    val displayname: String?,
-    val via: List<String>,
-    /** The referenced post's full `content` JSON at reference time (MSC4501 recommends embedding it). */
-    val contentJson: String?,
-)
 
 /**
  * Builds the event contents Haven sends, following MSC4501 and matching Haven Desktop.
@@ -46,21 +34,6 @@ object SocialContentBuilder {
                 .put("m.in_reply_to", JSONObject().put("event_id", parentId)),
         )
 
-    /** MSC4501 "Cross-posted reply": a copy of a reply, posted to the replier's own profile for their followers. */
-    fun crossPostedReply(body: String, parent: PostReference, html: String? = null): JSONObject = post(body, html)
-        .put(Msc4501.RELATES_TO, relatesTo(Msc4501.REL_TYPE_REPLY, parent))
-
-    /**
-     * MSC4501 "Reposts": the outer body is only a permalink to the reposted post (so clients without MSC4501 show a
-     * link), and the original is embedded in `relates_to.content`.
-     */
-    fun repost(permalink: String, original: PostReference): JSONObject = post(permalink)
-        .put(Msc4501.RELATES_TO, relatesTo(Msc4501.REL_TYPE_REPOST, original))
-
-    /** MSC4501 "Quote Posts": the outer body is the commentary, the original is embedded in `relates_to`. */
-    fun quotePost(commentary: String, original: PostReference, html: String? = null): JSONObject = post(commentary, html)
-        .put(Msc4501.RELATES_TO, relatesTo(Msc4501.REL_TYPE_REPOST, original))
-
     /** An `m.reaction` annotation: 👍 is a like (MSC4501 "Liking"), 🔁 counts a repost (MSC4501 "Repost counts"). */
     fun reaction(eventId: String, key: String): JSONObject = JSONObject()
         .put(
@@ -70,16 +43,4 @@ object SocialContentBuilder {
                 .put("event_id", eventId)
                 .put("key", key),
         )
-
-    private fun relatesTo(relType: String, ref: PostReference): JSONObject {
-        val block = JSONObject()
-            .put("rel_type", relType)
-            .put("event_id", ref.eventId)
-            .put("room_id", ref.roomId)
-            .put("sender", ref.sender)
-        if (ref.via.isNotEmpty()) block.put("via", JSONArray(ref.via))
-        ref.displayname?.takeIf { it.isNotEmpty() }?.let { block.put("displayname", it) }
-        ref.contentJson?.let { json -> runCatching { JSONObject(json) }.getOrNull() }?.let { block.put("content", it) }
-        return block
-    }
 }
