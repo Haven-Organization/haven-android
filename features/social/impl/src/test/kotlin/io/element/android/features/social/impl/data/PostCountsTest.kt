@@ -72,6 +72,7 @@ class PostCountsTest {
                 quotes = 29,
                 reactions = listOf(ExternalReaction(":blob:", 3, "mxc://example.org/blob")),
                 matrixExcluded = setOf("likes"),
+                sentAt = 1000L,
             )
         )
     }
@@ -163,6 +164,38 @@ class PostCountsTest {
         )
         assertThat(totalsOf(post, null, quoteRecordSenders = setOf(quoter)).reposts).isEqualTo(1)
         assertThat(totalsOf(post, null).reposts).isEqualTo(2)
+    }
+
+    @Test
+    fun `likes and reposts sent since the counts are added to the network's`() {
+        val me = "@me:example.org"
+        val like = "\uD83D\uDC4D"
+        val repost = "\uD83D\uDD01"
+        val counts = ExternalCounts(likes = 15_924, reposts = 300, sentAt = 1000L)
+        // Before the counts: already in the network's number
+        val old = post(likes = 1, reactions = listOf(ReactionSummary(like, 1, false, listOf(ReactionSender(UserId("@a:example.org"), 500)))))
+        assertThat(totalsOf(old, counts).likes).isEqualTo(15_924)
+        // After them: not yet
+        val liked = post(likes = 1, reactions = listOf(ReactionSummary(like, 1, true, listOf(ReactionSender(UserId(me), 2000)))))
+        assertThat(totalsOf(liked, counts, me = me).likes).isEqualTo(15_925)
+        // Still on its way, and its unlike
+        assertThat(totalsOf(post(), counts, me = me, pendingLike = true).likes).isEqualTo(15_925)
+        assertThat(totalsOf(liked, counts, me = me, pendingLike = false).likes).isEqualTo(15_924)
+        // Reposts: a 🔁 since the counts, and the user's own on its way, its record noted already
+        val reposted = post(reposts = 1, reactions = listOf(ReactionSummary(repost, 1, false, listOf(ReactionSender(UserId("@b:example.org"), 3000)))))
+        assertThat(totalsOf(reposted, counts).reposts).isEqualTo(301)
+        assertThat(totalsOf(reposted, counts, repostRecordSenders = setOf(me), me = me, pendingRepost = true).reposts).isEqualTo(302)
+        // Without when they were sent, or when the Matrix side adds up anyway: as before
+        assertThat(totalsOf(liked, counts.copy(sentAt = null), me = me).likes).isEqualTo(15_924)
+        assertThat(totalsOf(liked, counts.copy(matrixExcluded = setOf("likes")), me = me).likes).isEqualTo(15_925)
+    }
+
+    @Test
+    fun `an emoji reaction sent since the counts is added to the network's`() {
+        val post = post(reactions = listOf(ReactionSummary("🔥", 1, true, listOf(ReactionSender(UserId("@me:example.org"), 2000)))))
+        val counts = ExternalCounts(reactions = listOf(ExternalReaction("🔥", 5)), sentAt = 1000L)
+        assertThat(totalsOf(post, counts).reactions.single().count).isEqualTo(6)
+        assertThat(totalsOf(post, counts.copy(sentAt = 3000L)).reactions.single().count).isEqualTo(5)
     }
 
     @Test

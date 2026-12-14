@@ -32,6 +32,12 @@ class OptimisticPosts {
 
     fun isLikePending(post: FeedPost) = pending[post.listKey]?.liked != null
 
+    /** Whether [post]'s pending like (true) or unlike (false) is on its way, or null when there's none. */
+    fun pendingLike(post: FeedPost): Boolean? = pending[post.listKey]?.liked
+
+    /** Whether a repost of [post] is on its way. */
+    fun pendingRepost(post: FeedPost): Boolean = pending[post.listKey]?.reposted == true
+
     fun isRepostPending(post: FeedPost) = pending[post.listKey]?.reposted != null
 
     suspend fun like(post: FeedPost, liked: Boolean, send: suspend () -> Result<Unit>): Result<Unit> {

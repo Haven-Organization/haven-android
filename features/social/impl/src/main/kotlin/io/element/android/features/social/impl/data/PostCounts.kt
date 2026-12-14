@@ -36,6 +36,8 @@ data class ExternalCounts(
     val reactions: List<ExternalReaction> = emptyList(),
     /** The fields whose numbers already leave out everyone the Matrix side shows: those add up, the others don't. */
     val matrixExcluded: Set<String> = emptySet(),
+    /** When the bridge sent these (its event's origin_server_ts): Matrix reactions after it aren't in them yet. */
+    val sentAt: Long? = null,
 )
 
 /** One emoji reaction on the post's own network: a unicode emoji or a `:shortcode:`, with its image for a custom one. */
@@ -79,6 +81,7 @@ object PostCountsEvents {
             quotes = content.countOrNull("quotes"),
             reactions = reactions,
             matrixExcluded = content.optJSONArray("matrix_excluded").strings().toSet(),
+            sentAt = event.optLong("origin_server_ts").takeIf { it > 0 },
         )
         return Parsed(postId, sender, event.optLong("origin_server_ts"), counts)
     }
@@ -107,20 +110,44 @@ private fun withoutModifiers(key: String): String = buildString {
 /**
  * [post]'s counts with [external] (its network's) included. The Matrix side already shows some of the same people
  * (reactions bridged in, and the user's own sent out), so a field the bridge lists in `matrix_excluded` adds up; any other
- * takes the larger of the two.
+ * takes the larger of the two, the network's with the Matrix reactions sent since the bridge counted (it hasn't seen
+ * them yet: a like on a post with thousands would otherwise change nothing), as Haven Desktop does.
+ *
+ * [pendingLike] (liked or not) and [pendingRepost] are the user's ([me]) own like, unlike or repost still on their way,
+ * shown already: counted until [post]'s reactions have caught up.
  */
 fun totalsOf(
     post: FeedPost,
     external: ExternalCounts?,
     repostRecordSenders: Set<String> = emptySet(),
     quoteRecordSenders: Set<String> = emptySet(),
+    me: String? = null,
+    pendingLike: Boolean? = null,
+    pendingRepost: Boolean = false,
 ): PostTotals {
-    fun combine(field: String, matrix: Int, network: Int?): Int = when {
+    val sentAt = external?.sentAt
+    fun combine(field: String, matrix: Int, network: Int?, newer: Int = 0): Int = when {
         network == null -> matrix
         field in (external?.matrixExcluded ?: emptySet()) -> matrix + network
-        else -> maxOf(matrix, network)
+        else -> maxOf(matrix, network + newer.coerceAtLeast(0))
     }
-    val matrixLikes = post.reactions.filter { isLikeKey(it.key) }.sumOf { it.count }.coerceAtLeast(post.likeCount)
+    fun newerSenders(summaries: List<ReactionSummary>): Set<String> =
+        if (sentAt == null) emptySet() else summaries.flatMap { it.senders }.filter { it.timestamp > sentAt }.map { it.userId.value }.toSet()
+    val likeReactions = post.reactions.filter { isLikeKey(it.key) }
+    val likedInReactions = likeReactions.any { it.byMe }
+    val likeChange = when {
+        pendingLike == true && !likedInReactions -> 1
+        pendingLike == false && likedInReactions -> -1
+        else -> 0
+    }
+    val matrixLikes = (likeReactions.sumOf { it.count } + likeChange).coerceAtLeast(post.likeCount).coerceAtLeast(0)
+    // An unlike on its way takes the user's own like away from the newer ones (an older one the network may have counted)
+    val newerLikeSenders = newerSenders(likeReactions)
+    val newerLikes = when (likeChange) {
+        1 -> newerLikeSenders.size + 1
+        -1 -> (newerLikeSenders - setOfNotNull(me)).size
+        else -> newerLikeSenders.size
+    }
     // Reposts: 🔁 reactions and plain MSC4501 reposts (a quote, with words of its own, isn't one), each person once (a
     // bridge's ghost often has both). A quote also puts a 🔁 on the post: a quoter's 🔁 counts as their quote only, as
     // on the networks.
@@ -128,8 +155,11 @@ fun totalsOf(
     val reactionReposters = repostReactions.flatMap { summary -> summary.senders.map { it.userId.value } }.toSet() - quoteRecordSenders
     // Without who reacted (an older cached post), only the reactions' count
     val sendersKnown = repostReactions.all { it.senders.size >= it.count }
-    val matrixReposts = (reactionReposters + repostRecordSenders).size
+    // A repost on its way: until its 🔁 is among the reactions (its record may be noted already)
+    val repostPending = pendingRepost && repostReactions.none { it.byMe }
+    val matrixReposts = ((reactionReposters + repostRecordSenders).size + if (repostPending && me !in repostRecordSenders) 1 else 0)
         .let { if (sendersKnown) it else it.coerceAtLeast(post.repostCount) }
+    val newerReposts = (newerSenders(repostReactions) - quoteRecordSenders).size + if (repostPending) 1 else 0
     var reactions = post.reactions
     external?.reactions?.forEach { reaction ->
         // A custom emoji matches an image reaction (MSC4027, keyed by its mxc URL), else its :shortcode:
@@ -137,14 +167,16 @@ fun totalsOf(
             if (reaction.mxc != null) summary.key == reaction.mxc || summary.key == reaction.key else withoutModifiers(summary.key) == withoutModifiers(reaction.key)
         }
         reactions = if (index >= 0) {
-            reactions.toMutableList().also { list -> list[index] = list[index].copy(count = combine("reactions", list[index].count, reaction.count)) }
+            reactions.toMutableList().also { list ->
+                list[index] = list[index].copy(count = combine("reactions", list[index].count, reaction.count, newerSenders(listOf(list[index])).size))
+            }
         } else {
             reactions + ReactionSummary(key = reaction.mxc ?: reaction.key, count = reaction.count, byMe = false)
         }
     }
     return PostTotals(
-        likes = combine("likes", matrixLikes, external?.likes),
-        reposts = combine("reposts", matrixReposts, external?.reposts),
+        likes = combine("likes", matrixLikes, external?.likes, newerLikes),
+        reposts = combine("reposts", matrixReposts, external?.reposts, newerReposts),
         replies = combine("replies", post.replyCount, external?.replies),
         quotes = external?.quotes ?: 0,
         reactions = reactions,

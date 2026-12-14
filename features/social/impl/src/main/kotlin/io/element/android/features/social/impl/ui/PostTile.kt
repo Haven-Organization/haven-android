@@ -808,7 +808,17 @@ fun rememberPostTotals(post: FeedPost, deps: SocialDeps, fetch: Boolean = false)
     }
     val reposters = remember(post.roomId, eventId, updates) { eventId?.let { deps.postCounts.repostersOf(post.roomId, it) }.orEmpty() }
     val quoters = remember(post.roomId, eventId, updates) { eventId?.let { deps.postCounts.quotersOf(post.roomId, it) }.orEmpty() }
-    return remember(post, external, reposters, quoters) {
-        io.element.android.features.social.impl.data.totalsOf(post, external, reposters, quoters)
+    val pendingLike = deps.actions.optimistic.pendingLike(post)
+    val pendingRepost = deps.actions.optimistic.pendingRepost(post)
+    return remember(post, external, reposters, quoters, pendingLike, pendingRepost) {
+        io.element.android.features.social.impl.data.totalsOf(
+            post = post,
+            external = external,
+            repostRecordSenders = reposters,
+            quoteRecordSenders = quoters,
+            me = deps.matrixClient.sessionId.value,
+            pendingLike = pendingLike,
+            pendingRepost = pendingRepost,
+        )
     }
 }
