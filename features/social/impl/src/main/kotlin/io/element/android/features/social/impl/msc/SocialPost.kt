@@ -88,6 +88,8 @@ data class SocialPost(
     /** Thread reply count bundled by the server, when known. */
     val bundledReplyCount: Int,
     val isEdited: Boolean,
+    /** Haven: marked as sent to the room's chat ([SocialChat.CHAT_KEY], on the original content). */
+    val chatMarked: Boolean = false,
 ) {
     val isRepost get() = relation?.relType == PostRelation.RelType.Repost
     val isQuotePost get() = isRepost && !isPlainRepost
@@ -106,6 +108,8 @@ object SocialPostParser {
         val originalContent = event.optJSONObject("content") ?: return null
         val editedContent = latestEditJson
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
+            // Only the sender's own edits count (as clients show edits)
+            ?.takeIf { edit -> edit.optString("sender").let { it.isEmpty() || it == event.optString("sender") } }
             ?.optJSONObject("content")
             ?.optJSONObject("m.new_content")
         // An edit's m.new_content replaces the content, but relations (thread, MSC4501 relates_to) stay those of the original.
@@ -137,6 +141,8 @@ object SocialPostParser {
             isPlainRepost = isPlainRepost,
             bundledReplyCount = bundledReplyCount,
             isEdited = editedContent != null,
+            // The latest edit's: an edit can move a message between the chat and the posts (like Haven Desktop)
+            chatMarked = SocialChat.isChatMarked(content),
         )
     }
 

@@ -119,6 +119,13 @@ interface Timeline : AutoCloseable {
     val timelineItems: Flow<List<MatrixTimelineItem>>
 
     /**
+     * Haven: top-level fields (a JSON object) added to the content of everything sent from now on through this timeline:
+     * messages, replies, uploads, voice messages, locations and polls (not edits, reactions or redactions), or null for
+     * none. Used for a profile or group's chat, whose sends are marked as chat.
+     */
+    fun setExtraSendContent(json: String?) {}
+
+    /**
      * Sends a text message to the room this timeline belongs to.
      *
      * @param body the message content, as plain text.

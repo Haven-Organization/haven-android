@@ -9,6 +9,7 @@
 package io.element.android.features.rolesandpermissions.impl.permissions
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
@@ -25,6 +26,8 @@ class ChangeRoomPermissionsNode(
     @Assisted buildContext: BuildContext,
     @Assisted plugins: List<Plugin>,
     private val presenter: ChangeRoomPermissionsPresenter,
+    private val room: io.element.android.libraries.matrix.api.room.JoinedRoom,
+    private val socialChatService: io.element.android.features.social.api.SocialChatService,
 ) : Node(buildContext, plugins = plugins) {
     interface Callback : Plugin {
         fun onComplete(changesSaved: Boolean)
@@ -35,10 +38,26 @@ class ChangeRoomPermissionsNode(
     @Composable
     override fun View(modifier: Modifier) {
         val state = presenter.present()
+        // Haven: who can post in a profile or group
+        val canChangePosting by androidx.compose.runtime.produceState(false, room) {
+            room.roomInfoFlow.collect {
+                value = room.roomPermissions().getOrNull()
+                    ?.use { permissions ->
+                        permissions.canUserSendState(room.sessionId, io.element.android.libraries.matrix.api.room.StateEventType.RoomPowerLevels)
+                    } == true
+            }
+        }
         ChangeRoomPermissionsView(
             modifier = modifier,
             state = state,
             onComplete = callback::onComplete,
+            havenSocialPostRow = {
+                io.element.android.features.social.api.SocialPostPermissionRow(
+                    roomId = room.roomId,
+                    service = socialChatService,
+                    canChange = canChangePosting,
+                )
+            },
         )
     }
 }

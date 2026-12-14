@@ -108,6 +108,74 @@ class RustTimeline(
     private val _membershipChangeEventReceived = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _onSyncedEventReceived: MutableSharedFlow<Unit> = MutableSharedFlow(extraBufferCapacity = 1)
 
+    // Haven: see setExtraSendContent
+    @Volatile
+    private var extraSendContent: String? = null
+
+    override fun setExtraSendContent(json: String?) {
+        extraSendContent = json
+    }
+
+    /**
+     * Haven: an edit of [eventOrTransactionId], sent as raw content so it carries [extraSendContent] in its `m.new_content`
+     * alone (the SDK's edits can't carry it): [change] makes the new content from the message's current one (its latest
+     * edit's, else its own). Null for the SDK to edit it: no extra content to send, a message not sent yet or in a thread
+     * (extra content is never added to a thread's messages), or not one of the [MESSAGE_TYPE]s it can be read from.
+     */
+    private suspend fun havenEditWithExtraContent(
+        eventOrTransactionId: EventOrTransactionId,
+        change: (org.json.JSONObject) -> Unit,
+    ): Result<Unit>? {
+        val extra = extraSendContent?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return null
+        val eventId = (eventOrTransactionId as? EventOrTransactionId.Event)?.id ?: return null
+        val debugInfo = runCatching {
+            inner.getEventTimelineItemByEventId(eventId.value).use { it.lazyProvider.debugInfo() }
+        }.getOrNull() ?: return null
+        val original = debugInfo.originalJson?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return null
+        if (original.optString("type") != MESSAGE_TYPE) return null
+        val originalContent = original.optJSONObject("content") ?: return null
+        if (originalContent.optJSONObject("m.relates_to")?.optString("rel_type") == "m.thread") return null
+        return runCatchingExceptions {
+            val current = debugInfo.latestEditJson
+                ?.let { runCatching { org.json.JSONObject(it).optJSONObject("content")?.optJSONObject("m.new_content") }.getOrNull() }
+                ?: originalContent
+            val newContent = org.json.JSONObject(current.toString())
+            newContent.remove("m.relates_to")
+            newContent.remove("m.new_content")
+            change(newContent)
+            extra.keys().forEach { key -> newContent.put(key, extra.get(key)) }
+            // The fallback for clients without edits: the new text with a "*", mentioning no one anew
+            val edit = org.json.JSONObject(newContent.toString())
+            extra.keys().forEach { key -> edit.remove(key) }
+            edit.put("body", "* " + newContent.optString("body"))
+            newContent.optString("formatted_body").takeIf { it.isNotEmpty() }?.let { edit.put("formatted_body", "* $it") }
+            edit.put("m.mentions", org.json.JSONObject())
+            edit.put("m.new_content", newContent)
+            edit.put("m.relates_to", org.json.JSONObject().put("rel_type", "m.replace").put("event_id", eventId.value))
+            joinedRoom.sendRaw(MESSAGE_TYPE, edit.toString()).getOrThrow()
+            Unit
+        }
+    }
+
+    /** Haven: [IntentionalMention]s as an `m.mentions` object. */
+    private fun List<IntentionalMention>.toMentionsJson(): org.json.JSONObject {
+        val json = org.json.JSONObject()
+        val users = filterIsInstance<IntentionalMention.User>().map { it.userId.value }
+        if (users.isNotEmpty()) json.put("user_ids", org.json.JSONArray(users))
+        if (any { it is IntentionalMention.Room }) json.put("room", true)
+        return json
+    }
+
+    /** [extraSendContent], with a reply relation to [inReplyTo] when there is one (the SDK's replies can't carry it). */
+    private fun extraContentFor(inReplyTo: String?): String? {
+        val extra = extraSendContent ?: return null
+        val json = org.json.JSONObject(extra)
+        if (inReplyTo != null) {
+            json.put("m.relates_to", org.json.JSONObject().put("m.in_reply_to", org.json.JSONObject().put("event_id", inReplyTo)))
+        }
+        return json.toString()
+    }
+
     private val timelineEventContentMapper = TimelineEventContentMapper()
     private val inReplyToMapper = InReplyToMapper(timelineEventContentMapper)
     private val timelineItemMapper = MatrixTimelineItemMapper(
@@ -331,7 +399,8 @@ class RustTimeline(
             asPlainText = asPlainText,
         ).use { content ->
             runCatchingExceptions<Unit> {
-                inner.send(content)
+                val extra = extraContentFor(null)
+                if (extra != null) inner.sendWithExtraContent(content, extra) else inner.send(content)
             }
         }
     }
@@ -345,7 +414,10 @@ class RustTimeline(
     ): Result<Unit> = withContext(dispatcher) {
         NoticeEventContent.from(body, htmlBody, plaintext, intentionalMentions).use { content ->
             runCatchingExceptions<Unit> {
-                if (inReplyToEventId == null) {
+                val extra = extraContentFor(inReplyToEventId?.value)
+                if (extra != null) {
+                    inner.sendWithExtraContent(content, extra)
+                } else if (inReplyToEventId == null) {
                     inner.send(content)
                 } else {
                     inner.sendReply(content, inReplyToEventId.value)
@@ -363,7 +435,10 @@ class RustTimeline(
     ): Result<Unit> = withContext(dispatcher) {
         EmoteEventContent.from(body, htmlBody, plaintext, intentionalMentions).use { content ->
             runCatchingExceptions<Unit> {
-                if (inReplyToEventId == null) {
+                val extra = extraContentFor(inReplyToEventId?.value)
+                if (extra != null) {
+                    inner.sendWithExtraContent(content, extra)
+                } else if (inReplyToEventId == null) {
                     inner.send(content)
                 } else {
                     inner.sendReply(content, inReplyToEventId.value)
@@ -388,6 +463,18 @@ class RustTimeline(
         intentionalMentions: List<IntentionalMention>,
         plaintext: Boolean,  // SC
     ): Result<Unit> = withContext(dispatcher) {
+        // Haven: with extra content to send, as a raw edit carrying it (the SDK's edits can't)
+        havenEditWithExtraContent(eventOrTransactionId) { content ->
+            if (content.optString("msgtype") !in TEXT_MSGTYPES) content.put("msgtype", "m.text")
+            content.put("body", body)
+            if (htmlBody != null) {
+                content.put("format", "org.matrix.custom.html").put("formatted_body", htmlBody)
+            } else {
+                content.remove("format")
+                content.remove("formatted_body")
+            }
+            content.put("m.mentions", intentionalMentions.toMentionsJson())
+        }?.let { return@withContext it }
         runCatchingExceptions {
             val editedContent = EditedContent.RoomMessage(
                 content = ScMessageEventContent.from(
@@ -410,6 +497,19 @@ class RustTimeline(
         formattedCaption: String?,
         plaintext: Boolean,  // SC
     ): Result<Unit> = withContext(dispatcher) {
+        // Haven: with extra content to send, as a raw edit carrying it (the SDK's edits can't)
+        havenEditWithExtraContent(eventOrTransactionId) { content ->
+            // A media message's body is its caption when it has a file name, else its file name
+            val filename = content.optString("filename").ifEmpty { content.optString("body") }
+            content.put("filename", filename)
+            content.put("body", caption ?: filename)
+            if (caption != null && formattedCaption != null) {
+                content.put("format", "org.matrix.custom.html").put("formatted_body", formattedCaption)
+            } else {
+                content.remove("format")
+                content.remove("formatted_body")
+            }
+        }?.let { return@withContext it }
         runCatchingExceptions<Unit> {
             val editedContent = createCaptionEdit(
                 caption = caption,
@@ -445,10 +545,15 @@ class RustTimeline(
                 msgType = msgType,
                 asPlainText = plaintext, // SC
             )
-            inner.sendReply(
-                msg = msg,
-                eventId = repliedToEventId.value,
-            )
+            val extra = extraContentFor(repliedToEventId.value)
+            if (extra != null) {
+                inner.sendWithExtraContent(msg, extra)
+            } else {
+                inner.sendReply(
+                    msg = msg,
+                    eventId = repliedToEventId.value,
+                )
+            }
         }
     }
 
@@ -473,6 +578,7 @@ class RustTimeline(
                     skipCaptionAutoformat = plaintext, // SC
                     mentions = null,
                     inReplyTo = inReplyToEventId?.value,
+                    extraContentJson = extraSendContent,
                 ),
                 thumbnailSource = thumbnailFile?.path?.let(UploadSource::File),
                 imageInfo = imageInfo.map(),
@@ -501,6 +607,7 @@ class RustTimeline(
                     skipCaptionAutoformat = plaintext, // SC
                     mentions = null,
                     inReplyTo = inReplyToEventId?.value,
+                    extraContentJson = extraSendContent,
                 ),
                 thumbnailSource = thumbnailFile?.path?.let(UploadSource::File),
                 videoInfo = videoInfo.map(),
@@ -528,6 +635,7 @@ class RustTimeline(
                     skipCaptionAutoformat = plaintext, // SC
                     mentions = null,
                     inReplyTo = inReplyToEventId?.value,
+                    extraContentJson = extraSendContent,
                 ),
                 audioInfo = audioInfo.map(),
             )
@@ -554,6 +662,7 @@ class RustTimeline(
                     skipCaptionAutoformat = plaintext, // SC
                     mentions = null,
                     inReplyTo = inReplyToEventId?.value,
+                    extraContentJson = extraSendContent,
                 ),
                 fileInfo = fileInfo.map(),
             )
@@ -586,6 +695,22 @@ class RustTimeline(
         inReplyToEventId: EventId?,
     ): Result<Unit> = withContext(dispatcher) {
         runCatchingExceptions {
+            extraSendContent?.let { extra ->
+                // The SDK's location messages can't carry extra content: sent as raw content instead
+                val geo = org.json.JSONObject().put("uri", geoUri)
+                description?.let { geo.put("description", it) }
+                zoomLevel?.let { geo.put("zoom_level", it) }
+                val content = org.json.JSONObject(extraContentFor(inReplyToEventId?.value) ?: extra)
+                    .put("msgtype", "m.location")
+                    .put("body", body)
+                    .put("geo_uri", geoUri)
+                    .put("org.matrix.msc3488.location", geo)
+                    .put("org.matrix.msc3488.asset", org.json.JSONObject().put("type", if (assetType == AssetType.PIN) "m.pin" else "m.self"))
+                    .put("org.matrix.msc1767.text", body)
+                    .put("org.matrix.msc3488.ts", System.currentTimeMillis())
+                joinedRoom.sendRaw("m.room.message", content.toString()).getOrThrow()
+                return@runCatchingExceptions
+            }
             inner.sendLocation(
                 body = body,
                 geoUri = geoUri,
@@ -613,6 +738,7 @@ class RustTimeline(
                     skipCaptionAutoformat = false, // SC
                     mentions = null,
                     inReplyTo = inReplyToEventId?.value,
+                    extraContentJson = extraSendContent,
                 ),
                 audioInfo = audioInfo.map(),
                 waveform = waveform,
@@ -644,6 +770,7 @@ class RustTimeline(
                     },
                     mentions = null,
                     inReplyTo = inReplyToEventId?.value,
+                    extraContentJson = extraSendContent,
                 ),
                 itemInfos = items.map { it.map() },
             )
@@ -663,6 +790,26 @@ class RustTimeline(
         pollKind: PollKind,
     ): Result<Unit> = withContext(dispatcher) {
         runCatchingExceptions {
+            extraSendContent?.let { extra ->
+                // The SDK's polls can't carry extra content: sent as raw content instead, as the SDK would send it
+                val answersJson = org.json.JSONArray()
+                answers.forEachIndexed { index, answer ->
+                    answersJson.put(org.json.JSONObject().put("id", "${System.currentTimeMillis().toString(36)}-$index").put("org.matrix.msc1767.text", answer))
+                }
+                val fallback = question + answers.mapIndexed { index, answer -> "\n${index + 1}. $answer" }.joinToString("")
+                val content = org.json.JSONObject(extra)
+                    .put(
+                        "org.matrix.msc3381.poll.start",
+                        org.json.JSONObject()
+                            .put("question", org.json.JSONObject().put("org.matrix.msc1767.text", question))
+                            .put("kind", if (pollKind == PollKind.Undisclosed) "org.matrix.msc3381.poll.undisclosed" else "org.matrix.msc3381.poll.disclosed")
+                            .put("max_selections", maxSelections)
+                            .put("answers", answersJson),
+                    )
+                    .put("org.matrix.msc1767.text", fallback)
+                joinedRoom.sendRaw("org.matrix.msc3381.poll.start", content.toString()).getOrThrow()
+                return@runCatchingExceptions
+            }
             inner.createPoll(
                 question = question,
                 answers = answers,
@@ -816,3 +963,9 @@ class RustTimeline(
         }
     }
 }
+
+/** Haven: the event type of the messages [RustTimeline] edits raw (see its havenEditWithExtraContent). */
+private const val MESSAGE_TYPE = "m.room.message"
+
+/** Haven: the msgtypes a text edit keeps; anything else becomes `m.text`, as the SDK's text edits do. */
+private val TEXT_MSGTYPES = setOf("m.text", "m.notice", "m.emote")

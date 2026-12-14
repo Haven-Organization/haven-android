@@ -49,6 +49,9 @@ interface SocialEntryPoint : FeatureEntryPoint {
         /** Open the stock room timeline. */
         fun navigateToRoom(roomId: RoomId)
 
+        /** Open a profile or group's chat: the stock room timeline showing only its chat (see SocialChatService). */
+        fun navigateToRoomChat(roomId: RoomId)
+
         /** Open the stock user profile screen. */
         fun navigateToUser(userId: UserId)
     }

@@ -73,6 +73,7 @@ class JoinedRoomLoadedFlowNode(
     private val activeRoomsHolder: ActiveRoomsHolder,
     private val analyticsService: AnalyticsService,
     roomGraphFactory: RoomGraphFactory,
+    socialChatService: io.element.android.features.social.api.SocialChatService,
 ) : BaseFlowNode<JoinedRoomLoadedFlowNode.NavTarget>(
     backstack = BackStack(
         initialElement = initialElement(plugins),
@@ -96,7 +97,9 @@ class JoinedRoomLoadedFlowNode(
 
     private val inputs: Inputs = inputs()
     private val callback: Callback = callback()
-    override val graph = roomGraphFactory.create(inputs.room)
+    // Haven: a profile or group's chat sees the room through SocialChatService (its own room instance, see RoomFlowNode)
+    private val isSocialChat = (inputs.initialElement as? RoomNavigationTarget.Root)?.socialChat == true
+    override val graph = roomGraphFactory.create(if (isSocialChat) socialChatService.chatRoom(inputs.room) else inputs.room)
 
     private val sendMessageWatcher = (graph as? TimelineBindings)?.analyticsSendMessageWatcher
 
@@ -108,7 +111,8 @@ class JoinedRoomLoadedFlowNode(
             onCreate = {
                 Timber.v("OnCreate => ${inputs.room.roomId}")
                 appNavigationStateService.onNavigateToRoom(id, inputs.room.roomId)
-                activeRoomsHolder.addRoom(inputs.room)
+                // Haven: not the chat's: notification replies and shares would be sent as chat through it
+                if (!isSocialChat) activeRoomsHolder.addRoom(inputs.room)
                 sendMessageWatcher?.start()
                 fetchRoomMembers()
                 trackVisitedRoom()
@@ -125,7 +129,7 @@ class JoinedRoomLoadedFlowNode(
                 // If we're just going through an activity recreation there's no need to destroy the Room object
                 // Destroying it would actually cause an issue where its methods can no longer be called
                 if (currentActivity?.isChangingConfigurations != true) {
-                    activeRoomsHolder.removeRoom(inputs.room.sessionId, inputs.room.roomId)
+                    if (!isSocialChat) activeRoomsHolder.removeRoom(inputs.room.sessionId, inputs.room.roomId)
                     inputs.room.destroy()
                 }
                 appNavigationStateService.onLeavingRoom(id)

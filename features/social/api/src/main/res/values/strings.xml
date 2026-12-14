@@ -24,4 +24,26 @@
     <string name="haven_apps_remove_failed_description">Check your connection and try again.</string>
     <string name="haven_apps_go_to_room">Go to room</string>
     <string name="haven_apps_go_to_named_room">Go to %1$s</string>
+    <!-- Haven: who can post in a profile or group (as in Haven Desktop) -->
+    <string name="haven_social_posting_title">Who can post</string>
+    <string name="haven_social_posting_description">Trust a member from the member list to let them post. Messages from members who can\'t post go to the chat.</string>
+    <string name="haven_social_posting_unchosen_profile">Not chosen yet. Until you choose, only you and members at your power level (such as bridges posting for you) post.</string>
+    <string name="haven_social_posting_unchosen_group">Not chosen yet. Until you choose, every member\'s messages are posts.</string>
+    <string name="haven_social_posting_anyone">Anyone can post</string>
+    <string name="haven_social_posting_anyone_description">Every member\'s messages are posts.</string>
+    <string name="haven_social_posting_trusted_profile">Only you post, others can chat</string>
+    <string name="haven_social_posting_trusted_profile_description">You and members you trust post. Everyone else\'s messages go to the chat, and they can still reply to posts.</string>
+    <string name="haven_social_posting_trusted_group">Only trusted members post, others can chat</string>
+    <string name="haven_social_posting_trusted_group_description">Members you trust post. Everyone else\'s messages go to the chat, and they can still reply to posts.</string>
+    <string name="haven_social_posting_closed_profile">No one else can post or chat</string>
+    <string name="haven_social_posting_closed_profile_description">You and members you trust can send messages. No one else can post, chat or reply.</string>
+    <string name="haven_social_posting_closed_group">Only trusted members can post or chat</string>
+    <string name="haven_social_posting_closed_group_description">Members you trust can send messages. No one else can post, chat or reply.</string>
+    <string name="haven_social_posting_error">Couldn\'t change who can post: %1$s</string>
+    <string name="haven_social_post_permission">Post to the profile or group\'s timeline</string>
+    <string name="haven_social_post_level_everyone">Everyone</string>
+    <string name="haven_social_post_level_trusted">Trusted members</string>
+    <string name="haven_social_post_level_moderators">Moderators</string>
+    <string name="haven_social_post_level_admins">Admins</string>
+    <string name="haven_social_post_level_custom">Custom (%1$d)</string>
 </resources>

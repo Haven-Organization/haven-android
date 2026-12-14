@@ -85,7 +85,8 @@ data class CreateSocialRoomParams(
     /** Ask to join only: publish to the room directory. */
     val publishToDirectory: Boolean,
     /** When false, only power level 10+ users can post. */
-    val allowAnyoneToPost: Boolean,
+    /** Who can post (always saved for a room made here, as in Haven Desktop). */
+    val postingMode: io.element.android.features.social.api.SocialPostingMode,
     /** Not available for public rooms. */
     val encrypted: Boolean,
 )
@@ -345,8 +346,14 @@ class SocialRepository(
             // MSC4501: protect the owner claim with an explicit override, above state_default.
             events.put(Msc4501.PROFILE_USER_ID, 100)
         }
-        val powerLevels = JSONObject().put("events", events)
-        if (!params.allowAnyoneToPost) powerLevels.put("events_default", 10)
+        // Who can post (SocialChat): members start at 1, posting takes 1 or 10, and a closed room takes 10 to send at all
+        val posting = io.element.android.features.social.impl.msc.SocialChat.postingModeLevels(params.postingMode)
+        val postingEvents = posting.getJSONObject("events")
+        postingEvents.keys().forEach { key -> events.put(key, postingEvents.get(key)) }
+        val powerLevels = JSONObject()
+            .put("events", events)
+            .put("users_default", posting.getInt("users_default"))
+            .put("events_default", posting.getInt("events_default"))
 
         val initialState = JSONArray()
         when (params.visibility) {

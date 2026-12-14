@@ -63,6 +63,8 @@ fun SecurityAndPrivacyView(
     state: SecurityAndPrivacyState,
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    // Haven: "Who can post", for a profile or group (draws nothing for other rooms)
+    havenSocialPosting: @Composable () -> Unit = {},
 ) {
     BackHandler {
         state.eventSink(SecurityAndPrivacyEvent.Exit)
@@ -97,6 +99,7 @@ fun SecurityAndPrivacyView(
                     modifier = Modifier.padding(top = 24.dp),
                 )
             }
+            havenSocialPosting()
             if (state.showRoomVisibilitySections) {
                 RoomVisibilitySection(state.homeserverName)
                 RoomAddressSection(

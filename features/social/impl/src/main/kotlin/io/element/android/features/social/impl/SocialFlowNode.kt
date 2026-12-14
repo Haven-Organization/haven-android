@@ -90,6 +90,8 @@ class SocialDeps(
     val dateFormatter: io.element.android.libraries.dateformatter.api.DateFormatter,
     val appPreferencesStore: io.element.android.libraries.preferences.api.store.AppPreferencesStore,
     val polls: io.element.android.features.social.impl.data.SocialPolls,
+    /** Haven: who may post in each room, to tell posts from chat (see SocialChat). */
+    val postingRules: io.element.android.features.social.impl.data.PostingRulesProvider,
 )
 
 /** What the post action sheet ([SocialNavigator.openPostActions]) leaves to Social, for its post. */
@@ -144,6 +146,9 @@ interface SocialNavigator {
     fun openRoomDetails(roomId: RoomId)
     fun openRoomMembers(roomId: RoomId)
     fun openRoomTimeline(roomId: RoomId)
+
+    /** Haven: the room's chat (see SocialChatService). */
+    fun openRoomChat(roomId: RoomId)
 
     /** The stock user profile screen. */
     fun openUserDetails(userId: UserId)
@@ -287,6 +292,7 @@ class SocialFlowNode(
         override fun openRoomDetails(roomId: RoomId) = callback.navigateToRoomDetails(roomId)
         override fun openRoomMembers(roomId: RoomId) = callback.navigateToRoomMembers(roomId)
         override fun openRoomTimeline(roomId: RoomId) = callback.navigateToRoom(roomId)
+        override fun openRoomChat(roomId: RoomId) = callback.navigateToRoomChat(roomId)
         override fun openUserDetails(userId: UserId) = callback.navigateToUser(userId)
         override fun openImage(name: String, url: String, roomId: RoomId?) = backstack.push(NavTarget.Image(name, url, roomId))
 

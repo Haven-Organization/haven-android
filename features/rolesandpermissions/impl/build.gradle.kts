@@ -33,6 +33,8 @@ dependencies {
     implementation(projects.libraries.core)
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.matrix.api)
+    // Haven: who can post in a profile or group
+    implementation(projects.features.social.api)
     // For test fixtures used in previews
     implementation(projects.libraries.previewutils)
     implementation(projects.libraries.matrixui)

@@ -106,6 +106,8 @@ private fun socialPostAsMessage(eventJson: String?): String? {
     content.remove("m.relates_to")
     content.remove("m.new_content")
     content.remove("org.matrix.msc4501.social.relates_to")
+    // Haven: a forwarded message is judged afresh where it lands, not kept in a chat (see the Social module's SocialChat)
+    content.remove("software.haven.social.chat")
     // The post's own text, when its body is a fallback for clients without MSC4501
     if (content.has("org.matrix.msc4501.social.body")) {
         content.put("body", content.optString("org.matrix.msc4501.social.body"))

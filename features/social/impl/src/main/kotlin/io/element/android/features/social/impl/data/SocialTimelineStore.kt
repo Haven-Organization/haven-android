@@ -156,6 +156,7 @@ class SocialTimelineStore(
     private val feedCache: FeedCache,
     private val feedSync: FeedSync,
     @SessionCoroutineScope private val sessionScope: CoroutineScope,
+    private val rulesProvider: PostingRulesProvider,
 ) {
     private val rooms = java.util.concurrent.ConcurrentHashMap<RoomId, JoinedRoom>()
 
@@ -249,10 +250,12 @@ class SocialTimelineStore(
         Timber.tag(SocialRepository.LOG_TAG).d("Closed %d social timelines", timelines.size)
     }
 
-    /** Live posts of one room, newest first. */
+    /** Live posts of one room, newest first (without its chat, see SocialChat). */
     suspend fun posts(roomId: RoomId): Flow<List<FeedPost>> {
         val timeline = timeline(roomId) ?: return flowOf(emptyList())
-        return postsOf(roomId, timeline)
+        return combine(postsOf(roomId, timeline), rulesProvider.rulesFlow(roomId)) { posts, rules ->
+            withReplyCounts(posts.withoutChat(rules))
+        }.flowOn(Dispatchers.Default)
     }
 
     /**
@@ -285,6 +288,12 @@ class SocialTimelineStore(
                         is FeedRoom.Loaded -> flowOf(room.state.copy(posts = withReplyCounts(room.state.posts)))
                         // Encrypted (or no sliding sync on the server): the SDK's timeline decrypts it.
                         FeedRoom.NeedsTimeline -> flow { emitAll(roomFeedState(roomId)) }
+                    }
+                }
+                // Haven: without the room's chat (see SocialChat), judged on its current state
+                .let { states ->
+                    combine(states, rulesProvider.rulesFlow(roomId)) { state, rules ->
+                        state?.copy(posts = withReplyCounts(state.posts.withoutChat(rules)))
                     }
                 }
                 .map { roomId to it }

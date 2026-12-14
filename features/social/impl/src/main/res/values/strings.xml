@@ -95,8 +95,6 @@
     <string name="social_visibility_public_profile">Public profile</string>
     <string name="social_visibility_public_group">Public group</string>
     <string name="social_publish_directory">Publish to room directory</string>
-    <string name="social_allow_anyone_post">Allow anyone to post</string>
-    <string name="social_allow_anyone_post_help">When disabled you will need to add trusted users to post</string>
     <string name="social_encrypted">Encrypted</string>
     <string name="social_cross_post_replies">Cross-post replies to your profile</string>
     <string name="social_cross_post_replies_help">When off, your replies in groups and other profiles will not be shown on your profile</string>

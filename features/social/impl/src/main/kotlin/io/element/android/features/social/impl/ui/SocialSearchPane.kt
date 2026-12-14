@@ -37,6 +37,9 @@ import io.element.android.features.social.impl.SocialDeps
 import io.element.android.features.social.impl.SocialNavigator
 import io.element.android.features.social.impl.msc.Msc4501
 import io.element.android.features.social.impl.msc.SocialPostParser
+import io.element.android.features.social.impl.msc.chatCandidateOf
+import io.element.android.features.social.impl.msc.isChatMessage
+import kotlinx.coroutines.flow.first
 import io.element.android.features.social.impl.msc.optStringOrNull
 import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
@@ -243,9 +246,18 @@ private fun PostResults(deps: SocialDeps, navigator: SocialNavigator, query: Str
             onSuccess = { response ->
                 val roomEvents = response.optJSONObject("search_categories")?.optJSONObject("room_events")
                 val list = roomEvents?.optJSONArray("results")
+                val events = (0 until (list?.length() ?: 0)).mapNotNull { i -> list!!.optJSONObject(i)?.optJSONObject("result") }
+                // Haven: no chat messages (see SocialChat), judged by each room's current state
+                val candidates = events.mapNotNull { chatCandidateOf(it) }.associateBy { it.eventId }
+                val rulesByRoom = events.map { it.optString("room_id") }.distinct().associateWith { roomId ->
+                    runCatching { deps.postingRules.rulesFlow(RoomId(roomId)).first() }.getOrNull()
+                }
                 val items = (0 until (list?.length() ?: 0)).mapNotNull { i ->
                     val result = list!!.optJSONObject(i) ?: return@mapNotNull null
                     val event = result.optJSONObject("result") ?: return@mapNotNull null
+                    val candidate = candidates[event.optString("event_id")]
+                    val rules = rulesByRoom[event.optString("room_id")]
+                    if (candidate != null && rules != null && rules.isChatMessage(candidate, candidates::get)) return@mapNotNull null
                     val post = SocialPostParser.parse(event.toString()) ?: return@mapNotNull null
                     val profile = result.optJSONObject("context")?.optJSONObject("profile_info")
                         ?.optJSONObject(event.optString("sender")) ?: JSONObject()

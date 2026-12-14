@@ -64,7 +64,10 @@ fun CreateSocialRoomScreen(
     // Haven Desktop defaults: Ask to join, published to the directory, only trusted users post, unencrypted.
     var visibility by remember { mutableStateOf(SocialRoomVisibility.AskToJoin) }
     var publish by remember { mutableStateOf(true) }
-    var allowAnyoneToPost by remember { mutableStateOf(false) }
+    // As in Haven Desktop: a profile's owner posts and others chat; a group's members all post
+    var postingMode by remember {
+        mutableStateOf(if (isProfile) io.element.android.features.social.api.SocialPostingMode.Trusted else io.element.android.features.social.api.SocialPostingMode.Anyone)
+    }
     var encrypted by remember { mutableStateOf(false) }
     var crossPostReplies by remember { mutableStateOf(deps.actions.crossPostReplies) }
     var creating by remember { mutableStateOf(false) }
@@ -122,11 +125,16 @@ fun CreateSocialRoomScreen(
             if (visibility == SocialRoomVisibility.AskToJoin) {
                 SwitchRow(stringResource(R.string.social_publish_directory), null, publish) { publish = it }
             }
-            SwitchRow(
-                stringResource(R.string.social_allow_anyone_post),
-                stringResource(R.string.social_allow_anyone_post_help),
-                allowAnyoneToPost,
-            ) { allowAnyoneToPost = it }
+            Text(
+                text = stringResource(io.element.android.features.social.api.R.string.haven_social_posting_title),
+                style = ElementTheme.typography.fontBodyLgMedium,
+                color = ElementTheme.colors.textPrimary,
+            )
+            io.element.android.features.social.api.SocialPostingOptions(
+                isProfile = isProfile,
+                selected = postingMode,
+                onSelect = { postingMode = it },
+            )
             if (visibility != SocialRoomVisibility.Public) {
                 SwitchRow(stringResource(R.string.social_encrypted), null, encrypted) { encrypted = it }
             }
@@ -153,7 +161,7 @@ fun CreateSocialRoomScreen(
                                 topic = topic.trim(),
                                 visibility = visibility,
                                 publishToDirectory = publish,
-                                allowAnyoneToPost = allowAnyoneToPost,
+                                postingMode = postingMode,
                                 encrypted = encrypted,
                             )
                         ).fold(

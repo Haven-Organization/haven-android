@@ -678,6 +678,10 @@ class LoggedInFlowNode(
                             backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias()))
                         }
 
+                        override fun navigateToRoomChat(roomId: RoomId) {
+                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Root(socialChat = true)))
+                        }
+
                         override fun navigateToUser(userId: UserId) {
                             backstack.push(NavTarget.UserProfile(userId))
                         }

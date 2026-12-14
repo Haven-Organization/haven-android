@@ -40,6 +40,8 @@ dependencies {
     implementation(projects.libraries.uiStrings)
     implementation(projects.libraries.featureflag.api)
     implementation(projects.features.enterprise.api)
+    // Haven: who can post in a profile or group
+    implementation(projects.features.social.api)
 
     testCommonDependencies(libs, true)
     testImplementation(projects.libraries.matrix.test)

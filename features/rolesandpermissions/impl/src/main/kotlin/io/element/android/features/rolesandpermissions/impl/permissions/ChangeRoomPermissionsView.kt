@@ -36,6 +36,8 @@ fun ChangeRoomPermissionsView(
     state: ChangeRoomPermissionsState,
     onComplete: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    // Haven: "Post to the profile or group's timeline" (draws nothing for other rooms), under Messages and content
+    havenSocialPostRow: @Composable () -> Unit = {},
 ) {
     BackHandler {
         state.eventSink(ChangeRoomPermissionsEvent.Exit)
@@ -84,6 +86,9 @@ fun ChangeRoomPermissionsView(
                             }
                         )
                     }
+                }
+                if (section == RoomPermissionsSection.MessagesAndContent) {
+                    item { havenSocialPostRow() }
                 }
             }
         }

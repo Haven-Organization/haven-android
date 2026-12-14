@@ -131,7 +131,20 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
         matrixClient = matrixClient,
         activeRoomsHolder = activeRoomsHolder,
         analyticsService = FakeAnalyticsService(),
+        socialChatService = NoSocialChatService,
     )
+
+    /** Haven: rooms aren't opened as a social chat in these tests. */
+    private object NoSocialChatService : io.element.android.features.social.api.SocialChatService {
+        override fun chatRoom(room: io.element.android.libraries.matrix.api.room.JoinedRoom) = room
+        override fun postingState(roomId: io.element.android.libraries.matrix.api.core.RoomId) =
+            kotlinx.coroutines.flow.flowOf<io.element.android.features.social.api.SocialPostingState?>(null)
+        override suspend fun setPostingMode(
+            roomId: io.element.android.libraries.matrix.api.core.RoomId,
+            mode: io.element.android.features.social.api.SocialPostingMode,
+        ) = Result.success(Unit)
+        override suspend fun setRootPostLevel(roomId: io.element.android.libraries.matrix.api.core.RoomId, level: Int) = Result.success(Unit)
+    }
 
     @Test
     fun `given a room flow node when initialized then it loads messages entry point if room is not space`() = runTest {

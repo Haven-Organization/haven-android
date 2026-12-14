@@ -33,6 +33,8 @@ class SecurityAndPrivacyNode(
     @Assisted buildContext: BuildContext,
     @Assisted plugins: List<Plugin>,
     presenterFactory: SecurityAndPrivacyPresenter.Factory,
+    private val room: io.element.android.libraries.matrix.api.room.JoinedRoom,
+    private val socialChatService: io.element.android.features.social.api.SocialChatService,
 ) : Node(buildContext, plugins = plugins) {
     private val navigator = plugins<SecurityAndPrivacyNavigator>().first()
     private val presenter = presenterFactory.create(navigator)
@@ -48,12 +50,28 @@ class SecurityAndPrivacyNode(
         val activity = requireNotNull(LocalActivity.current)
         val isDark = ElementTheme.isLightTheme.not()
         val state by stateFlow.collectAsState()
+        // Haven: who can post, for a profile or group (as in Haven Desktop's Security & Privacy)
+        val canChangePosting by androidx.compose.runtime.produceState(false, room) {
+            room.roomInfoFlow.collect {
+                value = room.roomPermissions().getOrNull()
+                    ?.use { permissions ->
+                        permissions.canUserSendState(room.sessionId, io.element.android.libraries.matrix.api.room.StateEventType.RoomPowerLevels)
+                    } == true
+            }
+        }
         SecurityAndPrivacyView(
             state = state,
             onLinkClick = { url ->
                 onOpenExternalUrl(activity, isDark, url)
             },
-            modifier = modifier
+            modifier = modifier,
+            havenSocialPosting = {
+                io.element.android.features.social.api.SocialPostingSection(
+                    roomId = room.roomId,
+                    service = socialChatService,
+                    canChange = canChangePosting,
+                )
+            },
         )
     }
 }
