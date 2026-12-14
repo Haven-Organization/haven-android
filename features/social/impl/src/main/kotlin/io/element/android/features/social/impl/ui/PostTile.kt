@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.social.impl.R
+import io.element.android.features.social.impl.data.compactCount
 import io.element.android.features.social.impl.SocialDeps
 import io.element.android.features.social.impl.data.FeedPost
 import io.element.android.features.social.impl.msc.PostContent
@@ -286,7 +287,7 @@ fun PostTile(
                 Box(Modifier.weight(1f)) { PostHeader(post, focused, callbacks, showViewSource = developerMode, showMenu = showMenu, onOpenMenu = ::openMenu, onDismissMenu = { showMenu = false }) }
             }
             Column(Modifier.padding(top = 4.dp)) { content() }
-            if (showActions) ActionBar(deps.actions.optimistic.applyTo(post), callbacks, large = true)
+            if (showActions) ActionBar(deps.actions.optimistic.applyTo(post), deps, callbacks, large = true, fetchCounts = focused)
         } else {
             Row(Modifier.onPlaced { avatarRowTop = it.positionInParent().y }) {
                 avatar()
@@ -294,7 +295,7 @@ fun PostTile(
                 Column(Modifier.weight(1f)) {
                     PostHeader(post, focused, callbacks, showViewSource = developerMode, showMenu = showMenu, onOpenMenu = ::openMenu, onDismissMenu = { showMenu = false })
                     content()
-                    if (showActions) ActionBar(deps.actions.optimistic.applyTo(post), callbacks)
+                    if (showActions) ActionBar(deps.actions.optimistic.applyTo(post), deps, callbacks, fetchCounts = focused)
                 }
             }
         }
@@ -725,7 +726,9 @@ private fun EmbeddedPost(post: FeedPost, relation: PostRelation, deps: SocialDep
 }
 
 @Composable
-private fun ActionBar(post: FeedPost, callbacks: PostCallbacks, large: Boolean = false) {
+private fun ActionBar(post: FeedPost, deps: SocialDeps, callbacks: PostCallbacks, large: Boolean = false, fetchCounts: Boolean = false) {
+    // Haven: with a bridged post's counts on its own network
+    val totals = rememberPostTotals(post, deps, fetch = fetchCounts)
     Row(
         modifier = Modifier
             .padding(top = 4.dp)
@@ -734,13 +737,13 @@ private fun ActionBar(post: FeedPost, callbacks: PostCallbacks, large: Boolean =
         horizontalArrangement = if (large) Arrangement.SpaceAround else Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ActionButton(CompoundIcons.Reply(), stringResource(R.string.social_action_reply), post.replyCount, false, large) { callbacks.onReply(post) }
-        ActionButton(Icons.Outlined.Repeat, stringResource(R.string.social_action_repost), post.repostCount, post.repostedByMe, large) { callbacks.onRepost(post) }
-        ActionButton(Icons.Outlined.FormatQuote, stringResource(R.string.social_action_quote), 0, false, large) { callbacks.onQuote(post) }
+        ActionButton(CompoundIcons.Reply(), stringResource(R.string.social_action_reply), totals.replies, false, large) { callbacks.onReply(post) }
+        ActionButton(Icons.Outlined.Repeat, stringResource(R.string.social_action_repost), totals.reposts, post.repostedByMe, large) { callbacks.onRepost(post) }
+        ActionButton(Icons.Outlined.FormatQuote, stringResource(R.string.social_action_quote), totals.quotes, false, large) { callbacks.onQuote(post) }
         ActionButton(
             if (post.likedByMe) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
             stringResource(R.string.social_action_like),
-            post.likeCount,
+            totals.likes,
             post.likedByMe,
             large,
         ) { callbacks.onLike(post) }
@@ -762,7 +765,7 @@ private fun ActionButton(icon: ImageVector, label: String, count: Int, active: B
         Icon(imageVector = icon, contentDescription = label, tint = color, modifier = Modifier.size(if (large) 24.dp else 20.dp))
         if (count > 0) {
             Text(
-                text = count.toString(),
+                text = compactCount(count),
                 style = if (large) ElementTheme.typography.fontBodyMdRegular else ElementTheme.typography.fontBodySmRegular,
                 color = color,
                 modifier = Modifier.padding(start = 4.dp),
@@ -789,3 +792,23 @@ fun nameOf(post: FeedPost) = post.shownName?.takeIf { it.isNotBlank() } ?: post.
 
 /** MSC4501: fall back to the bare sender ID when no display name snapshot was sent. */
 fun PostRelation.authorName() = displayname?.takeIf { it.isNotBlank() } ?: sender
+
+/**
+ * Haven: [post]'s counts with its network's, for a bridged post, and its plain reposts (see PostCountsStore); [fetch] looks them up on the
+ * server when they haven't come in, for a post shown without its room's timeline around it.
+ */
+@Composable
+fun rememberPostTotals(post: FeedPost, deps: SocialDeps, fetch: Boolean = false): io.element.android.features.social.impl.data.PostTotals {
+    val updates by deps.postCounts.updates.collectAsState()
+    val eventId = post.eventId?.value
+    val external by produceState<io.element.android.features.social.impl.data.ExternalCounts?>(null, post.roomId, eventId, updates) {
+        if (eventId == null) return@produceState
+        if (fetch) deps.postCounts.fetch(post.roomId, eventId)
+        value = deps.postCounts.countsOf(post.roomId, eventId)
+    }
+    val reposters = remember(post.roomId, eventId, updates) { eventId?.let { deps.postCounts.repostersOf(post.roomId, it) }.orEmpty() }
+    val quoters = remember(post.roomId, eventId, updates) { eventId?.let { deps.postCounts.quotersOf(post.roomId, it) }.orEmpty() }
+    return remember(post, external, reposters, quoters) {
+        io.element.android.features.social.impl.data.totalsOf(post, external, reposters, quoters)
+    }
+}

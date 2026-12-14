@@ -18,6 +18,7 @@ class FakeTimelineEventFilterFactory : TimelineEventFilterFactory {
         joinRule: JoinRule?,
         isEncrypted: Boolean?,
         excludedStateTypes: List<StateEventType>,
+        hidePostCounts: Boolean,
     ): TimelineEventFilter {
         return TimelineEventFilter.Exclude(emptyList())
     }

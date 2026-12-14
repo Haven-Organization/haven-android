@@ -157,6 +157,7 @@ class SocialTimelineStore(
     private val feedSync: FeedSync,
     @SessionCoroutineScope private val sessionScope: CoroutineScope,
     private val rulesProvider: PostingRulesProvider,
+    private val postCounts: PostCountsStore,
 ) {
     private val rooms = java.util.concurrent.ConcurrentHashMap<RoomId, JoinedRoom>()
 
@@ -421,7 +422,7 @@ class SocialTimelineStore(
         val event = item.event
         val content = event.content
         if (content is RedactedContent) return null
-        val parsed = parse(item.uniqueId.value, event) ?: return null
+        val parsed = parse(roomId, item.uniqueId.value, event) ?: return null
         val post = parsed.post ?: return null
         val reactions = reactionSummaries(
             event.reactions.flatMap { reaction ->
@@ -463,6 +464,8 @@ class SocialTimelineStore(
      * it answers, not on the thread root. When none are loaded, a thread root keeps its thread size from the server.
      */
     private fun withReplyCounts(posts: List<FeedPost>): List<FeedPost> {
+        // Haven: plain reposts count toward the reposted post's reposts (see totalsOf)
+        postCounts.noteReposts(posts)
         val counts = HashMap<String, Int>()
         posts.forEach { p -> (p.post.inReplyToId ?: p.post.threadRootId)?.let { counts[it] = (counts[it] ?: 0) + 1 } }
         return posts.map { p ->
@@ -471,7 +474,7 @@ class SocialTimelineStore(
         }
     }
 
-    private fun parse(uniqueId: String, event: EventTimelineItem): ParsedPost? {
+    private fun parse(roomId: RoomId, uniqueId: String, event: EventTimelineItem): ParsedPost? {
         // The event id too: a post being sent keeps its item's id and content once the server has it, but only then has
         // the event JSON a post is read from
         val cacheKey = uniqueId + "|" + event.eventId?.value + "|" + event.content.hashCode()
@@ -480,6 +483,8 @@ class SocialTimelineStore(
             .onFailure { Timber.tag(SocialRepository.LOG_TAG).w(it, "No debug info for %s", event.eventId) }
             .getOrNull() ?: return null
         val result = ParsedPost.of(debugInfo.originalJson, debugInfo.latestEditedJson)
+        // Haven: a bridged post's counts on its own network (once per event: parsed results are kept below)
+        if (result.post == null) postCounts.acceptJson(roomId, debugInfo.originalJson)
         // Without its JSON (not sent yet) it's read again later, not remembered as not being a post
         if (debugInfo.originalJson == null) return result
         synchronized(parseCache) {

@@ -92,6 +92,8 @@ class SocialDeps(
     val polls: io.element.android.features.social.impl.data.SocialPolls,
     /** Haven: who may post in each room, to tell posts from chat (see SocialChat). */
     val postingRules: io.element.android.features.social.impl.data.PostingRulesProvider,
+    /** Haven: bridged posts' counts on their own networks. */
+    val postCounts: io.element.android.features.social.impl.data.PostCountsStore,
 )
 
 /** What the post action sheet ([SocialNavigator.openPostActions]) leaves to Social, for its post. */

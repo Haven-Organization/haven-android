@@ -94,6 +94,7 @@ import timber.log.Timber
 import uniffi.matrix_sdk.RoomPowerLevelChanges
 import uniffi.matrix_sdk_ui.TimelineEventCondition
 import uniffi.matrix_sdk_ui.TimelineEventFilter
+import uniffi.ruma_events.timelineEventTypeFromString
 import uniffi.matrix_sdk_ui.TimelineEventFocusThreadMode
 import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import kotlin.coroutines.cancellation.CancellationException
@@ -244,11 +245,19 @@ class JoinedRustRoom(
                     joinRule = roomInfoFlow.value.joinRule,
                     isEncrypted = roomInfoFlow.value.isEncrypted,
                     excludedStateTypes = TimelineConfig.excludedEvents,
+                    // Haven: Social reads bridged posts' counts from its own timeline
+                    hidePostCounts = createTimelineParams != CreateTimelineParams.HavenLiveWithThreads,
                 )?.let(TimelineFilter::EventFilter) ?: TimelineFilter.All
             }
             // Haven: an explicit filter, since without one the SDK's default filter drops custom message-like events
             is CreateTimelineParams.HavenFocusedAll -> TimelineFilter.EventFilter(
-                TimelineEventFilter.Exclude(listOf(TimelineEventCondition.AnyCustomStateEvent))
+                TimelineEventFilter.Exclude(
+                    listOf(
+                        TimelineEventCondition.AnyCustomStateEvent,
+                        // Bridged posts' counts, which would show as unsupported events
+                        TimelineEventCondition.EventType(timelineEventTypeFromString(HAVEN_POST_COUNTS_EVENT_TYPE)),
+                    )
+                )
             )
         }
 

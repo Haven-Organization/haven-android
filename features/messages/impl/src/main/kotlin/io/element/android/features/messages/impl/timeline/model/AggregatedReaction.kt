@@ -28,7 +28,9 @@ private const val MAX_DISPLAY_CHARS = 16
 data class AggregatedReaction(
     val currentUserId: UserId,
     val key: String,
-    val senders: ImmutableList<AggregatedReactionSender>
+    val senders: ImmutableList<AggregatedReactionSender>,
+    // Haven: a larger count than its senders, for a bridged post's reactions on its own network
+    val countOverride: Int? = null,
 ) {
     /**
      * The key to be displayed on screen.
@@ -40,7 +42,7 @@ data class AggregatedReaction(
     /**
      * The number of users who reacted with this key.
      */
-    val count: Int = senders.count()
+    val count: Int = countOverride?.coerceAtLeast(senders.count()) ?: senders.count()
 
     /**
      * True if the reaction has (also) been sent by the current user.

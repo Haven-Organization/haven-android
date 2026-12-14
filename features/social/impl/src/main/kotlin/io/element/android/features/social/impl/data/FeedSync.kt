@@ -54,6 +54,7 @@ sealed interface FeedRoom {
 class FeedSync(
     private val http: SocialHttpApi,
     private val matrixClient: MatrixClient,
+    private val postCounts: PostCountsStore,
 ) {
     private class Member(val name: String?, val avatarUrl: String?)
 
@@ -148,6 +149,7 @@ class FeedSync(
                     val chunk = json.optJSONArray("chunk").objects().asReversed()
                     // Older member events only fill in senders not known yet: the newer name and avatar win.
                     json.optJSONArray("state").objects().forEach { room.applyState(it, older = true) }
+                    chunk.forEach { postCounts.accept(roomId, it) }
                     val older = chunk.filter { e -> e.optString("event_id").let { it.isNotEmpty() && room.eventIds.add(it) } }
                     older.forEach { room.applyState(it, older = true) }
                     room.events = older + room.events
@@ -216,6 +218,8 @@ class FeedSync(
                     val roomId = runCatching { RoomId(key) }.getOrNull() ?: return@forEach
                     val room = data.getOrPut(roomId) { RoomData() }
                     room.applySync(rooms.getJSONObject(key))
+                    // Haven: bridged posts' counts on their own networks
+                    rooms.getJSONObject(key).optJSONArray("timeline").objects().forEach { postCounts.accept(roomId, it) }
                     publish(roomId, room)
                 }
                 // A room the server sent nothing for (e.g. no longer joined) shouldn't hold the feed in "loading".

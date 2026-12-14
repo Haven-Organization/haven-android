@@ -64,6 +64,13 @@ class SocialHttpApi(
                 (from?.let { "&from=${enc(it)}" } ?: ""),
         )
 
+    /** The newest events of [eventType] relating to [eventId] with [relType] (newest first). */
+    suspend fun relationsOfType(roomId: String, eventId: String, relType: String, eventType: String, limit: Int): Result<JSONObject> =
+        call(
+            "GET",
+            "/_matrix/client/v1/rooms/${enc(roomId)}/relations/${enc(eventId)}/${enc(relType)}/${enc(eventType)}?dir=b&limit=$limit",
+        )
+
     /** A page of a room's events, newest first (`dir=b`); works without joining for world-readable rooms. */
     suspend fun roomMessages(roomId: String, from: String?, limit: Int = 50, lazyLoadMembers: Boolean = false): Result<JSONObject> =
         call(

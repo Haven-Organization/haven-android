@@ -21,12 +21,17 @@ import uniffi.ruma_events.timelineEventTypeFromString
 /** Haven: webxdc game moves (Haven Desktop compatible), never shown as timeline rows. */
 const val HAVEN_WEBXDC_UPDATE_EVENT_TYPE = "software.haven.webxdc.update"
 
+/** Haven: bridges' counts of a bridged post on its own network, read by Social, never shown as timeline rows. */
+const val HAVEN_POST_COUNTS_EVENT_TYPE = "software.haven.post_counts"
+
 interface TimelineEventFilterFactory {
     fun create(
         hideMembershipInPublicChats: Boolean, // SC
         joinRule: JoinRule?,
         isEncrypted: Boolean?,
-        excludedStateTypes: List<StateEventType>
+        excludedStateTypes: List<StateEventType>,
+        // Haven: false for Social's own timelines, which read them (see HAVEN_POST_COUNTS_EVENT_TYPE)
+        hidePostCounts: Boolean = true,
     ): TimelineEventFilter?
 }
 
@@ -36,7 +41,8 @@ class RustTimelineEventFilterFactory : TimelineEventFilterFactory {
         hideMembershipInPublicChats: Boolean, // SC
         joinRule: JoinRule?,
         isEncrypted: Boolean?,
-        excludedStateTypes: List<StateEventType>
+        excludedStateTypes: List<StateEventType>,
+        hidePostCounts: Boolean,
     ): TimelineEventFilter? {
         val excludedEventTypes = excludedStateTypes.map { stateEventType ->
             TimelineEventCondition.EventType(TimelineEventType.fromState(stateEventType))
@@ -58,6 +64,9 @@ class RustTimelineEventFilterFactory : TimelineEventFilterFactory {
             TimelineEventCondition.AnyCustomStateEvent,
             // Haven: hide webxdc game moves, which would otherwise show as unsupported events
             TimelineEventCondition.EventType(timelineEventTypeFromString(HAVEN_WEBXDC_UPDATE_EVENT_TYPE)),
+        ) + listOfNotNull(
+            // Haven: bridged posts' counts, which would otherwise show as unsupported events
+            TimelineEventCondition.EventType(timelineEventTypeFromString(HAVEN_POST_COUNTS_EVENT_TYPE)).takeIf { hidePostCounts },
         )
         return if (excludedEventTypes.isNotEmpty() || excludedMembershipChanges.isNotEmpty()) {
             TimelineEventFilter.Exclude(customStateEventsFilter + excludedEventTypes + excludedMembershipChanges)

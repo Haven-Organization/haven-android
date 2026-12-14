@@ -44,7 +44,9 @@ fun ReactionsShelf(
 ) {
     val developerModeFlow = remember(deps) { deps.appPreferencesStore.isDeveloperModeEnabledFlow() }
     val developerMode by developerModeFlow.collectAsState(initial = false)
-    val shown = post.reactions.filter { developerMode || !isActionBarReaction(it.key) }
+    // Haven: with a bridged post's reactions on its own network
+    val totals = rememberPostTotals(post, deps)
+    val shown = totals.reactions.filter { developerMode || !isActionBarReaction(it.key) }
     if (shown.isEmpty()) return
     val me = deps.matrixClient.sessionId
     val reactionsState = remember(shown, me) { TimelineItemReactions(shown.map { it.toAggregated(me, deps.dateFormatter) }.toImmutableList()) }
@@ -76,4 +78,5 @@ private fun ReactionSummary.toAggregated(me: UserId, dateFormatter: DateFormatte
                 user = users[sender.userId],
             )
         }.toImmutableList(),
+        countOverride = count.takeIf { it > senders.size },
     )
