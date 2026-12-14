@@ -311,12 +311,17 @@ private fun GroupsPane(deps: SocialDeps, navigator: SocialNavigator) {
         } else {
             LazyColumn {
                 items(groups, key = { it.roomId.value }) { group ->
+                    // The room's info as it is now: the list's copy is from when the list was made, which can be
+                    // before the room's avatar (or a later change to it) has synced.
+                    val info by produceState(group.info, group.roomId) {
+                        deps.matrixClient.getRoomInfoFlow(group.roomId).collect { live -> live.orElse(null)?.let { value = it } }
+                    }
                     SocialRoomRow(
                         roomId = group.roomId.value,
-                        name = group.info.name,
-                        avatarUrl = group.info.avatarUrl,
-                        topic = group.info.topic,
-                        memberCount = group.info.joinedMembersCount,
+                        name = info.name,
+                        avatarUrl = info.avatarUrl,
+                        topic = info.topic,
+                        memberCount = info.joinedMembersCount,
                         isProfile = false,
                         onClick = { navigator.openRoomPage(group.roomId) },
                     )
