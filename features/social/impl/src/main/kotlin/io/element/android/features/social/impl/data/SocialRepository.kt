@@ -231,12 +231,14 @@ class SocialRepository(
 
     /**
      * The user a profile room belongs to: its `org.matrix.msc4501.social.profile_user_id` state, falling back to the room
-     * creator (MSC4501 "Profile rooms"; same as Haven Desktop).
+     * creator (MSC4501 "Profile rooms"; same as Haven Desktop). With [fetch] false, null when the device doesn't have
+     * the state yet, instead of asking the server.
      */
-    suspend fun profileOwner(roomId: RoomId): String? {
+    suspend fun profileOwner(roomId: RoomId, fetch: Boolean = true): String? {
         val room = matrixClient.getRoom(roomId) ?: return null
         return room.use {
-            val claimed = it.havenStateEventRaw(Msc4501.PROFILE_USER_ID, "")
+            // Without [fetch], only the state stored on this device (no request to the server)
+            val claimed = (if (fetch) it.havenStateEventRaw(Msc4501.PROFILE_USER_ID, "") else it.getRawState(Msc4501.PROFILE_USER_ID, "").getOrNull())
                 ?.let { json -> runCatching { JSONObject(json) }.getOrNull() }
                 ?.let { event -> (event.optJSONObject("content") ?: event).optStringOrNull("user_id") }
                 ?.takeIf { id -> USER_ID_REGEX.matches(id) }

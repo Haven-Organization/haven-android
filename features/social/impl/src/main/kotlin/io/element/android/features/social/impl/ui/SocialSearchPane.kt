@@ -51,6 +51,15 @@ import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TextField
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.features.social.impl.data.SocialRoom
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import io.element.android.libraries.matrix.ui.formattedname.rememberProfileFormattedName
+import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.features.social.impl.data.SocialRoomKind
 import io.element.android.libraries.matrix.api.room.RoomMembershipState
@@ -79,7 +88,7 @@ fun SocialSearchPane(deps: SocialDeps, navigator: SocialNavigator) {
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableStateOf(SearchTab.People) }
     // Built once while Search is open, so typing filters it locally
-    val localPeople by produceState<List<MatrixUser>?>(null, deps) { value = loadLocalPeople(deps) }
+    val localPeople by produceState<List<MatrixUser>?>(null, deps) { loadLocalPeople(deps) { value = it } }
     Column(Modifier.fillMaxSize()) {
         TextField(
             value = query,
@@ -116,37 +125,62 @@ fun SocialSearchPane(deps: SocialDeps, navigator: SocialNavigator) {
     }
 }
 
+/** [people] with [user] added, or the name and avatar they lacked filled in from [user]. */
+private fun MutableMap<UserId, MatrixUser>.merge(user: MatrixUser) {
+    val known = this[user.userId]
+    if (known == null) {
+        this[user.userId] = user
+    } else if (known.displayName == null || known.avatarUrl == null) {
+        this[user.userId] = known.copy(displayName = known.displayName ?: user.displayName, avatarUrl = known.avatarUrl ?: user.avatarUrl)
+    }
+}
+
 /**
  * Everyone you share a room with, from the members already in the local store, plus the owners of the profile rooms
  * you follow. Synapse's user directory leaves out appservice (bridged) users, so without this, followed fediverse
  * people can't be found. Same idea as Haven Desktop's People search, which merges in your rooms' members.
+ *
+ * [onUpdate] gets the list as soon as what's on the device is read, then again once the profile rooms' owners that
+ * had to be asked of the server are known.
  */
-private suspend fun loadLocalPeople(deps: SocialDeps): List<MatrixUser> = withContext(Dispatchers.Default) {
+private suspend fun loadLocalPeople(deps: SocialDeps, onUpdate: (List<MatrixUser>) -> Unit) = withContext(Dispatchers.Default) {
     val me = deps.matrixClient.sessionId
     val people = LinkedHashMap<UserId, MatrixUser>()
-    // Profile room owners first: the room's name and avatar stand in until a member event fills them in
-    deps.repository.socialRooms.value.filter { it.kind == SocialRoomKind.Profile }.forEach { room ->
-        val owner = room.info.creators.firstOrNull() ?: return@forEach
-        people.putIfAbsent(owner, MatrixUser(owner, room.info.name, room.info.avatarUrl))
+    fun publish() = onUpdate(people.values.filter { it.userId != me })
+    // Profile room owners first: the room's name and avatar stand in until a member event fills them in. A bridged
+    // person's room is the bridge bot's, naming them in its profile_user_id: the creator only stands in for rooms
+    // without one.
+    val profileRooms = deps.repository.socialRooms.value.filter { it.kind == SocialRoomKind.Profile }
+    val unknownOwners = mutableListOf<SocialRoom>()
+    for (room in profileRooms) {
+        val owner = deps.repository.profileOwner(room.roomId, fetch = false)?.let { runCatching { UserId(it) }.getOrNull() }
+        if (owner == null) unknownOwners += room else people.merge(MatrixUser(owner, room.info.name, room.info.avatarUrl))
     }
     val roomIds = deps.matrixClient.getJoinedRoomIds().getOrDefault(emptySet())
     for (roomId in roomIds) {
         val members = deps.matrixClient.getRoom(roomId)?.use { it.cachedMembers() }.orEmpty()
         for (member in members) {
             if (member.membership != RoomMembershipState.JOIN || member.isServiceMember) continue
-            val known = people[member.userId]
-            if (known == null) {
-                people[member.userId] = MatrixUser(member.userId, member.displayName, member.avatarUrl)
-            } else if (known.displayName == null || known.avatarUrl == null) {
-                people[member.userId] = known.copy(
-                    displayName = known.displayName ?: member.displayName,
-                    avatarUrl = known.avatarUrl ?: member.avatarUrl,
-                )
-            }
+            people.merge(MatrixUser(member.userId, member.displayName, member.avatarUrl))
         }
     }
-    people.remove(me)
-    people.values.toList()
+    publish()
+    // The other profile rooms' owners, asked of the server a few at a time
+    if (unknownOwners.isEmpty()) return@withContext
+    val limit = Semaphore(8)
+    val owners = coroutineScope {
+        unknownOwners.map { room ->
+            async {
+                limit.withPermit {
+                    val owner = withTimeoutOrNull(10_000) { deps.repository.profileOwner(room.roomId) }
+                    (owner?.let { runCatching { UserId(it) }.getOrNull() } ?: room.info.creators.firstOrNull())
+                        ?.let { MatrixUser(it, room.info.name, room.info.avatarUrl) }
+                }
+            }
+        }.awaitAll()
+    }
+    owners.filterNotNull().forEach { people.merge(it) }
+    publish()
 }
 
 private fun MatrixUser.matches(query: String): Boolean =
@@ -161,7 +195,12 @@ private fun PeopleResults(deps: SocialDeps, navigator: SocialNavigator, query: S
             return@produceState
         }
         // People you share a room with show right away, then the directory's matches are added after them
-        val local = localPeople.orEmpty().filter { it.matches(trimmed) }
+        // The feed's authors too, as loaded now: members of rooms whose member lists aren't loaded on this device
+        val known = LinkedHashMap<UserId, MatrixUser>()
+        localPeople.orEmpty().forEach { known.merge(it) }
+        deps.timelineStore.loadedAuthors().forEach { known.merge(it) }
+        known.remove(deps.matrixClient.sessionId)
+        val local = known.values.filter { it.matches(trimmed) }
             .sortedWith(compareByDescending<MatrixUser> { it.displayName?.startsWith(trimmed, ignoreCase = true) == true }.thenBy { it.displayName ?: it.userId.value })
         value = if (local.isNotEmpty()) SearchResults.Loaded(local) else SearchResults.Loading
         delay(400)
@@ -185,7 +224,14 @@ private fun PeopleResults(deps: SocialDeps, navigator: SocialNavigator, query: S
             Avatar(AvatarData(user.userId.value, user.displayName, user.avatarUrl, AvatarSize.RoomListItem), AvatarType.User)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(user.displayName ?: user.userId.value, style = ElementTheme.typography.fontBodyLgMedium, color = ElementTheme.colors.textPrimary, maxLines = 1)
+                DisplayNameText(
+                    name = user.displayName ?: user.userId.value,
+                    formatted = rememberProfileFormattedName(user.userId, user.displayName),
+                    style = ElementTheme.typography.fontBodyLgMedium,
+                    color = ElementTheme.colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(user.userId.value, style = ElementTheme.typography.fontBodySmRegular, color = ElementTheme.colors.textSecondary, maxLines = 1)
             }
         }

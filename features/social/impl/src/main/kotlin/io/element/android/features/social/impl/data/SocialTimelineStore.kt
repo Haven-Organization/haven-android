@@ -393,6 +393,25 @@ class SocialTimelineStore(
         }
         .flowOn(Dispatchers.Default)
 
+    /**
+     * Haven: the authors of the posts the feed has loaded, and of the posts those repost, quote or reply to, with the
+     * names and avatars they were shown with: people to find in Search whose rooms' members aren't loaded.
+     */
+    fun loadedAuthors(): List<io.element.android.libraries.matrix.api.user.MatrixUser> {
+        val authors = LinkedHashMap<UserId, io.element.android.libraries.matrix.api.user.MatrixUser>()
+        feedSync.rooms.value.values.forEach { room ->
+            (room as? FeedRoom.Loaded)?.state?.posts?.forEach { post ->
+                authors.putIfAbsent(post.sender, io.element.android.libraries.matrix.api.user.MatrixUser(post.sender, post.senderName, post.senderAvatarUrl))
+                post.post.relation?.let { relation ->
+                    runCatching { UserId(relation.sender) }.getOrNull()?.let { id ->
+                        authors.putIfAbsent(id, io.element.android.libraries.matrix.api.user.MatrixUser(id, relation.displayname, null))
+                    }
+                }
+            }
+        }
+        return authors.values.toList()
+    }
+
     /** A post the feed has loaded from the server (with its reactions), if any. */
     fun feedPost(roomId: RoomId, eventId: String): FeedPost? =
         (feedSync.rooms.value[roomId] as? FeedRoom.Loaded)?.state?.posts?.firstOrNull { it.eventId?.value == eventId }
