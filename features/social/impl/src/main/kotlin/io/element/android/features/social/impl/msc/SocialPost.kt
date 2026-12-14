@@ -133,9 +133,20 @@ object SocialPostParser {
             ?.optJSONObject("m.relations")
             ?.optJSONObject("m.thread")
             ?.optInt("count", 0) ?: 0
+        val parsedContent = parseContent(content, eventType = type).let { parsed ->
+            // An older bridged quote or cross-posted reply of media alone has no social.body: its body is only the
+            // bridge's fallback (the header and the quoted post) for other clients, which would show as its caption.
+            if (relation != null && parsed.media != null && !content.has(Msc4501.BODY) && !content.has(Msc4501.FORMATTED_BODY) &&
+                BRIDGE_FALLBACK_HEADERS.any { content.optString("body").trimStart().startsWith(it) }
+            ) {
+                parsed.copy(body = "", formattedBody = null)
+            } else {
+                parsed
+            }
+        }
         return SocialPost(
             eventType = type,
-            content = parseContent(content, eventType = type),
+            content = parsedContent,
             relation = relation,
             threadRootId = threadRootId,
             inReplyToId = inReplyToId,
@@ -273,6 +284,9 @@ object SocialPostParser {
 
     /** MSC4501's body fields present, and both empty: the sender says there's no text to show as a post. */
     private val BARE_REPOST_MSGTYPES = setOf("m.text", "m.notice", "m.emote")
+
+    /** How the bridges' fallback for a quote and for a cross-posted reply begins. */
+    private val BRIDGE_FALLBACK_HEADERS = listOf("🔁 reposted ", "⤵️ Reply to ")
 
     // software.haven.remove_header: the first line, as bridges send it (a top-level <p> and following <br>s in HTML; a
     // line and following blank lines in plain text), like Haven Desktop's stripLeadingHeaderLine.
