@@ -40,6 +40,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,7 +108,8 @@ fun SocialRoomScreen(
             )
         },
     ) { padding ->
-        Box(Modifier.padding(padding)) {
+        // Haven: the page goes up under its bar (see SocialPageTopBar)
+        Box(Modifier.padding(padding.withoutTop(page.header != null))) {
             SocialRoomContent(
                 deps = deps,
                 navigator = navigator,
@@ -234,7 +240,8 @@ fun SocialRoomContent(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(120.dp)
+                            // Haven: up under the page's bar and the status bar too
+                            .height(120.dp + with(LocalDensity.current) { page.barHeightPx.toDp() })
                             .background(ElementTheme.colors.bgSubtleSecondary)
                             .clickable(enabled = banner != null) { banner?.let { navigator.openImage(name, it, roomId) } },
                     ) {
@@ -504,5 +511,17 @@ fun EmptyStateInline(text: String) {
             .fillMaxWidth()
             .padding(32.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
+}
+
+/** [this] without its top, for a page that goes up under its bar ([SocialPageTopBar]), when [enabled]. */
+@Composable
+fun PaddingValues.withoutTop(enabled: Boolean): PaddingValues {
+    if (!enabled) return this
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(direction),
+        end = calculateEndPadding(direction),
+        bottom = calculateBottomPadding(),
     )
 }

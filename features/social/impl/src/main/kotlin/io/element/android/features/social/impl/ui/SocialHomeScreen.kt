@@ -143,7 +143,8 @@ fun SocialHomeScreen(
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding)) {
+        // Haven: your profile's page goes up under its bar (see SocialPageTopBar)
+        Box(Modifier.padding(padding.withoutTop(section == SocialSection.Profile && profilePage.header != null))) {
             when (section) {
                 SocialSection.Feed -> FeedPane(deps, callbacks, feedListState)
                 SocialSection.Groups -> GroupsPane(deps, navigator)

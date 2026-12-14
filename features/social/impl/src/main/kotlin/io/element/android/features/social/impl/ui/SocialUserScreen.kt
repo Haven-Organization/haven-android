@@ -88,7 +88,8 @@ fun SocialUserScreen(
             )
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        // Haven: a profile room's page goes up under its bar (see SocialPageTopBar)
+        Box(Modifier.padding(padding.withoutTop(state is UserProfileState.Linked && page.header != null)).fillMaxSize()) {
             when (val s = state) {
                 UserProfileState.Loading -> SocialSpinner(Modifier.align(Alignment.Center))
                 is UserProfileState.Linked -> SocialRoomContent(
