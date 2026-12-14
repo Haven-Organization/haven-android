@@ -28,6 +28,7 @@ dependencies {
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.matrix.api)
+    implementation(projects.features.social.api) // Haven: user banners
     implementation(projects.libraries.matrixui)
     api(projects.features.roommembermoderation.api)
     implementation(projects.libraries.designsystem)

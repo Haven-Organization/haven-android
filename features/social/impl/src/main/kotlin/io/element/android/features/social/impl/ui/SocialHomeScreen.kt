@@ -52,7 +52,6 @@ import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.NavigationBar
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
-import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -81,11 +80,14 @@ fun SocialHomeScreen(
     val feedListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val scrollFeedToTop = { scope.launch { feedListState.animateScrollToItem(0) }; Unit }
+    // Haven: your profile's page, whose bar shows its name and banner once they've scrolled under it
+    val profilePage = rememberSocialPageState()
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                titleStr = stringResource(
+            SocialPageTopBar(
+                page = profilePage.takeIf { section == SocialSection.Profile },
+                title = stringResource(
                     when (section) {
                         SocialSection.Feed -> R.string.social_feed
                         SocialSection.Groups -> R.string.social_groups
@@ -100,6 +102,11 @@ fun SocialHomeScreen(
                     Modifier
                 },
                 actions = {
+                    // Haven: your profile's chat, as on any profile's page
+                    val ownProfileRoom = (ownProfile as? OwnProfileState.Linked)?.link?.roomId
+                    if (section == SocialSection.Profile && ownProfileRoom != null) {
+                        SocialChatButton(deps = deps, roomId = ownProfileRoom, onClick = { navigator.openRoomChat(ownProfileRoom) })
+                    }
                     if (section == SocialSection.Feed) {
                         io.element.android.libraries.designsystem.theme.components.IconButton(onClick = { showFeedFilter = true }) {
                             Icon(CompoundIcons.Filter(), contentDescription = stringResource(R.string.social_feed_filters))
@@ -140,7 +147,7 @@ fun SocialHomeScreen(
             when (section) {
                 SocialSection.Feed -> FeedPane(deps, callbacks, feedListState)
                 SocialSection.Groups -> GroupsPane(deps, navigator)
-                SocialSection.Profile -> ProfilePane(deps, navigator, callbacks)
+                SocialSection.Profile -> ProfilePane(deps, navigator, callbacks, profilePage)
                 SocialSection.Search -> SocialSearchPane(deps, navigator)
             }
         }
@@ -332,7 +339,7 @@ private fun GroupsPane(deps: SocialDeps, navigator: SocialNavigator) {
 }
 
 @Composable
-private fun ProfilePane(deps: SocialDeps, navigator: SocialNavigator, callbacks: PostCallbacks) {
+private fun ProfilePane(deps: SocialDeps, navigator: SocialNavigator, callbacks: PostCallbacks, page: SocialPageState) {
     val ownProfile by deps.repository.ownProfile.collectAsState()
     when (val state = ownProfile) {
         OwnProfileState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SocialSpinner() }
@@ -356,6 +363,7 @@ private fun ProfilePane(deps: SocialDeps, navigator: SocialNavigator, callbacks:
             roomId = state.link.roomId,
             via = state.link.via,
             callbacks = callbacks,
+            page = page,
         )
     }
 }

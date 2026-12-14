@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +44,10 @@ import io.element.android.features.messages.impl.MessagesState
 import io.element.android.features.messages.impl.SharedHistoryIcon
 import io.element.android.features.messages.impl.aMessagesState
 import io.element.android.features.roomcall.api.RoomCallState
+import io.element.android.features.social.api.BannerBackdrop
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import io.element.android.libraries.designsystem.theme.components.toScTopAppBarColors
 import io.element.android.features.roomcall.api.aStandByCallState
 import io.element.android.features.roomcall.api.anOngoingCallState
 import io.element.android.libraries.designsystem.components.avatar.Avatar
@@ -67,6 +72,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun MessagesViewTopBar(
     state: MessagesState, // SC
@@ -80,10 +86,17 @@ internal fun MessagesViewTopBar(
     onRoomDetailsClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Haven: the room's banner (MSC4221) behind the bar, like Haven Desktop's room header
+    bannerUrl: String? = null,
+    // Haven: whether the banner goes up under the status bar, the bar leaving room for it below
+    bannerUnderStatusBar: Boolean = false,
     menuActions: @Composable RowScope.() -> Unit,
 ) {
+    BannerBackdrop(url = bannerUrl, modifier = modifier) {
     TopAppBar(
-        modifier = modifier.padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()),
+        modifier = Modifier
+            .then(if (bannerUnderStatusBar) Modifier.statusBarsPadding() else Modifier)
+            .padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()),
         navigationIcon = {
             BackButton(onClick = onBackClick)
         },
@@ -152,8 +165,14 @@ internal fun MessagesViewTopBar(
             }
         },
         actions = menuActions,
-        windowInsets = WindowInsets(0.dp)
+        windowInsets = WindowInsets(0.dp),
+        colors = if (bannerUrl != null) {
+            TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
+        } else {
+            TopAppBarDefaults.topAppBarColors().toScTopAppBarColors(false)
+        },
     )
+    }
 }
 
 @Composable

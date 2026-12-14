@@ -244,17 +244,6 @@ class SocialRepository(
         }
     }
 
-    /** The banner (MSC4221) mxc URL of a room, if any. */
-    suspend fun roomBanner(roomId: RoomId): String? {
-        val room = matrixClient.getRoom(roomId) ?: return null
-        return room.use {
-            it.havenStateEventRaw(Msc4501.ROOM_BANNER, "")
-                ?.let { json -> runCatching { JSONObject(json) }.getOrNull() }
-                ?.let { event -> (event.optJSONObject("content") ?: event).optStringOrNull("url") }
-                ?.takeIf { url -> url.startsWith("mxc://") }
-        }
-    }
-
     suspend fun refreshOwnProfile() {
         _ownProfile.value = getProfileRoomLink(matrixClient.sessionId.value).fold(
             onSuccess = { link -> link?.let { OwnProfileState.Linked(it) } ?: OwnProfileState.None },

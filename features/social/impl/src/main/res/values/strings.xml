@@ -26,6 +26,7 @@
     <string name="social_feed_empty">No posts yet. Follow some profiles or groups to see their posts here.</string>
     <string name="social_groups_empty">You are not in any groups yet. Create one or search for groups to join.</string>
     <string name="social_new_group">New Group</string>
+    <string name="social_chat">Chat</string>
     <string name="social_no_profile">You don\'t have a profile yet. Create one to start posting.</string>
     <string name="social_create_profile">Create Profile</string>
     <string name="social_create_group">Create Group</string>

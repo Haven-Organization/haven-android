@@ -167,6 +167,7 @@ class LoggedInFlowNode(
     private val formattedDisplayNames: io.element.android.libraries.matrix.ui.formattedname.FormattedDisplayNames,
     // Haven: user and member pages' View Profile button
     socialProfileLinks: io.element.android.features.social.api.SocialProfileLinks,
+    private val socialBanners: io.element.android.features.social.api.SocialBanners, // Haven
     // Haven: the emoji and sticker pickers' settings button
     private val emojiSettingsOpener: io.element.android.libraries.emoji.api.picker.EmojiSettingsOpener,
 ) : BaseFlowNode<LoggedInFlowNode.NavTarget>(
@@ -820,6 +821,7 @@ class LoggedInFlowNode(
                 LocalMapTilerConfig provides mapTilerConfig,
                 io.element.android.libraries.matrix.ui.formattedname.LocalFormattedDisplayNames provides formattedDisplayNames, // Haven
                 io.element.android.features.social.api.LocalSocialProfileOpener provides socialProfileOpener, // Haven
+                io.element.android.features.social.api.LocalSocialBanners provides socialBanners, // Haven
             ) {
                 val isOnline by syncService.isOnline.collectAsState()
                 // Outside the connectivity indicator so the two strips stack rather than fight: an

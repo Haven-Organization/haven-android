@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -268,6 +271,10 @@ fun MessagesView(
     // keyboard, e.g. the picker's own search, the picker is laid out above the keyboard the same way any other content is.
     val emojiPickerReplacesKeyboard = isEmojiPickerShown &&
         (state.composerState.textEditorState.hasFocus() || !isImeVisible)
+    // Haven: the room's banner (MSC4221) behind its bar, up under the status bar too: the bar then takes the status bar's
+    // room itself, instead of the whole screen leaving it out
+    val havenBanner = io.element.android.features.social.api.rememberRoomBanner(state.roomId)
+    val bannerUnderStatusBar = havenBanner != null
     ExpandableBottomSheetLayout(
         modifier = modifier
             .fillMaxSize()
@@ -277,12 +284,12 @@ fun MessagesView(
                     // fixed while the keyboard slides out from in front of the picker or slides back over it. The insets are
                     // still consumed, preventing nested paddings from applying them.
                     Modifier
-                        .systemBarsPadding()
+                        .havenSystemBarsPadding(bannerUnderStatusBar)
                         .consumeWindowInsets(imeInsets)
                 } else {
                     Modifier
                         .imePadding()
-                        .systemBarsPadding()
+                        .havenSystemBarsPadding(bannerUnderStatusBar)
                 }
             )
             .onSizeChanged { size ->
@@ -296,6 +303,7 @@ fun MessagesView(
                         state.timelineState.isSelectionModeActive -> {
                             val selection = state.timelineState.selectionState as SelectionState.Active
                             SelectionModeTopBar(
+                                modifier = Modifier.havenStatusBarsPadding(bannerUnderStatusBar),
                                 selectedCount = state.timelineState.selectedCount,
                                 action = selection.action,
                                 onCancelClick = {
@@ -308,6 +316,7 @@ fun MessagesView(
                         }
                         state.timelineState.timelineMode is Timeline.Mode.Thread -> {
                             ThreadTopBar(
+                                modifier = Modifier.havenStatusBarsPadding(bannerUnderStatusBar),
                                 roomName = state.roomName,
                                 roomAvatarData = state.roomAvatar,
                                 heroes = state.heroes,
@@ -328,6 +337,8 @@ fun MessagesView(
                                 dmUserStatus = state.dmUserStatus,
                                 onBackClick = { hidingKeyboard { onBackClick() } },
                                 onRoomDetailsClick = { hidingKeyboard { onRoomDetailsClick() } },
+                                bannerUrl = havenBanner, // Haven
+                                bannerUnderStatusBar = bannerUnderStatusBar, // Haven
                                 menuActions = {
                                     MessagesMenuActions(
                                         state = state, // SC
@@ -923,3 +934,15 @@ internal fun MessagesViewA11yPreview() = ElementPreview {
         composerEmojiPicker = {},
     )
 }
+
+/** Haven: the system bars' padding, but for the status bar's when [bannerUnderStatusBar] (the top bar takes it then). */
+@Composable
+private fun Modifier.havenSystemBarsPadding(bannerUnderStatusBar: Boolean): Modifier = if (bannerUnderStatusBar) {
+    windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+} else {
+    systemBarsPadding()
+}
+
+/** Haven: the status bar's padding, for a top bar that has to leave room for it (see [havenSystemBarsPadding]). */
+private fun Modifier.havenStatusBarsPadding(bannerUnderStatusBar: Boolean): Modifier =
+    if (bannerUnderStatusBar) statusBarsPadding() else this

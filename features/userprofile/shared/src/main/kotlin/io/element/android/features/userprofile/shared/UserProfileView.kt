@@ -11,6 +11,7 @@ package io.element.android.features.userprofile.shared
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import io.element.android.features.social.api.LocalSocialProfileOpener
+import io.element.android.features.social.api.overlappingBanner
 import io.element.android.features.social.api.SocialEntryPoint
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -75,7 +76,14 @@ fun UserProfileView(
                     .consumeWindowInsets(padding)
                     .verticalScroll(rememberScrollState())
         ) {
+            // Haven: their banner (MSC4427, or their Social profile's), like Haven Desktop's user page
+            val banner = io.element.android.features.social.api.rememberUserBanner(state.userId)
+            io.element.android.features.social.api.UserBannerHeader(
+                url = banner,
+                onClick = { url -> openAvatarPreview(state.userName ?: state.userId.value, url) },
+            )
             UserProfileHeaderSection(
+                modifier = Modifier.overlappingBanner(banner != null),
                 avatarUrl = state.avatarUrl,
                 userId = state.userId,
                 userName = state.userName,

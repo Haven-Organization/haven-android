@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,12 +40,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.social.impl.R
@@ -70,14 +67,17 @@ import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.OutlinedButton
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
-import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.toRoomIdOrAlias
-import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
 import io.element.android.libraries.matrix.api.room.join.JoinRule
-import io.element.android.libraries.matrixmedia.api.MediaRequestData
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import io.element.android.features.social.api.BannerImage
+import io.element.android.features.social.api.LocalSocialBanners
 
 /** A profile or group page opened from the feed, search, or a link. */
 @Composable
@@ -91,20 +91,43 @@ fun SocialRoomScreen(
     val interactions = rememberPostInteractionState()
     val callbacks = rememberPostCallbacks(deps, navigator, interactions)
     val kind by produceState<SocialRoomKind?>(null, roomId) { value = deps.repository.roomKind(roomId) }
+    val page = rememberSocialPageState()
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                titleStr = stringResource(if (kind == SocialRoomKind.Group) R.string.social_group else R.string.social_profile),
+            SocialPageTopBar(
+                page = page,
+                title = stringResource(if (kind == SocialRoomKind.Group) R.string.social_group else R.string.social_profile),
                 navigationIcon = { BackButton(onClick = navigator::back) },
+                actions = { SocialPageChatButton(deps, navigator, roomId) },
             )
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            SocialRoomContent(deps = deps, navigator = navigator, roomId = roomId, via = via, callbacks = callbacks, interactions = interactions)
+            SocialRoomContent(
+                deps = deps,
+                navigator = navigator,
+                roomId = roomId,
+                via = via,
+                callbacks = callbacks,
+                interactions = interactions,
+                page = page,
+            )
         }
     }
     PostInteractionOverlays(deps, interactions)
+}
+
+/** The chat button of [roomId]'s page, while the user is in it (the chat needs the room joined, like Haven Desktop's room bar). */
+@Composable
+fun SocialPageChatButton(deps: SocialDeps, navigator: SocialNavigator, roomId: RoomId) {
+    val kind by produceState<SocialRoomKind?>(null, roomId) { value = deps.repository.roomKind(roomId) }
+    val isJoined by produceState(false, roomId) {
+        deps.matrixClient.getRoomInfoFlow(roomId).collect { value = it.orElse(null)?.currentUserMembership == CurrentUserMembership.JOINED }
+    }
+    if (isJoined && kind != null) {
+        SocialChatButton(deps = deps, roomId = roomId, onClick = { navigator.openRoomChat(roomId) })
+    }
 }
 
 /** Header (banner, avatar, name, bio, follow/members/settings) and posts of a profile or group room. */
@@ -116,6 +139,7 @@ fun SocialRoomContent(
     via: List<String>,
     callbacks: PostCallbacks,
     interactions: PostInteractionState? = null,
+    page: SocialPageState = rememberSocialPageState(),
 ) {
     val scope = rememberCoroutineScope()
     val roomInfo by produceState<io.element.android.libraries.matrix.api.room.RoomInfo?>(null, roomId) {
@@ -133,7 +157,8 @@ fun SocialRoomContent(
     }
     val kind by produceState<SocialRoomKind?>(null, roomId, isJoined) { value = deps.repository.roomKind(roomId) }
     val owner by produceState<String?>(null, roomId, isJoined) { value = deps.repository.profileOwner(roomId) }
-    val banner by produceState<String?>(null, roomId, isJoined) { value = deps.repository.roomBanner(roomId) }
+    val banners = LocalSocialBanners.current
+    val banner by produceState(banners?.cachedRoomBanner(roomId), roomId, isJoined) { value = banners?.roomBanner(roomId) }
     val ownProfile by deps.repository.ownProfile.collectAsState()
     val isOwnProfile = (ownProfile as? OwnProfileState.Linked)?.link?.roomId == roomId
     val isProfile = kind == SocialRoomKind.Profile || (kind == null && owner != null && preview == null)
@@ -181,7 +206,11 @@ fun SocialRoomContent(
         }
     }
 
-    val listState = rememberLazyListState()
+    val listState = page.listState
+    // For the top bar, once the header below has scrolled under it
+    val isProfilePage = isProfile
+    SideEffect { page.header = SocialPageHeader(roomId, name, avatarUrl, banner, isProfilePage) }
+    var headerCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     if (isJoined) PaginateOnScroll(listState, key = roomId) { deps.timelineStore.paginate(roomId) }
     if (canPeek) {
         PaginateOnScroll(listState, key = roomId to "peek") {
@@ -200,23 +229,16 @@ fun SocialRoomContent(
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             item(key = "header") {
-                Column {
+                Column(Modifier.onGloballyPositioned { headerCoordinates = it }) {
                     // Banner (MSC4221)
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .height(120.dp)
                             .background(ElementTheme.colors.bgSubtleSecondary)
-                            .clickable(enabled = banner != null) { banner?.let { navigator.openImage(name, it) } },
+                            .clickable(enabled = banner != null) { banner?.let { navigator.openImage(name, it, roomId) } },
                     ) {
-                        banner?.let { url ->
-                            AsyncImage(
-                                model = MediaRequestData(MediaSource(url), MediaRequestData.Kind.Content),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                        banner?.let { url -> BannerImage(url, Modifier.fillMaxSize()) }
                     }
                     // Like Twitter: the avatar overlaps the banner, and the buttons get their own row right under the banner, so
                     // the name below starts under both and can never run into them. The name only moves down if the
@@ -234,7 +256,7 @@ fun SocialRoomContent(
                                 forcedAvatarSize = 80.dp,
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .clickable(enabled = avatarUrl != null) { avatarUrl?.let { navigator.openImage(name, it) } },
+                                    .clickable(enabled = avatarUrl != null) { avatarUrl?.let { navigator.openImage(name, it, roomId) } },
                             )
                         }
                         Spacer(Modifier.weight(1f))
@@ -289,7 +311,10 @@ fun SocialRoomContent(
                             formatted = roomFormatted ?: peekedFormatted ?: ownerFormatted,
                             style = ElementTheme.typography.fontHeadingMdBold,
                             color = ElementTheme.colors.textPrimary,
-                            modifier = openOwner,
+                            modifier = openOwner.onGloballyPositioned { coordinates ->
+                                val header = headerCoordinates?.takeIf { it.isAttached } ?: return@onGloballyPositioned
+                                page.nameBottomPx = (header.localPositionOf(coordinates, Offset.Zero).y + coordinates.size.height).toInt()
+                            },
                         )
                         val identifier = if (isProfile) owner else roomInfo?.canonicalAlias?.value ?: preview?.canonicalAlias?.value
                         identifier?.let {

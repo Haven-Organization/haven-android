@@ -44,7 +44,8 @@ import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
 import io.element.android.libraries.matrix.ui.formattedname.rememberProfileFormattedName
 import io.element.android.libraries.designsystem.theme.components.Scaffold
-import io.element.android.libraries.designsystem.theme.components.TopAppBar
+import io.element.android.features.social.api.BannerImage
+import io.element.android.features.social.api.rememberUserBanner
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.user.MatrixUser
 
@@ -72,12 +73,18 @@ fun SocialUserScreen(
             onFailure = { UserProfileState.Error(user) },
         )
     }
+    val page = rememberSocialPageState()
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                titleStr = stringResource(R.string.social_profile),
+            SocialPageTopBar(
+                page = page,
+                title = stringResource(R.string.social_profile),
                 navigationIcon = { BackButton(onClick = navigator::back) },
+                actions = {
+                    // Haven: the profile's chat, as on any profile's page
+                    (state as? UserProfileState.Linked)?.let { SocialPageChatButton(deps, navigator, it.link.roomId) }
+                },
             )
         },
     ) { padding ->
@@ -91,6 +98,7 @@ fun SocialUserScreen(
                     via = s.link.via,
                     callbacks = callbacks,
                     interactions = interactions,
+                    page = page,
                 )
                 is UserProfileState.NoProfile -> UserFallback(
                     user = s.user,
@@ -118,14 +126,19 @@ fun SocialUserScreen(
 @Composable
 private fun UserFallback(user: MatrixUser, text: String, onOpenUser: () -> Unit, onOpenImage: (name: String, url: String) -> Unit) {
     val name = user.displayName?.takeIf { it.isNotBlank() } ?: user.userId.value
+    // Haven: their profile banner (MSC4427), if they have one
+    val banner = rememberUserBanner(user.userId)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // An empty banner, like a profile room without one
+        // Their banner, else an empty one, like a profile room without one
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(120.dp)
-                .background(ElementTheme.colors.bgSubtleSecondary),
-        )
+                .background(ElementTheme.colors.bgSubtleSecondary)
+                .clickable(enabled = banner != null) { banner?.let { onOpenImage(name, it) } },
+        ) {
+            banner?.let { BannerImage(it, Modifier.fillMaxSize()) }
+        }
         // The same header layout as a profile room's (see SocialRoomContent): the button on its own row under the banner,
         // the name under both, so they can't overlap.
         Row(

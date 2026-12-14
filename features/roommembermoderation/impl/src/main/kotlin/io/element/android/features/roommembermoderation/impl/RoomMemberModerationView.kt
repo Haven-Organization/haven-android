@@ -52,6 +52,9 @@ import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.ListItemStyle
 import io.element.android.libraries.designsystem.theme.components.ModalBottomSheet
+import io.element.android.features.social.api.UserBannerHeader
+import io.element.android.features.social.api.overlappingBanner
+import io.element.android.features.social.api.rememberUserBanner
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.ui.model.getAvatarData
@@ -242,10 +245,14 @@ private fun RoomMemberActionsBottomSheet(
                 .padding(vertical = 16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
+            // Haven: their banner (MSC4427, or their Social profile's) across the top, the avatar partly over it
+            val banner = rememberUserBanner(user.userId)
+            UserBannerHeader(url = banner, height = 100.dp)
             Avatar(
                 avatarData = user.getAvatarData(size = AvatarSize.RoomListManageUser),
                 avatarType = AvatarType.User,
                 modifier = Modifier
+                    .overlappingBanner(banner != null)
                     .padding(bottom = 24.dp)
                     .align(Alignment.CenterHorizontally)
                     .clickable(enabled = user.avatarUrl != null) {
