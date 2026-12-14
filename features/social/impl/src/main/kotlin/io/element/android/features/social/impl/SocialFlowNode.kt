@@ -149,7 +149,8 @@ interface SocialNavigator {
     fun openUserDetails(userId: UserId)
 
     /** An image by its mxc:// URL (a profile picture or banner) in the stock viewer, named [name]. */
-    fun openImage(name: String, url: String)
+    /** Opens the image at [url] (not an event's: a picture or banner), on the page of [roomId] when it's from one. */
+    fun openImage(name: String, url: String, roomId: RoomId? = null)
 }
 
 @ContributesNode(SessionScope::class)
@@ -166,6 +167,7 @@ class SocialFlowNode(
     // Haven: avatars, profile names and formatted names in posts' user pills
     private val mentionPillProfiles: io.element.android.libraries.textcomposer.mentions.MentionPillProfiles,
     private val mediaViewerEntryPoint: MediaViewerEntryPoint,
+    private val roomlessImageViewer: io.element.android.features.social.api.RoomlessImageViewer,
 ) : BaseFlowNode<SocialFlowNode.NavTarget>(
     backstack = BackStack(
         // Haven: a matrix.to link opens Social straight at that page or post (Back then returns to where the link was)
@@ -286,7 +288,7 @@ class SocialFlowNode(
         override fun openRoomMembers(roomId: RoomId) = callback.navigateToRoomMembers(roomId)
         override fun openRoomTimeline(roomId: RoomId) = callback.navigateToRoom(roomId)
         override fun openUserDetails(userId: UserId) = callback.navigateToUser(userId)
-        override fun openImage(name: String, url: String) = backstack.push(NavTarget.Image(name, url))
+        override fun openImage(name: String, url: String, roomId: RoomId?) = backstack.push(NavTarget.Image(name, url, roomId))
 
         override fun openMedia(
             post: io.element.android.features.social.impl.data.FeedPost,
@@ -363,20 +365,13 @@ class SocialFlowNode(
                 trigger = JoinedRoom.Trigger.MobilePermalink,
             ),
         )
-        is NavTarget.Image -> mediaViewerEntryPoint.createNode(
+        is NavTarget.Image -> roomlessImageViewer.createNode(
             parentNode = this,
             buildContext = buildContext,
-            params = mediaViewerEntryPoint.createParamsForAvatar(filename = navTarget.name, avatarUrl = navTarget.url),
-            callback = object : MediaViewerEntryPoint.Callback {
-                override fun onDone() {
-                    backstack.pop()
-                }
-
-                // Not an event: nothing to show in a timeline or forward
-                override fun viewInTimeline(eventId: EventId) = Unit
-
-                override fun forwardEvent(eventId: EventId) = Unit
-            },
+            name = navTarget.name,
+            url = navTarget.url,
+            preferredRoomId = navTarget.roomId,
+            onDone = { backstack.pop() },
         )
         is NavTarget.User -> node(buildContext) { modifier ->
             SocialUserScreen(deps = deps, navigator = navigator, userId = navTarget.userId, modifier = modifier)
@@ -486,7 +481,7 @@ class SocialFlowNode(
 
         /** A profile picture or banner, in the stock viewer. */
         @Parcelize
-        data class Image(val name: String, val url: String) : NavTarget
+        data class Image(val name: String, val url: String, val roomId: RoomId? = null) : NavTarget
 
         @Parcelize
         data class CreateRoom(val kind: SocialRoomKind) : NavTarget

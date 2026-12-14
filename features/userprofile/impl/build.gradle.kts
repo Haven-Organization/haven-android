@@ -33,6 +33,7 @@ dependencies {
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.androidutils)
     implementation(projects.libraries.mediaviewer.api)
+    implementation(projects.features.social.api) // Haven: the image viewer outside a room
     implementation(projects.features.call.api)
     implementation(projects.features.enterprise.api)
     implementation(projects.features.verifysession.api)

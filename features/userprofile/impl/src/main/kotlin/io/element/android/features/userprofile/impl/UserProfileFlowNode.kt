@@ -50,6 +50,7 @@ class UserProfileFlowNode(
     private val sessionId: SessionId,
     private val mediaViewerEntryPoint: MediaViewerEntryPoint,
     private val outgoingVerificationEntryPoint: OutgoingVerificationEntryPoint,
+    private val roomlessImageViewer: io.element.android.features.social.api.RoomlessImageViewer, // Haven
 ) : BaseFlowNode<UserProfileFlowNode.NavTarget>(
     backstack = BackStack(
         initialElement = NavTarget.Root,
@@ -119,12 +120,24 @@ class UserProfileFlowNode(
                     filename = navTarget.name,
                     avatarUrl = navTarget.avatarUrl,
                 )
-                mediaViewerEntryPoint.createNode(
-                    parentNode = this,
-                    buildContext = buildContext,
-                    params = params,
-                    callback = callback,
-                )
+                // Haven: Element X's viewer only opens within a room (its node factory is in the room's DI graph); outside
+                // one (e.g. a user page opened from Social), within a room found for it
+                try {
+                    mediaViewerEntryPoint.createNode(
+                        parentNode = this,
+                        buildContext = buildContext,
+                        params = params,
+                        callback = callback,
+                    )
+                } catch (e: IllegalStateException) {
+                    roomlessImageViewer.createNode(
+                        parentNode = this,
+                        buildContext = buildContext,
+                        name = navTarget.name,
+                        url = navTarget.avatarUrl,
+                        onDone = { backstack.pop() },
+                    )
+                }
             }
             is NavTarget.VerifyUser -> {
                 val params = OutgoingVerificationEntryPoint.Params(

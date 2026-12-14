@@ -43,6 +43,16 @@ class DefaultUserProfileEntryPointTest {
                 elementCallEntryPoint = FakeElementCallEntryPoint(),
                 mediaViewerEntryPoint = FakeMediaViewerEntryPoint(),
                 outgoingVerificationEntryPoint = FakeOutgoingVerificationEntryPoint(),
+                roomlessImageViewer = object : io.element.android.features.social.api.RoomlessImageViewer {
+                    override fun createNode(
+                        parentNode: com.bumble.appyx.core.node.Node,
+                        buildContext: BuildContext,
+                        name: String,
+                        url: String,
+                        preferredRoomId: RoomId?,
+                        onDone: () -> Unit,
+                    ) = lambdaError()
+                },
             )
         }
         val callback = object : UserProfileEntryPoint.Callback {
