@@ -11,6 +11,9 @@
     <string name="haven_apps_enable_title">Enable apps</string>
     <string name="haven_apps_enable_summary">Turning this off hides the Apps button and all your apps, including pinned ones. Nothing is removed.</string>
     <string name="haven_apps_origin_builtin">Built in</string>
+    <string name="haven_apps_origin_builtin_widget">Built in widget</string>
+    <string name="haven_apps_origin_builtin_game">Built in game</string>
+    <string name="haven_apps_origin_builtin_flash">Built in flash game</string>
     <string name="haven_apps_origin_widget">Widget</string>
     <string name="haven_apps_origin_widget_from">Widget from %1$s</string>
     <string name="haven_apps_origin_game">Game</string>

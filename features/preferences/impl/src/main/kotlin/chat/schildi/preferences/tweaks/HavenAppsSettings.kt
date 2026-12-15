@@ -149,6 +149,11 @@ private fun AppRow(
                 overflow = TextOverflow.Ellipsis,
                 text = when (app) {
                     is HavenAppItem.Builtin -> stringResource(R.string.haven_apps_origin_builtin)
+                    // Bundled first: a bundled app never shows a room (like Haven Desktop's appOrigin)
+                    is HavenAppItem.Widget if app.isBundled -> stringResource(R.string.haven_apps_origin_builtin_widget)
+                    is HavenAppItem.Game if app.isBundled -> stringResource(
+                        if (app.app.flash) R.string.haven_apps_origin_builtin_flash else R.string.haven_apps_origin_builtin_game
+                    )
                     is HavenAppItem.Widget -> app.roomName?.let { stringResource(R.string.haven_apps_origin_widget_from, it) }
                         ?: stringResource(R.string.haven_apps_origin_widget)
                     is HavenAppItem.Game -> if (app.app.flash) {
