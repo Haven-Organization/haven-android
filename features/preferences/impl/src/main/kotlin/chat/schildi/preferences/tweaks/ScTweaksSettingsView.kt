@@ -67,6 +67,7 @@ fun ScTweaksSettingsView(
     onOpenPrefScreen: (ScPrefScreen) -> Unit,
     handleScPrefAction: (String) -> Unit,
     modifier: Modifier = Modifier,
+    titleOverride: String? = null,
 ) {
     val showPushInfoDialog = remember { mutableStateOf(false) }
     PushInfoDialog(state.pushInfo, showPushInfoDialog)
@@ -75,7 +76,7 @@ fun ScTweaksSettingsView(
     PreferencePage(
         modifier = modifier,
         onBackClick = onBackClick,
-        title = stringResource(id = state.titleRes)
+        title = titleOverride ?: stringResource(id = state.titleRes)
     ) {
         RecursiveScPrefsView(
             state = state,

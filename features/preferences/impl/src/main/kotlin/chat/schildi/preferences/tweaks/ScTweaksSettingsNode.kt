@@ -87,7 +87,9 @@ class ScTweaksSettingsNode(
     @Composable
     override fun View(modifier: Modifier) {
         val state = presenter.present()
+        val pageOverride = androidx.compose.runtime.remember { ScPageOverride() }
         CompositionLocalProvider(
+            LocalScPageOverride provides pageOverride,
             LocalScCustomPrefContent provides { key ->
                 when (key) {
                     ScPrefs.HAVEN_FAVORITE_PACKS.key -> HavenFavoritePacks(imagePackService)
@@ -100,7 +102,8 @@ class ScTweaksSettingsNode(
             ScTweaksSettingsView(
                 state = state,
                 modifier = modifier,
-                onBackClick = ::navigateUp,
+                onBackClick = { pageOverride.onBack?.invoke() ?: navigateUp() },
+                titleOverride = pageOverride.title,
                 onOpenPrefScreen = this::navigateToScTweaks,
                 handleScPrefAction = this::handleScPrefAction,
             )

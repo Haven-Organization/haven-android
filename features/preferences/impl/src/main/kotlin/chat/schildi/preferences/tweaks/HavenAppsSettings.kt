@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +42,6 @@ import io.element.android.libraries.designsystem.components.list.SwitchListItem
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconButton
-import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.Switch
 import io.element.android.libraries.designsystem.theme.components.Text
@@ -75,10 +75,22 @@ internal fun HavenAppsSettings(
     openAppId?.let { appId ->
         val close = { openAppId = null }
         BackHandler { close() }
+        val app = if (appId == HavenApp.Social.id) HavenAppItem.Builtin(HavenApp.Social) else (widgetApps + gameApps).firstOrNull { it.id == appId }
+        // The app's name at the top, the bar's back arrow back to the apps list
+        val page = LocalScPageOverride.current
+        val title = app?.let { havenAppName(it) }
+        DisposableEffect(page, title) {
+            page?.title = title
+            page?.onBack = close
+            onDispose {
+                page?.title = null
+                page?.onBack = null
+            }
+        }
         if (appId == HavenApp.Social.id) {
-            SocialAppSettings(socialSettings, onBack = close)
+            SocialAppSettings(socialSettings)
         } else {
-            AddedAppSettings((widgetApps + gameApps).firstOrNull { it.id == appId }, onBack = close) { appSettingsUi.AppSettings(appId, onRemoved = close) }
+            appSettingsUi.AppSettings(appId, onRemoved = close)
         }
         return
     }
@@ -177,36 +189,12 @@ private fun AppRow(
 
 private const val MAX_LINES = 2
 
-/** A widget or game app's settings, in place of the apps list. */
-@Composable
-private fun AddedAppSettings(app: HavenAppItem?, onBack: () -> Unit, content: @Composable () -> Unit) {
-    Column {
-        ListItem(
-            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.ArrowLeft())),
-            content = { Text(stringResource(R.string.haven_apps_back_to_apps)) },
-            onClick = onBack,
-        )
-        if (app != null) {
-            ListItem(
-                leadingContent = ListItemContent.Custom { HavenAppIcon(app, size = 40.dp) },
-                content = { Text(havenAppName(app), maxLines = MAX_LINES, overflow = TextOverflow.Ellipsis) },
-            )
-        }
-        content()
-    }
-}
-
 /** Social's settings (Haven Desktop's "Apps: Social" page), in place of the apps list. */
 @Composable
-private fun SocialAppSettings(socialSettings: SocialSettings, onBack: () -> Unit) {
+private fun SocialAppSettings(socialSettings: SocialSettings) {
     val crossPostReplies by socialSettings.crossPostReplies.collectAsState()
     val scope = rememberCoroutineScope()
     Column {
-        ListItem(
-            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.ArrowLeft())),
-            content = { Text(stringResource(R.string.haven_apps_back_to_apps)) },
-            onClick = onBack,
-        )
         PreferenceCategory(title = stringResource(R.string.haven_apps_social_posting)) {
             SwitchListItem(
                 headline = stringResource(R.string.haven_social_cross_post_replies),
