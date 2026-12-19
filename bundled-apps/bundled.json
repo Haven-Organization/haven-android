@@ -28,27 +28,9 @@
                 "branch": "main",
                 "command": [
                     "-m",
-                    "bridge.widget_export",
-                    "--live",
-                    "https://glowers.club",
-                    "--live",
-                    "https://haven.software"
+                    "bridge.widget_export"
                 ],
                 "config": {
-                    "live": [
-                        {
-                            "url": "https://glowers.club",
-                            "servers": [
-                                "glowers.club"
-                            ]
-                        },
-                        {
-                            "url": "https://haven.software",
-                            "servers": [
-                                "haven.software"
-                            ]
-                        }
-                    ],
                     "bridges": [
                         {
                             "url": "https://glowers.club",
@@ -90,27 +72,9 @@
                 "branch": "main",
                 "command": [
                     "-m",
-                    "bridge.widget_export",
-                    "--live",
-                    "https://pds.glowers.club",
-                    "--live",
-                    "https://pds.haven.software"
+                    "bridge.widget_export"
                 ],
                 "config": {
-                    "live": [
-                        {
-                            "url": "https://pds.glowers.club",
-                            "servers": [
-                                "glowers.club"
-                            ]
-                        },
-                        {
-                            "url": "https://pds.haven.software",
-                            "servers": [
-                                "haven.software"
-                            ]
-                        }
-                    ],
                     "bridges": [
                         {
                             "url": "https://pds.glowers.club",
@@ -146,27 +110,9 @@
                 "branch": "main",
                 "command": [
                     "-m",
-                    "bridge.widget_export",
-                    "--live",
-                    "https://nostr.glowers.club",
-                    "--live",
-                    "https://nostr.haven.software"
+                    "bridge.widget_export"
                 ],
                 "config": {
-                    "live": [
-                        {
-                            "url": "https://nostr.glowers.club",
-                            "servers": [
-                                "glowers.club"
-                            ]
-                        },
-                        {
-                            "url": "https://nostr.haven.software",
-                            "servers": [
-                                "haven.software"
-                            ]
-                        }
-                    ],
                     "bridges": [
                         {
                             "url": "https://nostr.glowers.club",

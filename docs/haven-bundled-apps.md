@@ -84,25 +84,26 @@ URL.
   [matrix-appservice-activitypub](https://github.com/Haven-Organization/matrix-appservice-activitypub),
   [matrix-appservice-atproto](https://github.com/Haven-Organization/matrix-appservice-atproto) and
   [matrix-appservice-nostr](https://github.com/Haven-Organization/matrix-appservice-nostr) with their
-  `python -m bridge.widget_export`, into `bridges/<id>/`. Each export's `README.txt` says how its page works. The
-  `--live` addresses and `config` set them up for glowers.club and haven.software:
-  - `live`: users of those two servers run the bridge's current page (its loader fetches it from the bridge), so fixes
-    to the widget reach them without a new app. If the bridge doesn't answer within 3 seconds, or the page doesn't
-    start within 8, they get the page in the app for the rest of the session. Only the `--live` addresses can be
-    loaded that way: they're in each page's Content-Security-Policy. Everyone else always gets the page in the app.
+  `python -m bridge.widget_export`, into `bridges/<id>/`. Each export's `README.txt` says how its page works. Everyone
+  always gets the page in the app, so fixes to a widget reach users with a new release. The exports can also run a
+  bridge's current page instead (`--live` and `live`): Haven doesn't use that, so no code comes from a bridge's server.
+  The `config` sets them up for glowers.club and haven.software:
   - `bridges`: which bridge the page signs in to (OpenID, through the widget API, as the hosted widget does). Users of
     glowers.club and haven.software sign in to their own server's bridge straight away. Users of any other server
     start without a bridge, browsing straight from the sources (Mastodon servers, Bluesky's AppView, Nostr relays),
     and are offered Sign In to haven.software's bridge (`"sign_in": "ask"`).
+    A bridge's own page (its `url` and `/widget`) in a room, or added to Apps from one, opens the copy in the app instead.
+  - The widgets' post buttons send messages and reactions as the user, delete their own, and upload files, once the user
+    agrees, each time the widget is opened (`RoomlessWidgetDriver`). They name the room, so they work without one chosen.
   - Fediverse's `instances` are the servers its Home lists to start with. Nostr's relays are the ones in its page.
 
   The pages reach https://glowers.club, https://haven.software, https://pds.glowers.club, https://pds.haven.software,
-  https://nostr.glowers.club and https://nostr.haven.software (which allow any origin for `/widget/api/`,
-  `/widget/bundle/` and `/widget/font/`), and the sources they browse, over https and wss. The app allows any https
+  https://nostr.glowers.club and https://nostr.haven.software (which allow any origin for
+  `/widget/api/`), and the sources they browse, over https and wss. The app allows any https
   host, so there's nothing to set for that.
 
   Each build takes the newest commit on each repository's main, and its log says which (`fediverse's widget: ... at
-  <commit>`). To hold one at a version, give its `commit` in place of `branch`. A change to the
-  servers it's for is in both `--live` and `config`.
+  <commit>`). To hold one at a version, give its `commit` in place of `branch`. The
+  servers it's for are in its `config`.
 - Buzzar, 3D worlds, a widget at https://buzzar.haven.software. `renderMain` in its url has it draw on the page's main
   thread: from a worker, as it would otherwise, the picture freezes in web views.
