@@ -47,7 +47,7 @@ import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.designsystem.utils.lazyColumnContentPadding
 import io.element.android.libraries.designsystem.utils.scaffoldScrollableContentInsets
 import io.element.android.libraries.matrix.api.core.RoomId
-import io.element.android.libraries.matrix.ui.components.CreateDmConfirmationBottomSheet
+import io.element.android.libraries.matrix.ui.components.HavenNewDmView
 import io.element.android.libraries.matrix.ui.components.MatrixUserRow
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.persistentListOf
@@ -130,11 +130,17 @@ fun StartChatView(
         onErrorDismiss = { state.eventSink(StartChatEvent.CancelStartDM) },
         confirmationDialog = { data ->
             if (data is ConfirmingStartDmWithMatrixUser) {
-                CreateDmConfirmationBottomSheet(
+                // Haven: write the first message before the room is created
+                HavenNewDmView(
                     matrixUser = data.matrixUser,
-                    isUserIdentityUnknown = data.isUserIdentityUnknown,
-                    onSendInvite = {
-                        state.eventSink(StartChatEvent.StartDM(data.matrixUser))
+                    encryptionPolicy = data.encryptionPolicy,
+                    canChooseOnlyOwner = data.canChooseOnlyOwner,
+                    initialOnlyOwner = data.onlyOwner,
+                    initialDraft = data.draft,
+                    initialEncrypted = data.isEncrypted,
+                    sendFailed = data.sendFailed,
+                    onSend = { message, isEncrypted, onlyOwner ->
+                        state.eventSink(StartChatEvent.SendFirstMessage(data, message, isEncrypted, onlyOwner))
                     },
                     onDismiss = {
                         state.eventSink(StartChatEvent.CancelStartDM)

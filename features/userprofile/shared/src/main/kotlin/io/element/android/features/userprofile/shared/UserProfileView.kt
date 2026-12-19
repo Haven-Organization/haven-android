@@ -53,9 +53,10 @@ import io.element.android.libraries.designsystem.utils.snackbar.rememberSnackbar
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.notification.CallIntent
-import io.element.android.libraries.matrix.ui.components.CreateDmConfirmationBottomSheet
+import io.element.android.libraries.matrix.ui.components.HavenNewDmView
 import io.element.android.libraries.ui.strings.CommonStrings
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserProfileView(
     state: UserProfileState,
@@ -147,11 +148,17 @@ fun UserProfileView(
                 onErrorDismiss = { state.eventSink(UserProfileEvent.ClearStartDMState) },
                 confirmationDialog = { data ->
                     if (data is ConfirmingStartDmWithMatrixUser) {
-                        CreateDmConfirmationBottomSheet(
+                        // Haven: write the first message before the room is created
+                        HavenNewDmView(
                             matrixUser = data.matrixUser,
-                            isUserIdentityUnknown = data.isUserIdentityUnknown,
-                            onSendInvite = {
-                                state.eventSink(UserProfileEvent.StartDM)
+                            encryptionPolicy = data.encryptionPolicy,
+                            canChooseOnlyOwner = data.canChooseOnlyOwner,
+                            initialOnlyOwner = data.onlyOwner,
+                            initialDraft = data.draft,
+                            initialEncrypted = data.isEncrypted,
+                            sendFailed = data.sendFailed,
+                            onSend = { message, isEncrypted, onlyOwner ->
+                                state.eventSink(UserProfileEvent.SendFirstDmMessage(message, isEncrypted, onlyOwner))
                             },
                             onDismiss = {
                                 state.eventSink(UserProfileEvent.ClearStartDMState)

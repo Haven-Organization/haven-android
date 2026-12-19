@@ -18,11 +18,16 @@ import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.createroom.CreateRoomParameters
+import io.element.android.libraries.matrix.api.createroom.RoomPreset
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
+import io.element.android.libraries.matrix.api.room.NewDmEncryptionPolicy
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
+import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
+import io.element.android.libraries.matrix.test.timeline.FakeTimeline
 import io.element.android.libraries.matrix.ui.components.aMatrixUser
 import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analytics.test.FakeAnalyticsService
@@ -156,11 +161,122 @@ class DefaultStartDMActionTest {
         matrixClient: MatrixClient = FakeMatrixClient(),
         analyticsService: AnalyticsService = FakeAnalyticsService(),
         sessionEnterpriseService: SessionEnterpriseService = FakeSessionEnterpriseService(isEncryptionDisabledResult = { false }),
+        newDmSettings: HavenNewDmSettings = FakeHavenNewDmSettings(),
     ): DefaultStartDMAction {
         return DefaultStartDMAction(
             matrixClient = matrixClient,
             analyticsService = analyticsService,
             sessionEnterpriseService = sessionEnterpriseService,
+            newDmSettings = newDmSettings,
         )
+    }
+
+    // Haven: the new-DM screen
+
+    @Test
+    fun `the new-DM screen for another user starts from the server's policy and the remembered owner choice`() = runTest {
+        val matrixClient = FakeMatrixClient(
+            encryptionService = FakeEncryptionService(getUserIdentityResult = { Result.success(null) })
+        ).apply { givenFindDmResult(Result.success(null)) }
+        val policy = NewDmEncryptionPolicy(defaultOn = false)
+        val action = createStartDMAction(matrixClient, newDmSettings = FakeHavenNewDmSettings(policy = policy, onlyOwner = true))
+        val state = mutableStateOf<AsyncAction<RoomId>>(AsyncAction.Uninitialized)
+        action.execute(BOB, false, state)
+        assertThat(state.value).isEqualTo(
+            ConfirmingStartDmWithMatrixUser(BOB, isUserIdentityUnknown = true, encryptionPolicy = policy, canChooseOnlyOwner = true, onlyOwner = true)
+        )
+    }
+
+    @Test
+    fun `only owner creates a private_chat DM, invites in the same call and sends the first message`() = runTest {
+        val params = mutableListOf<CreateRoomParameters>()
+        val sent = mutableListOf<String>()
+        val timeline = FakeTimeline().apply { sendMessageLambda = { body, _, _, _, _ -> sent += body; Result.success(Unit) } }
+        val room = FakeJoinedRoom(liveTimeline = timeline)
+        val matrixClient = FakeMatrixClient().apply {
+            createRoomResult = { params += it; Result.success(A_ROOM_ID) }
+            givenGetRoomResult(A_ROOM_ID, room)
+        }
+        val settings = FakeHavenNewDmSettings()
+        val action = createStartDMAction(matrixClient, newDmSettings = settings)
+        val state = mutableStateOf<AsyncAction<RoomId>>(AsyncAction.Uninitialized)
+        action.startWithFirstMessage(aRequest(), "  Hello Bob  ", isEncrypted = true, onlyOwner = true, actionState = state)
+
+        assertThat(state.value).isEqualTo(AsyncAction.Success(A_ROOM_ID))
+        val p = params.single()
+        assertThat(p.preset).isEqualTo(RoomPreset.PRIVATE_CHAT)
+        assertThat(p.isDirect).isTrue()
+        assertThat(p.isEncrypted).isTrue()
+        assertThat(p.invite).containsExactly(BOB.userId)
+        assertThat(sent).containsExactly("Hello Bob")
+        room.baseRoom.assertDestroyed()
+        assertThat(settings.onlyOwner()).isTrue()
+    }
+
+    @Test
+    fun `without only owner the DM is trusted_private_chat, so both get full control`() = runTest {
+        val params = mutableListOf<CreateRoomParameters>()
+        val matrixClient = FakeMatrixClient().apply { createRoomResult = { params += it; Result.success(A_ROOM_ID) } }
+        val settings = FakeHavenNewDmSettings(onlyOwner = true)
+        val action = createStartDMAction(matrixClient, newDmSettings = settings)
+        val state = mutableStateOf<AsyncAction<RoomId>>(AsyncAction.Uninitialized)
+        action.startWithFirstMessage(aRequest(), "Hi", isEncrypted = false, onlyOwner = false, actionState = state)
+
+        assertThat(params.single().preset).isEqualTo(RoomPreset.TRUSTED_PRIVATE_CHAT)
+        assertThat(params.single().isEncrypted).isFalse()
+        assertThat(settings.onlyOwner()).isFalse()
+        assertThat(state.value).isEqualTo(AsyncAction.Success(A_ROOM_ID))
+    }
+
+    @Test
+    fun `a server that forces encryption wins over the toggle`() = runTest {
+        val params = mutableListOf<CreateRoomParameters>()
+        val matrixClient = FakeMatrixClient().apply { createRoomResult = { params += it; Result.success(A_ROOM_ID) } }
+        val action = createStartDMAction(matrixClient)
+        val state = mutableStateOf<AsyncAction<RoomId>>(AsyncAction.Uninitialized)
+        val request = aRequest(policy = NewDmEncryptionPolicy(forcedOnForPrivate = true))
+        action.startWithFirstMessage(request, "Hi", isEncrypted = false, onlyOwner = true, actionState = state)
+        assertThat(params.single().isEncrypted).isTrue()
+    }
+
+    @Test
+    fun `failing to create the room goes back to the screen with the draft kept`() = runTest {
+        val matrixClient = FakeMatrixClient().apply { createRoomResult = { Result.failure(AN_EXCEPTION) } }
+        val analyticsService = FakeAnalyticsService()
+        val action = createStartDMAction(matrixClient, analyticsService)
+        val state = mutableStateOf<AsyncAction<RoomId>>(AsyncAction.Uninitialized)
+        val request = aRequest()
+        action.startWithFirstMessage(request, "Hi", isEncrypted = false, onlyOwner = true, actionState = state)
+        assertThat(state.value).isEqualTo(request.copy(onlyOwner = true, draft = "Hi", isEncrypted = false, sendFailed = true))
+        assertThat(analyticsService.capturedEvents).isEmpty()
+    }
+
+    @Test
+    fun `a DM with yourself never uses only owner`() = runTest {
+        val params = mutableListOf<CreateRoomParameters>()
+        val matrixClient = FakeMatrixClient().apply { createRoomResult = { params += it; Result.success(A_ROOM_ID) } }
+        val action = createStartDMAction(matrixClient)
+        val state = mutableStateOf<AsyncAction<RoomId>>(AsyncAction.Uninitialized)
+        val request = ConfirmingStartDmWithMatrixUser(aMatrixUser(), isUserIdentityUnknown = false, canChooseOnlyOwner = false)
+        action.startWithFirstMessage(request, "Note", isEncrypted = true, onlyOwner = true, actionState = state)
+        assertThat(params.single().preset).isEqualTo(RoomPreset.TRUSTED_PRIVATE_CHAT)
+    }
+
+    private fun aRequest(policy: NewDmEncryptionPolicy = NewDmEncryptionPolicy()) =
+        ConfirmingStartDmWithMatrixUser(BOB, isUserIdentityUnknown = false, encryptionPolicy = policy, canChooseOnlyOwner = true)
+
+    private class FakeHavenNewDmSettings(
+        private val policy: NewDmEncryptionPolicy = NewDmEncryptionPolicy(),
+        private var onlyOwner: Boolean = false,
+    ) : HavenNewDmSettings {
+        override suspend fun encryptionPolicy() = policy
+        override suspend fun onlyOwner() = onlyOwner
+        override suspend fun setOnlyOwner(onlyOwner: Boolean) {
+            this.onlyOwner = onlyOwner
+        }
+    }
+
+    private companion object {
+        val BOB = aMatrixUser(id = "@bob:server.org", displayName = "Bob")
     }
 }

@@ -9,6 +9,7 @@
 package io.element.android.features.startchat.test
 
 import androidx.compose.runtime.MutableState
+import io.element.android.features.startchat.api.ConfirmingStartDmWithMatrixUser
 import io.element.android.features.startchat.api.StartDMAction
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -18,7 +19,9 @@ import io.element.android.tests.testutils.lambda.lambdaError
 class FakeStartDMAction(
     private val executeResult: (MatrixUser, Boolean, MutableState<AsyncAction<RoomId>>) -> Unit = { _, _, _ ->
         lambdaError()
-    }
+    },
+    private val startWithFirstMessageResult: (ConfirmingStartDmWithMatrixUser, String, Boolean, Boolean, MutableState<AsyncAction<RoomId>>) -> Unit =
+        { _, _, _, _, _ -> lambdaError() },
 ) : StartDMAction {
     override suspend fun execute(
         matrixUser: MatrixUser,
@@ -26,5 +29,15 @@ class FakeStartDMAction(
         actionState: MutableState<AsyncAction<RoomId>>,
     ) {
         executeResult(matrixUser, createIfDmDoesNotExist, actionState)
+    }
+
+    override suspend fun startWithFirstMessage(
+        request: ConfirmingStartDmWithMatrixUser,
+        message: String,
+        isEncrypted: Boolean,
+        onlyOwner: Boolean,
+        actionState: MutableState<AsyncAction<RoomId>>,
+    ) {
+        startWithFirstMessageResult(request, message, isEncrypted, onlyOwner, actionState)
     }
 }

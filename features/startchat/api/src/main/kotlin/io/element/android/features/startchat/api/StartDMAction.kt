@@ -31,4 +31,19 @@ interface StartDMAction {
         createIfDmDoesNotExist: Boolean,
         actionState: MutableState<AsyncAction<RoomId>>,
     )
+
+    /**
+     * Haven: creates the DM confirmed in [request], invites the user and sends [message] as the first message.
+     * On failure the state goes back to [request] with the draft kept and [ConfirmingStartDmWithMatrixUser.sendFailed] set.
+     * @param isEncrypted whether to turn on end-to-end encryption.
+     * @param onlyOwner true to create the room with `preset: private_chat`, so the invitee joins as a regular member;
+     * false for `preset: trusted_private_chat`, which gives them full control too.
+     */
+    suspend fun startWithFirstMessage(
+        request: ConfirmingStartDmWithMatrixUser,
+        message: String,
+        isEncrypted: Boolean,
+        onlyOwner: Boolean,
+        actionState: MutableState<AsyncAction<RoomId>>,
+    )
 }

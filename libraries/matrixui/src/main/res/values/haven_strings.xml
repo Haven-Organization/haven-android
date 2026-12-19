@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Haven-specific strings, kept separate from localazy.xml so upstream merges stay clean -->
+<resources>
+    <string name="haven_new_dm_invite_hint">Send your first message to invite %1$s to chat</string>
+    <string name="haven_new_dm_send_failed">Couldn\'t start the chat. Your message is still here, so you can try again.</string>
+    <string name="haven_new_dm_message_placeholder">Send a message…</string>
+    <string name="haven_new_dm_encryption">Enable end-to-end encryption</string>
+    <string name="haven_new_dm_encryption_default">You can\'t disable this later. Bridges &amp; most bots won\'t work yet.</string>
+    <string name="haven_new_dm_encryption_forced">Your server requires encryption to be enabled in private rooms.</string>
+    <string name="haven_new_dm_encryption_disabled">Your account provider has disabled end-to-end encryption by default in private rooms &amp; Direct Messages.</string>
+    <string name="haven_new_dm_only_owner">Make me the only owner</string>
+    <string name="haven_new_dm_only_owner_help">When off, you both get full control of the conversation. When on, they join as a regular member and only you can change its settings.</string>
+</resources>

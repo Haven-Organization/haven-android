@@ -40,6 +40,11 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(projects.features.createroom.api)
     implementation(projects.features.enterprise.api)
+    // Haven: the new-DM screen's settings
+    implementation(projects.libraries.preferences.api)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(platform(libs.network.okhttp.bom))
+    implementation(libs.network.okhttp)
     api(projects.features.startchat.api)
 
     testCommonDependencies(libs, true)
@@ -49,4 +54,5 @@ dependencies {
     testImplementation(projects.features.createroom.test)
     testImplementation(projects.features.startchat.test)
     testImplementation(projects.features.enterprise.test)
+    testImplementation(projects.libraries.preferences.test)
 }

@@ -22,6 +22,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.features.enterprise.api.SessionEnterpriseService
+import io.element.android.features.startchat.api.ConfirmingStartDmWithMatrixUser
 import io.element.android.features.startchat.api.StartDMAction
 import io.element.android.features.userprofile.api.UserProfileEvent
 import io.element.android.features.userprofile.api.UserProfileState
@@ -134,6 +135,20 @@ class UserProfilePresenter(
                 }
                 UserProfileEvent.ClearStartDMState -> {
                     startDmActionState.value = AsyncAction.Uninitialized
+                }
+                is UserProfileEvent.SendFirstDmMessage -> {
+                    val request = startDmActionState.value as? ConfirmingStartDmWithMatrixUser
+                    if (request != null) {
+                        coroutineScope.launch {
+                            startDMAction.startWithFirstMessage(
+                                request = request,
+                                message = event.message,
+                                isEncrypted = event.isEncrypted,
+                                onlyOwner = event.onlyOwner,
+                                actionState = startDmActionState,
+                            )
+                        }
+                    }
                 }
                 // Do nothing for other event as they are handled by the RoomMemberDetailsPresenter if needed
                 UserProfileEvent.WithdrawVerification,

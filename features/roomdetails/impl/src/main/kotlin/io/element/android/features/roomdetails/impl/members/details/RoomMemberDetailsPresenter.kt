@@ -124,6 +124,7 @@ class RoomMemberDetailsPresenter(
                 }
                 UserProfileEvent.StartDM,
                 UserProfileEvent.ClearStartDMState,
+                is UserProfileEvent.SendFirstDmMessage,
                 is UserProfileEvent.BlockUser,
                 is UserProfileEvent.UnblockUser,
                 UserProfileEvent.ClearBlockUserError,

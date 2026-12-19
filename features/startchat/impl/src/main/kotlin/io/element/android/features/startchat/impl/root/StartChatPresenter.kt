@@ -59,6 +59,15 @@ class StartChatPresenter(
                     )
                 }
                 StartChatEvent.CancelStartDM -> startDmActionState.value = AsyncAction.Uninitialized
+                is StartChatEvent.SendFirstMessage -> localCoroutineScope.launch {
+                    startDMAction.startWithFirstMessage(
+                        request = event.request,
+                        message = event.message,
+                        isEncrypted = event.isEncrypted,
+                        onlyOwner = event.onlyOwner,
+                        actionState = startDmActionState,
+                    )
+                }
             }
         }
 
