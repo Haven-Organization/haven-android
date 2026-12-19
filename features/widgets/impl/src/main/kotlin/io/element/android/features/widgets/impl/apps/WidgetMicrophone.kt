@@ -36,9 +36,17 @@ internal class WidgetMicrophone(
     private val name: String,
     private val origin: String?,
     private val prompts: HavenAppPrompts,
+    /** An app's remembered answer, if it's an app's. */
+    private val memory: Memory?,
     private val askAndroid: suspend () -> Boolean,
 ) {
-    private var allowed: Boolean? = null
+    /** What the user told the app to remember for its site, on this device. */
+    interface Memory {
+        fun get(origin: String): Boolean?
+        fun set(origin: String, allowed: Boolean)
+    }
+
+    private var allowed: Boolean? = origin?.let { memory?.get(it) }
     private var asking = false
 
     /** The request being asked about: one at a time. */
@@ -76,16 +84,25 @@ internal class WidgetMicrophone(
 
     private fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    private suspend fun askUser(): Boolean = prompts.choose(
-        context.getString(R.string.widgets_microphone_title, name),
-        context.getString(R.string.widgets_microphone_text, name, origin?.substringAfter("://").orEmpty()),
-        listOf(AppChoice(true, context.getString(R.string.widgets_allow), primary = true)),
-        wait = true,
-    ) == true
+    private suspend fun askUser(): Boolean {
+        val title = context.getString(R.string.widgets_microphone_title, name)
+        val text = context.getString(R.string.widgets_microphone_text, name, origin?.substringAfter("://").orEmpty())
+        val allow = AppChoice(true, context.getString(R.string.widgets_allow), primary = true)
+        if (memory == null || origin == null) return prompts.choose(title, text, listOf(allow), wait = true) == true
+        val answer = prompts.chooseRemembering(
+            title,
+            text,
+            listOf(allow, AppChoice(false, context.getString(R.string.widgets_deny))),
+            context.getString(R.string.app_permissions_remember),
+            wait = true,
+        )
+        if (answer != null && answer.remember) memory.set(origin, answer.value)
+        return answer?.value == true
+    }
 }
 
 @Composable
-internal fun rememberWidgetMicrophone(name: String, origin: String?, prompts: HavenAppPrompts): WidgetMicrophone {
+internal fun rememberWidgetMicrophone(name: String, origin: String?, prompts: HavenAppPrompts, memory: WidgetMicrophone.Memory?): WidgetMicrophone {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pending = remember { PendingAnswer() }
@@ -94,7 +111,7 @@ internal fun rememberWidgetMicrophone(name: String, origin: String?, prompts: Ha
         onDispose { pending.answer?.cancel() }
     }
     return remember(name, origin) {
-        WidgetMicrophone(context, scope, name, origin, prompts) {
+        WidgetMicrophone(context, scope, name, origin, prompts, memory) {
             val answer = CompletableDeferred<Boolean>()
             pending.answer = answer
             launcher.launch(Manifest.permission.RECORD_AUDIO)

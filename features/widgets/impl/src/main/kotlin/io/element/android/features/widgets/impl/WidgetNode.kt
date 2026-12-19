@@ -81,6 +81,7 @@ import io.element.android.features.widgets.api.PopoutHost
 import io.element.android.features.widgets.api.PopoutTarget
 import io.element.android.features.widgets.api.WidgetsEntryPoint
 import io.element.android.features.widgets.impl.apps.WidgetBack
+import io.element.android.features.widgets.impl.apps.AppPermissionMemory
 import io.element.android.features.widgets.impl.apps.BundledSite
 import io.element.android.features.widgets.impl.apps.BundledSiteStorage
 import io.element.android.features.widgets.impl.apps.HavenHttp
@@ -99,6 +100,7 @@ import io.element.android.features.widgets.impl.apps.WidgetWebViewClient
 import io.element.android.features.widgets.impl.apps.letterTaskIcon
 import io.element.android.features.widgets.impl.apps.openWindowOutside
 import io.element.android.features.widgets.impl.apps.rememberWidgetFileChooser
+import io.element.android.features.widgets.impl.apps.WidgetMicrophone
 import io.element.android.features.widgets.impl.apps.rememberWidgetMicrophone
 import io.element.android.features.widgets.impl.apps.taskIcon
 import io.element.android.features.widgets.impl.worldrelay.RelayQuestionHost
@@ -109,7 +111,6 @@ import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
 import io.element.android.libraries.designsystem.components.button.BackButton
-import io.element.android.libraries.designsystem.components.dialogs.ConfirmationDialog
 import io.element.android.libraries.designsystem.theme.components.Button
 import io.element.android.libraries.designsystem.theme.components.ButtonSize
 import io.element.android.libraries.designsystem.theme.components.CircularProgressIndicator
@@ -134,7 +135,6 @@ import io.element.android.libraries.matrix.api.widget.MatrixWidgetSettings
 import java.io.File
 import java.util.Locale
 import java.util.UUID
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -154,6 +154,8 @@ private class WidgetToRun(
     /** The origin that may use shared memory, and the one that may ask for the microphone, for a bundled app's site. */
     val sharedMemoryOrigin: String? = null,
     val microphoneOrigin: String? = null,
+    /** The app it is, for what the user told it to remember. */
+    val appId: String? = null,
     /** The app that may act as the user in worlds, and its site. */
     val relayAppId: String? = null,
     val relayOrigin: String? = null,
@@ -203,6 +205,7 @@ class WidgetNode(
     private val relays: WorldRelays,
     private val permalinkParser: PermalinkParser,
     private val siteStorage: BundledSiteStorage,
+    private val permissionMemory: AppPermissionMemory,
 ) : Node(buildContext, plugins = plugins) {
     sealed interface Inputs : NodeInputs, Parcelable {
         @Parcelize
@@ -235,7 +238,6 @@ class WidgetNode(
     override fun View(modifier: Modifier) {
         val scope = rememberCoroutineScope()
         var consentGiven by remember { mutableStateOf(false) }
-        var pendingCapabilities by remember { mutableStateOf<Pair<List<String>, CompletableDeferred<Boolean>>?>(null) }
         val viewContext = LocalContext.current
         val claim = openApps.claim(owner.target.key, owner)
         var menuOpen by remember { mutableStateOf(false) }
@@ -255,10 +257,9 @@ class WidgetNode(
         }
         // The app's own theme (not the system's), like Haven Desktop's $org.matrix.msc2873.client_theme.
         val clientTheme = if (ElementTheme.isLightTheme) "light" else "dark"
-        val approve: suspend (List<String>) -> Boolean = { descriptions ->
-            val answer = CompletableDeferred<Boolean>()
-            pendingCapabilities = descriptions to answer
-            answer.await()
+        // What a widget may do, asked of the user: an app's answer can be remembered for the place it runs in
+        fun approveFor(appId: String?, roomId: String?): suspend (List<String>) -> Boolean = { descriptions ->
+            approveCapabilities(appId, roomId, descriptions, prompts)
         }
         // A widget app running now needs a room: has the user pick one. One question at a time.
         fun askForRoom() {
@@ -283,23 +284,30 @@ class WidgetNode(
                     value = when {
                         widget == null -> WidgetLoadState.Removed
                         // Haven's own copy: nothing is loaded from the site, so there's nothing to ask either
-                        copy != null -> runWithoutRoom(appToRun(copy, null), clientTheme, prompts, approve, onRoomNeeded = {})
+                        copy != null -> runWithoutRoom(appToRun(copy, null), null, clientTheme, prompts, approveFor(null, null), onRoomNeeded = {})
                         !consentGiven && !roomWidgets.isLoadAllowed(widget) -> WidgetLoadState.NeedsConsent(widget)
-                        else -> runInRoom(widget.toRun(), i.roomId, clientTheme, approve)
+                        else -> runInRoom(widget.toRun(), i.roomId, clientTheme, approveFor(null, null))
                     }
                 }
                 is Inputs.App -> if (item != null) {
                     // One added from a room, of a page Haven has a copy of: the copy
                     val copy = if (item.isBundled) null else appsService.bundledCopyOf(item.app.url)
                     if (copy != null) {
-                        value = runWithoutRoom(appToRun(copy, null), clientTheme, prompts, approve, onRoomNeeded = {})
+                        value = runWithoutRoom(appToRun(copy, null), item.id, clientTheme, prompts, approveFor(item.id, null), onRoomNeeded = {})
                         return@produceState
                     }
                     val status = manager.status(item.app)
                     value = if (status is WidgetAppStatus.Available) {
                         val widget = appToRun(item, status.roomId)
-                        status.roomId?.takeIf { widget.bridgeBot == null }?.let { runInRoom(widget, RoomId(it), clientTheme, approve) }
-                            ?: runWithoutRoom(widget, clientTheme, prompts, approve, onRoomNeeded = { scope.launch { askForRoom() } })
+                        status.roomId?.takeIf { widget.bridgeBot == null }?.let { runInRoom(widget, RoomId(it), clientTheme, approveFor(item.id, it)) }
+                            ?: runWithoutRoom(
+                                widget,
+                                item.id,
+                                clientTheme,
+                                prompts,
+                                approveFor(item.id, null),
+                                onRoomNeeded = { scope.launch { askForRoom() } },
+                            )
                     } else {
                         WidgetLoadState.Unavailable(status)
                     }
@@ -421,22 +429,6 @@ class WidgetNode(
                 Box(Modifier.padding(padding)) { content() }
             }
         }
-        pendingCapabilities?.let { (descriptions, answer) ->
-            ConfirmationDialog(
-                title = stringResource(R.string.widgets_capabilities_title),
-                content = stringResource(R.string.widgets_capabilities_content) + "\n\n" + descriptions.joinToString("\n") { "• $it" },
-                submitText = stringResource(R.string.widgets_allow),
-                cancelText = stringResource(R.string.widgets_deny),
-                onSubmitClick = {
-                    pendingCapabilities = null
-                    answer.complete(true)
-                },
-                onDismiss = {
-                    pendingCapabilities = null
-                    answer.complete(false)
-                },
-            )
-        }
         HavenAppPromptsHost(prompts)
     }
 
@@ -457,6 +449,7 @@ class WidgetNode(
             waitForIframeLoad = data.optBoolean("waitForIframeLoad", content.optBoolean("waitForIframeLoad", true)),
             sharedMemoryOrigin = widgetOrigin(app.url).takeIf { app.sharedMemory },
             microphoneOrigin = widgetOrigin(app.url).takeIf { app.microphone },
+            appId = item.id,
             relayAppId = app.id.takeIf { app.worldRelay },
             relayOrigin = widgetOrigin(app.url).takeIf { app.worldRelay },
             bridgeBot = id.takeIf { site != null && it in BRIDGE_WIDGETS },
@@ -556,9 +549,47 @@ class WidgetNode(
             matrixClient.matrixMediaLoader.loadMediaContent(MediaSource(contentUri)).getOrNull()
     }
 
+    /**
+     * Asks the user to let a widget do what it asked to. For an app ([appId]), what they allowed and said to remember is
+     * allowed in [roomId] (or with no room) from then on, as on Haven Desktop.
+     */
+    private suspend fun approveCapabilities(appId: String?, roomId: String?, descriptions: List<String>, prompts: HavenAppPrompts): Boolean {
+        if (appId != null && permissionMemory.capabilities(appId, roomId).containsAll(descriptions)) return true
+        val title = context.getString(R.string.widgets_capabilities_title)
+        val text = context.getString(R.string.widgets_capabilities_content) + "\n\n" + descriptions.joinToString("\n") { "• $it" }
+        val choices = listOf(
+            AppChoice(true, context.getString(R.string.widgets_allow), primary = true),
+            AppChoice(false, context.getString(R.string.widgets_deny)),
+        )
+        if (appId == null) return prompts.choose(title, text, choices, wait = true) == true
+        val answer = prompts.chooseRemembering(title, text, choices, context.getString(R.string.app_permissions_remember), wait = true)
+        // As on Haven Desktop, what's remembered is what it may do: a refusal asks again
+        if (answer?.value == true && answer.remember) permissionMemory.rememberCapabilities(appId, roomId, descriptions)
+        return answer?.value == true
+    }
+
+    /**
+     * Whether the widget may confirm who the user is to its site. An app's answer, if they said to remember it, is the answer
+     * from then on (it's only asked without a room).
+     */
+    private suspend fun askIdentity(appId: String?, widget: WidgetToRun, prompts: HavenAppPrompts): Boolean? {
+        if (appId != null) permissionMemory.identity(appId, null)?.let { return it }
+        val title = context.getString(R.string.widgets_openid_title)
+        val text = context.getString(R.string.widgets_openid_text, widget.name, hostOf(widget.url))
+        val choices = listOf(
+            AppChoice(true, context.getString(R.string.widgets_allow), primary = true),
+            AppChoice(false, context.getString(R.string.widgets_deny)),
+        )
+        if (appId == null) return prompts.choose(title, text, choices, wait = true)
+        val answer = prompts.chooseRemembering(title, text, choices, context.getString(R.string.app_permissions_remember), wait = true)
+        if (answer != null && answer.remember) permissionMemory.setIdentity(appId, null, answer.value)
+        return answer?.value
+    }
+
     /** Without a room, the widget has none at all: what its URL says of its room is empty. */
     private fun runWithoutRoom(
         widget: WidgetToRun,
+        appId: String?,
         clientTheme: String,
         prompts: HavenAppPrompts,
         approve: suspend (List<String>) -> Boolean,
@@ -586,12 +617,7 @@ class WidgetNode(
             requestOpenId = {
                 // One whose page is in the app is Haven's own, and signs in to the bridges its config names: not asked,
                 // and its host wouldn't mean anything to the user
-                val choice = widget.bundledSite?.let { true } ?: prompts.choose(
-                    context.getString(R.string.widgets_openid_title),
-                    context.getString(R.string.widgets_openid_text, widget.name, hostOf(widget.url)),
-                    listOf(AppChoice(true, context.getString(R.string.widgets_allow), primary = true)),
-                    wait = true,
-                )
+                val choice = widget.bundledSite?.let { true } ?: askIdentity(appId, widget, prompts)
                 if (choice != true) {
                     null
                 } else {
@@ -779,7 +805,12 @@ class WidgetNode(
     ) {
         val questions = remember { RelayQuestions() }
         val relay = rememberWorldRelay(ready.widget, questions)
-        val microphone = rememberWidgetMicrophone(ready.widget.name, ready.widget.microphoneOrigin, prompts)
+        val microphone = rememberWidgetMicrophone(ready.widget.name, ready.widget.microphoneOrigin, prompts, ready.widget.appId?.let { appId ->
+            object : WidgetMicrophone.Memory {
+                override fun get(origin: String) = permissionMemory.microphone(appId, origin)
+                override fun set(origin: String, allowed: Boolean) = permissionMemory.setMicrophone(appId, origin, allowed)
+            }
+        })
         val files = rememberWidgetFileChooser()
         DisposableEffect(Unit) {
             onDispose {

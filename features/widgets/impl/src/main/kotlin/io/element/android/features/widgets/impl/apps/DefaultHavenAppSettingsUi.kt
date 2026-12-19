@@ -70,6 +70,7 @@ class DefaultHavenAppSettingsUi(
     private val widgets: WidgetManager,
     private val relayConsent: WorldRelayConsent,
     private val relays: WorldRelays,
+    private val permissionMemory: AppPermissionMemory,
 ) : HavenAppSettingsUi {
     @Composable
     override fun AppSettings(appId: String, onRemoved: () -> Unit) {
@@ -110,6 +111,7 @@ class DefaultHavenAppSettingsUi(
             Choice(current, stringResource(R.string.widgets_room_description)) { showRooms = true }
         }
         WorldRelaySettings(item.app, item.name, relayConsent, relays)
+        AppPermissionsSettings(item, permissionMemory, widgets)
         if (showRooms) {
             WidgetRoomSheet(widgets, item.app, onDismiss = { showRooms = false }) { action -> scope.launch { action(prompts) } }
         }

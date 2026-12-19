@@ -124,6 +124,10 @@ class WidgetManager(
             .getOrElse { app.linked?.takeIf { it.roomId == roomId }?.roomName ?: text(R.string.games_a_room) }
     }
 
+    /** A room's name, for a place an app runs in. */
+    suspend fun roomName(roomId: String): String =
+        runCatching { rooms.get(roomId)?.room?.name }.getOrNull() ?: text(R.string.games_room_not_in)
+
     /** Sets the room a widget app runs in, or (null) none. */
     suspend fun setRoom(app: WidgetApp, roomId: String?, prompts: HavenAppPrompts) {
         appsService.changeSettings(app.id) { it.copy(room = roomId?.let { id -> WidgetRoom.Chosen(id) } ?: WidgetRoom.NoRoom) }.onFailure {

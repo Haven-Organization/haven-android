@@ -42,6 +42,7 @@ import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
 import io.element.android.libraries.designsystem.components.dialogs.ErrorDialog
 import io.element.android.libraries.designsystem.theme.components.Button
+import io.element.android.libraries.designsystem.theme.components.Checkbox
 import io.element.android.libraries.designsystem.theme.components.FilledTextField
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.ModalBottomSheet
@@ -85,6 +86,8 @@ class HavenAppPrompts {
             val choices: List<AppChoice<*>>,
             val wait: Boolean,
             val answer: CompletableDeferred<Any?>,
+            /** With it, a "remember this" box: the answer is then a [Remembering]. */
+            val rememberLabel: String? = null,
         ) : Prompt
 
         class PickRoom(val title: String, val text: String, val rooms: List<AppRoom>, val answer: CompletableDeferred<AppRoom?>) : Prompt
@@ -116,6 +119,25 @@ class HavenAppPrompts {
         return show(Prompt.Choose(title, text, choices, wait, answer), answer) as T?
     }
 
+    /**
+     * As [choose], with a box to tick for the app to remember the answer, [rememberLabel]. Null when they canceled, which is
+     * never remembered.
+     */
+    suspend fun <T : Any> chooseRemembering(
+        title: String,
+        text: String,
+        choices: List<AppChoice<T>>,
+        rememberLabel: String,
+        wait: Boolean = false,
+    ): Remembering<T>? {
+        val answer = CompletableDeferred<Any?>()
+        @Suppress("UNCHECKED_CAST")
+        return show(Prompt.Choose(title, text, choices, wait, answer, rememberLabel), answer) as Remembering<T>?
+    }
+
+    /** An answer, and whether to remember it. */
+    data class Remembering<T>(val value: T, val remember: Boolean)
+
     /** Asks the user for one of [rooms]. Null when they canceled. */
     suspend fun pickRoom(title: String, text: String, rooms: List<AppRoom>): AppRoom? {
         val answer = CompletableDeferred<AppRoom?>()
@@ -143,9 +165,9 @@ fun HavenAppPromptsHost(prompts: HavenAppPrompts) {
                 prompt.answer.complete(Unit)
             },
         )
-        is HavenAppPrompts.Prompt.Choose -> ChoiceSheet(prompt) { answer ->
+        is HavenAppPrompts.Prompt.Choose -> ChoiceSheet(prompt) { answer, remember ->
             prompts.prompt = null
-            prompt.answer.complete(answer)
+            prompt.answer.complete(if (prompt.rememberLabel != null && answer != null) HavenAppPrompts.Remembering(answer, remember) else answer)
         }
         is HavenAppPrompts.Prompt.PickRoom -> RoomSheet(prompt) { answer ->
             prompts.prompt = null
@@ -156,13 +178,14 @@ fun HavenAppPromptsHost(prompts: HavenAppPrompts) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChoiceSheet(prompt: HavenAppPrompts.Prompt.Choose, onAnswer: (Any?) -> Unit) {
+private fun ChoiceSheet(prompt: HavenAppPrompts.Prompt.Choose, onAnswer: (Any?, Boolean) -> Unit) {
     var ready by remember(prompt) { mutableStateOf(!prompt.wait) }
+    var remembered by remember(prompt) { mutableStateOf(false) }
     LaunchedEffect(prompt) {
         delay(WAIT_MS)
         ready = true
     }
-    ModalBottomSheet(onDismissRequest = { onAnswer(null) }, scrollable = false) {
+    ModalBottomSheet(onDismissRequest = { onAnswer(null, false) }, scrollable = false) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -172,12 +195,21 @@ private fun ChoiceSheet(prompt: HavenAppPrompts.Prompt.Choose, onAnswer: (Any?) 
         ) {
             Text(prompt.title, style = ElementTheme.typography.fontHeadingSmMedium, color = ElementTheme.colors.textPrimary)
             Text(prompt.text, style = ElementTheme.typography.fontBodyMdRegular, color = ElementTheme.colors.textSecondary)
+            prompt.rememberLabel?.let { label ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { remembered = !remembered },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = remembered, onCheckedChange = { remembered = it })
+                    Text(label, style = ElementTheme.typography.fontBodyMdRegular, color = ElementTheme.colors.textPrimary)
+                }
+            }
             prompt.choices.forEach { choice ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (choice.primary || choice.destructive) {
                         Button(
                             text = choice.label,
-                            onClick = { onAnswer(choice.value) },
+                            onClick = { onAnswer(choice.value, remembered) },
                             destructive = choice.destructive,
                             enabled = ready,
                             modifier = Modifier.fillMaxWidth(),
@@ -185,7 +217,7 @@ private fun ChoiceSheet(prompt: HavenAppPrompts.Prompt.Choose, onAnswer: (Any?) 
                     } else {
                         OutlinedButton(
                             text = choice.label,
-                            onClick = { onAnswer(choice.value) },
+                            onClick = { onAnswer(choice.value, remembered) },
                             enabled = ready,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -195,7 +227,7 @@ private fun ChoiceSheet(prompt: HavenAppPrompts.Prompt.Choose, onAnswer: (Any?) 
                     }
                 }
             }
-            TextButton(text = stringResource(R.string.haven_apps_cancel), onClick = { onAnswer(null) }, modifier = Modifier.fillMaxWidth())
+            TextButton(text = stringResource(R.string.haven_apps_cancel), onClick = { onAnswer(null, false) }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

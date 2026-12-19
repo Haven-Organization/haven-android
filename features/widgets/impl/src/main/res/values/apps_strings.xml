@@ -144,4 +144,18 @@
     <string name="popout_back_again">Back again for menu</string>
     <string name="popout_elsewhere">This is open in its own window.</string>
     <string name="popout_show">Show window</string>
+    <string name="app_permissions_title">Permissions</string>
+    <string name="app_permissions_remember">Remember this</string>
+    <string name="app_permissions_description">What you told %1$s to remember on this device. Choose Ask again and it asks the next time it needs it. If it\'s open now, reopen it for this to take effect.</string>
+    <string name="app_permissions_none">%1$s has no answers remembered on this device. It asks when it needs something.</string>
+    <string name="app_permissions_no_room">With no room</string>
+    <string name="app_permissions_in_room">In %1$s</string>
+    <string name="app_permissions_allowed_to">Allowed to:</string>
+    <string name="app_permissions_identity_allowed">May confirm who you are to its site</string>
+    <string name="app_permissions_identity_refused">May not confirm who you are to its site</string>
+    <string name="app_permissions_media">Microphone</string>
+    <string name="app_permissions_microphone_allowed">Microphone: always allowed</string>
+    <string name="app_permissions_microphone_refused">Microphone: never allowed</string>
+    <string name="app_permissions_ask_again">Ask again</string>
+    <string name="app_permissions_ask_again_all">Ask again about everything</string>
 </resources>
