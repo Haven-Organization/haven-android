@@ -16,6 +16,8 @@
 
 package chat.schildi.preferences.tweaks
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import io.element.android.features.social.api.HavenAccountDataStore
 import io.element.android.features.social.api.HavenAppsService
 import io.element.android.features.widgets.api.HavenAppSettingsUi
@@ -88,8 +90,18 @@ class ScTweaksSettingsNode(
     override fun View(modifier: Modifier) {
         val state = presenter.present()
         val pageOverride = androidx.compose.runtime.remember { ScPageOverride() }
+        // Haven: a swipe can be set to View source only while View source is turned on
+        val isViewSourceEnabled by androidx.compose.runtime.remember { appPreferencesStore.isDeveloperModeEnabledFlow() }
+            .collectAsState(initial = false)
         CompositionLocalProvider(
             LocalScPageOverride provides pageOverride,
+            chat.schildi.components.preferences.LocalHavenHiddenListOptions provides { pref ->
+                if (!isViewSourceEnabled && (pref == ScPrefs.HAVEN_SWIPE_RIGHT_ACTION || pref == ScPrefs.HAVEN_SWIPE_LEFT_ACTION)) {
+                    setOf(ScPrefs.SwipeAction.VIEW_SOURCE)
+                } else {
+                    emptySet()
+                }
+            },
             LocalScCustomPrefContent provides { key ->
                 when (key) {
                     ScPrefs.HAVEN_FAVORITE_PACKS.key -> HavenFavoritePacks(imagePackService)
@@ -153,5 +165,7 @@ class ScTweaksSettingsNode(
     private fun setUpstreamSettingsToPreset(authorsChoice: Boolean) = sessionCoroutineScope.launch {
         // "View source" setting
         appPreferencesStore.setDeveloperModeEnabled(authorsChoice)
+        // Haven: a swipe set to View source goes back to its default with it
+        if (!authorsChoice) chat.schildi.lib.preferences.HavenSwipeActionsReset.onViewSourceTurnedOff(scPreferencesStore)
     }
 }

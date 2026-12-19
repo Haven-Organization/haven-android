@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.actionlist
 
 import androidx.compose.runtime.Immutable
+import io.element.android.features.messages.impl.UserEventPermissions
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUserSendFailure
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
@@ -17,6 +18,8 @@ import kotlinx.collections.immutable.ImmutableList
 data class ActionListState(
     val target: Target,
     val eventSink: (ActionListEvent) -> Unit,
+    /** Haven: the actions the long-press menu would show for an event, for the swipe actions; null where there are none. */
+    val availableActions: ((TimelineItem.Event, UserEventPermissions) -> List<TimelineItemAction>)? = null,
 ) {
     @Immutable
     sealed interface Target {

@@ -64,6 +64,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 interface ActionListPresenter : Presenter<ActionListState> {
     interface Factory {
@@ -123,6 +124,20 @@ class DefaultActionListPresenter(
             chat.schildi.lib.preferences.ScPrefs.HAVEN_EMOJI_SKIN_TONE.value()
         )
 
+        // Haven: for the swipe actions. The same instance all along; it reads the states when called, not here, so they
+        // changing doesn't recompose this (and so doesn't change the state)
+        val availableActions = remember {
+            { event: TimelineItem.Event, permissions: UserEventPermissions ->
+                buildActions(
+                    timelineItem = event,
+                    usersEventPermissions = permissions,
+                    isDeveloperModeEnabled = isDeveloperModeEnabled,
+                    isEventPinned = pinnedEventIds.contains(event.eventId),
+                    isThreadsEnabled = isThreadsEnabled.value,
+                )
+            }
+        }
+
         fun handleEvent(event: ActionListEvent) {
             when (event) {
                 ActionListEvent.Clear -> target.value = ActionListState.Target.None
@@ -141,6 +156,7 @@ class DefaultActionListPresenter(
         return ActionListState(
             target = target.value,
             eventSink = ::handleEvent,
+            availableActions = availableActions,
         )
     }
 
@@ -162,7 +178,6 @@ class DefaultActionListPresenter(
             isEventPinned = pinnedEventIds.contains(timelineItem.eventId),
             isThreadsEnabled = isThreadsEnabled,
         )
-
         val verifiedUserSendFailure = userSendFailureFactory.create(timelineItem.localSendState)
         val displayEmojiReactions = usersEventPermissions.canSendReaction && timelineItem.content.canReact()
 

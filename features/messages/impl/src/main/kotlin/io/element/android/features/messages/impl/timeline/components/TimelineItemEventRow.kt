@@ -75,6 +75,8 @@ import chat.schildi.theme.extensions.scOrElse
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.messages.impl.UrlPreviewView
+import io.element.android.features.messages.impl.haven.HavenSwipeIndicator
+import io.element.android.features.messages.impl.haven.LocalHavenSwipeHandler
 import io.element.android.features.messages.impl.timeline.TimelineEvent
 import io.element.android.features.messages.impl.timeline.TimelineRoomInfo
 import io.element.android.features.messages.impl.timeline.aTimelineItemEvent
@@ -279,11 +281,24 @@ fun TimelineItemEventRow(
         } else {
             Spacer(modifier = Modifier.height(2.dp))
         }
-        if (canReply) {
+        // Haven: what swiping right and left does, from Settings > Conversation screen (else swiping right replies, as upstream)
+        val swipeHandler = LocalHavenSwipeHandler.current
+        val rightSwipe = swipeHandler?.swipeFor?.invoke(event, true)
+        val leftSwipe = swipeHandler?.swipeFor?.invoke(event, false)
+        val canSwipeRight = if (swipeHandler != null) rightSwipe != null else canReply
+        // Without Haven's swipe actions (e.g. pinned messages) only swiping right, to reply, as upstream
+        val canSwipeLeft = swipeHandler != null && leftSwipe != null
+        if (canSwipeRight || canSwipeLeft) {
             val state: SwipeableActionsState = rememberSwipeableActionsState()
+            state.canDragLeft = canSwipeLeft
             // SC: cap the swipe-to-reply offset. Read lazily (like upstream) so the drag doesn't recompose this scope.
             val maxOffset = 90.dp.toPx()
-            val cappedOffset = { state.offset.floatValue.let { it.sign * min(abs(it), maxOffset) } }
+            val cappedOffset = {
+                state.offset.floatValue.let {
+                    // Haven: only towards a side that does something
+                    if (it > 0 && !canSwipeRight || it < 0 && !canSwipeLeft) 0f else it.sign * min(abs(it), maxOffset)
+                }
+            }
             val swipeThresholdPx = 40.dp.toPx()
             SwipeSensitivity(3f) {
                 Box(
@@ -292,7 +307,13 @@ fun TimelineItemEventRow(
                         .offset(selectionContentOffset)
                 ) {
                     Row(modifier = Modifier.matchParentSize()) {
-                        ReplySwipeIndicator({ cappedOffset() / 120 })
+                        if (swipeHandler == null) {
+                            ReplySwipeIndicator({ cappedOffset() / 120 })
+                        } else {
+                            rightSwipe?.let { HavenSwipeIndicator(it, fromEnd = false, swipeProgress = { cappedOffset().coerceAtLeast(0f) / 120 }) }
+                            Spacer(modifier = Modifier.weight(1f))
+                            leftSwipe?.let { HavenSwipeIndicator(it, fromEnd = true, swipeProgress = { (-cappedOffset()).coerceAtLeast(0f) / 120 }) }
+                        }
                     }
                     TimelineItemEventRowContent(
                         selectionData = selectionData,
@@ -316,8 +337,13 @@ fun TimelineItemEventRow(
                                 enabled = !state.isResettingOnRelease && !isSelectionToggle,
                                 onDragStopped = {
                                     coroutineScope.launch {
-                                        if (abs(cappedOffset()) > swipeThresholdPx) {
-                                            onSwipeToReply()
+                                        val offset = cappedOffset()
+                                        if (abs(offset) > swipeThresholdPx) {
+                                            if (swipeHandler == null) {
+                                                onSwipeToReply()
+                                            } else {
+                                                (if (offset > 0) rightSwipe else leftSwipe)?.let { swipeHandler.onSwipe(event, it) }
+                                            }
                                         }
                                         state.resetOffset()
                                     }

@@ -304,7 +304,10 @@ fun <T>ScListPref<T>.Rendered(initial: Any, onChange: (Any) -> Unit) {
     }
     val names = stringArrayResource(itemNames)
     val summaries = itemSummaries?.let { stringArrayResource(it) }
-    val selectedIndex = itemKeys.indexOf(v).takeIf { it >= 0 } ?: itemKeys.indexOf(defaultValue)
+    // Haven: options that can't be chosen right now aren't offered, and one chosen before shows as the default
+    val hidden = LocalHavenHiddenListOptions.current(this)
+    val shown = itemKeys.indices.filter { itemKeys[it] !in hidden }
+    val selectedIndex = itemKeys.indexOf(v).takeIf { it >= 0 && itemKeys[it] !in hidden } ?: itemKeys.indexOf(defaultValue)
     val selectedName = names[selectedIndex]
 
     val coroutineScope = rememberCoroutineScope()
@@ -334,10 +337,12 @@ fun <T>ScListPref<T>.Rendered(initial: Any, onChange: (Any) -> Unit) {
         SingleSelectionDialog(
             title = stringResource(id = titleRes),
             subtitle = summaryRes?.let { stringResource(id = it) },
-            options = names.mapIndexed { index, name ->
+            options = shown.map { index ->
+                val name = names[index]
                 ListOption(name, summaries?.get(index), styledTitle = havenStyledOptionTitle(this, index, name))
             }.toImmutableList(),
-            onSelectOption = { index ->
+            onSelectOption = { position ->
+                val index = shown[position]
                 if (index != selectedIndex) {
                     itemKeys[index]?.let {  k ->
                         onChange(k)
@@ -348,10 +353,13 @@ fun <T>ScListPref<T>.Rendered(initial: Any, onChange: (Any) -> Unit) {
                 }
             },
             onDismissRequest = { openDialog.value = false },
-            initialSelection = selectedIndex,
+            initialSelection = shown.indexOf(selectedIndex),
         )
     }
 }
+
+/** Haven: the options of a list setting not to offer (by key), such as View source for a swipe while View source is off. */
+val LocalHavenHiddenListOptions = androidx.compose.runtime.compositionLocalOf<(ScListPref<*>) -> Set<Any?>> { { emptySet() } }
 
 /** Haven: the emoji skin tone's 👍 in that tone, and the gun emoji's 🔫 in that style. */
 private fun havenSelectionPreview(pref: ScListPref<*>, value: String?): androidx.compose.ui.text.AnnotatedString? = when (pref) {

@@ -30,6 +30,31 @@ object ScPrefs {
         val ALL = arrayOf(REVOLVER, HANDGUN, WATER_PISTOL)
     }
 
+    /**
+     * Haven: what swiping a message left or right does: one of the actions of its long-press menu (Report content aside),
+     * or reacting. View source only while View source is turned on (else the swipe's default is used).
+     */
+    object SwipeAction {
+        const val NONE = "none"
+        const val REACT = "react"
+        const val REPLY = "reply"
+        const val REPLY_IN_THREAD = "reply_in_thread"
+        const val FORWARD = "forward"
+        const val EDIT = "edit"
+        const val REMOVE_CAPTION = "remove_caption"
+        const val END_POLL = "end_poll"
+        const val PIN = "pin"
+        const val COPY = "copy"
+        const val COPY_LINK = "copy_link"
+        const val OPEN_EXTERNAL_URL = "open_external_url"
+        const val VIEW_SOURCE = "view_source"
+        const val REDACT = "redact"
+        val ALL = arrayOf(
+            NONE, REACT, REPLY, REPLY_IN_THREAD, FORWARD, EDIT, REMOVE_CAPTION, END_POLL, PIN, COPY, COPY_LINK, OPEN_EXTERNAL_URL,
+            VIEW_SOURCE, REDACT,
+        )
+    }
+
     /** Haven: from what size the send screen asks whether to re-encode a video or send the original, with Optimize media off. */
     object LargeVideoPrompt {
         const val NEVER = "never"
@@ -157,6 +182,23 @@ object ScPrefs {
         null,
         R.string.haven_large_video_prompt_title,
         R.string.haven_large_video_prompt_summary,
+    )
+    // Haven: what swiping a message right and left does (see SwipeAction)
+    val HAVEN_SWIPE_RIGHT_ACTION = ScStringListPref(
+        "HAVEN_SWIPE_RIGHT_ACTION",
+        SwipeAction.REPLY,
+        SwipeAction.ALL,
+        R.array.haven_swipe_action_names,
+        null,
+        R.string.haven_swipe_right_action_title,
+    )
+    val HAVEN_SWIPE_LEFT_ACTION = ScStringListPref(
+        "HAVEN_SWIPE_LEFT_ACTION",
+        SwipeAction.FORWARD,
+        SwipeAction.ALL,
+        R.array.haven_swipe_action_names,
+        null,
+        R.string.haven_swipe_left_action_title,
     )
     /** Haven: how 🔫 looks (Haven Desktop's `Haven.gunEmojiStyle`, same values and default). */
     val HAVEN_GUN_EMOJI_STYLE = ScStringListPref(
@@ -355,8 +397,11 @@ object ScPrefs {
             FLOATING_DATE,
             HIDE_CALL_TOOLBAR_ACTION,
             HAVEN_VOICE_MESSAGE_IN_ATTACHMENTS,
+            HAVEN_VIDEO_AUTO_PIP,
             VERBOSE_CONVERSATION_ICONS,
             REPLY_PREVIEW_LINE_COUNT,
+            HAVEN_SWIPE_RIGHT_ACTION,
+            HAVEN_SWIPE_LEFT_ACTION,
             ScPrefCategory(R.string.sc_pref_category_timeline_event_visibility, null, listOf(
                 VIEW_REDACTIONS,
                 VIEW_MEMBERSHIP_EVENTS_IN_PUBLIC_ROOMS,

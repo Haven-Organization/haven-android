@@ -9,6 +9,8 @@
 
 package io.element.android.features.preferences.impl.developer.appsettings
 
+import chat.schildi.lib.preferences.ScPreferencesStore
+import chat.schildi.lib.preferences.ScPrefs
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.preferences.impl.developer.tracing.LogLevelItem
 import io.element.android.features.rageshake.api.preferences.aRageshakePreferencesState
@@ -22,6 +24,7 @@ import io.element.android.libraries.featureflag.test.FakeFeature
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore
+import io.element.android.libraries.preferences.test.InMemoryScPreferencesStore
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.lambda.lambdaRecorder
@@ -157,6 +160,26 @@ class AppDeveloperSettingsPresenterTest {
     }
 
     @Test
+    fun `turning View source off puts a swipe set to it back to its default`() = runTest {
+        val scPreferences = InMemoryScPreferencesStore(
+            mapOf(
+                ScPrefs.HAVEN_SWIPE_LEFT_ACTION to ScPrefs.SwipeAction.VIEW_SOURCE,
+                ScPrefs.HAVEN_SWIPE_RIGHT_ACTION to ScPrefs.SwipeAction.REACT,
+            )
+        )
+        val preferences = InMemoryAppPreferencesStore(isDeveloperModeEnabled = true)
+        val presenter = createAppDeveloperSettingsPresenter(preferencesStore = preferences, scPreferencesStore = scPreferences)
+        presenter.test {
+            skipItems(1)
+            awaitItem().eventSink(AppDeveloperSettingsEvent.SetDeveloperModeEnabled(false))
+            awaitItem()
+            assertThat(scPreferences.getSetting(ScPrefs.HAVEN_SWIPE_LEFT_ACTION)).isEqualTo(ScPrefs.SwipeAction.FORWARD)
+            assertThat(scPreferences.getSetting(ScPrefs.HAVEN_SWIPE_RIGHT_ACTION)).isEqualTo(ScPrefs.SwipeAction.REACT)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `present - copy to clipboard on old device shows a toast`() = runTest {
         val clipboardHelper = FakeClipboardHelper(isOldDevice = true)
         val toastHelper = FakeToastHelper()
@@ -203,6 +226,7 @@ class AppDeveloperSettingsPresenterTest {
         preferencesStore: InMemoryAppPreferencesStore = InMemoryAppPreferencesStore(),
         clipboardHelper: ClipboardHelper = FakeClipboardHelper(),
         toastHelper: ToastHelper = FakeToastHelper(),
+        scPreferencesStore: ScPreferencesStore = InMemoryScPreferencesStore(),
     ): AppDeveloperSettingsPresenter {
         return AppDeveloperSettingsPresenter(
             featureFlagService = featureFlagService,
@@ -214,6 +238,7 @@ class AppDeveloperSettingsPresenterTest {
             ),
             clipboardHelper = clipboardHelper,
             toastHelper = toastHelper,
+            scPreferencesStore = scPreferencesStore,
         )
     }
 }

@@ -10,6 +10,22 @@
         <item>@string/sc_space_unread_counts_mode_chats</item>
         <item>@string/sc_space_unread_counts_mode_hide</item>
     </string-array>
+    <string-array name="haven_swipe_action_names">
+        <item>@string/haven_swipe_action_none</item>
+        <item>@string/haven_swipe_action_react</item>
+        <item>@string/haven_swipe_action_reply</item>
+        <item>@string/haven_swipe_action_reply_in_thread</item>
+        <item>@string/haven_swipe_action_forward</item>
+        <item>@string/haven_swipe_action_edit</item>
+        <item>@string/haven_swipe_action_remove_caption</item>
+        <item>@string/haven_swipe_action_end_poll</item>
+        <item>@string/haven_swipe_action_pin</item>
+        <item>@string/haven_swipe_action_copy</item>
+        <item>@string/haven_swipe_action_copy_link</item>
+        <item>@string/haven_swipe_action_open_external_url</item>
+        <item>@string/haven_swipe_action_view_source</item>
+        <item>@string/haven_swipe_action_redact</item>
+    </string-array>
     <string-array name="haven_gun_emoji_style_names">
         <item>@string/haven_gun_emoji_style_revolver</item>
         <item>@string/haven_gun_emoji_style_handgun</item>

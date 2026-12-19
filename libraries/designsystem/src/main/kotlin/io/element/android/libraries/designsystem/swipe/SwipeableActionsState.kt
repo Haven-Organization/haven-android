@@ -43,9 +43,12 @@ class SwipeableActionsState {
     var isResettingOnRelease: Boolean by mutableStateOf(false)
         private set
 
+    /** Haven: whether the content can also be dragged towards the start (to the left), for a swipe left action. */
+    var canDragLeft: Boolean = false
+
     val draggableState = DraggableState { delta ->
         val targetOffset = offsetState.floatValue + delta
-        val isAllowed = isResettingOnRelease || targetOffset > 0f
+        val isAllowed = isResettingOnRelease || targetOffset > 0f || canDragLeft && targetOffset < 0f
 
         offsetState.floatValue += if (isAllowed) delta else 0f
     }

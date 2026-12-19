@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,6 +78,11 @@ import io.element.android.features.messages.impl.actionlist.ActionListEvent
 import io.element.android.features.messages.impl.actionlist.ActionListView
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.crypto.identity.IdentityChangeStateView
+import io.element.android.features.messages.impl.haven.HavenSwipe
+import io.element.android.features.messages.impl.haven.HavenSwipeHandler
+import io.element.android.features.messages.impl.haven.LocalHavenSwipeHandler
+import io.element.android.features.messages.impl.haven.externalUrl
+import io.element.android.features.messages.impl.haven.resolveSwipeSetting
 import io.element.android.features.messages.impl.link.LinkEvent
 import io.element.android.features.messages.impl.link.LinkView
 import io.element.android.features.messages.impl.messagecomposer.AttachmentsBottomSheet
@@ -111,6 +117,7 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.TimelineItemGroupPosition
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemStateEventContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
+import io.element.android.features.messages.impl.timeline.model.event.canReact
 import io.element.android.features.messages.impl.timeline.selectedCount
 import io.element.android.features.messages.impl.timeline.sendfailure.SendFailureDialogView
 import io.element.android.features.messages.impl.topbars.MessagesViewTopBar
@@ -260,6 +267,40 @@ fun MessagesView(
         state.customReactionState.eventSink(CustomReactionEvent.ShowCustomReactionSheet(event))
     }
 
+    var endPollConfirmingEvent: TimelineItem.Event? by remember { mutableStateOf(null) }
+
+    // An action of the long-press menu, chosen there or by a swipe
+    fun onMenuAction(action: TimelineItemAction, event: TimelineItem.Event) {
+        if (action == TimelineItemAction.EndPoll) {
+            endPollConfirmingEvent = event
+        } else if (action == TimelineItemAction.OpenExternalUrl) { // Haven
+            event.externalUrl?.let { onLinkClick(it, false) }
+        } else {
+            onActionSelected(action, event)
+        }
+    }
+
+    // Haven: what swiping a message right and left does, set in Settings > Conversation screen
+    val swipeRightKey = ScPrefs.HAVEN_SWIPE_RIGHT_ACTION.value()
+    val swipeLeftKey = ScPrefs.HAVEN_SWIPE_LEFT_ACTION.value()
+    val availableActions = state.actionListState.availableActions
+    val swipeHandler = availableActions?.let {
+        HavenSwipeHandler(
+            swipeFor = { event, right ->
+                val pref = if (right) ScPrefs.HAVEN_SWIPE_RIGHT_ACTION else ScPrefs.HAVEN_SWIPE_LEFT_ACTION
+                val menuActions = { availableActions(event, state.userEventPermissions) }
+                val canReact = state.userEventPermissions.canSendReaction && event.content.canReact()
+                resolveSwipeSetting(if (right) swipeRightKey else swipeLeftKey, pref.defaultValue, menuActions, canReact)
+            },
+            onSwipe = { event, swipe ->
+                when (swipe) {
+                    HavenSwipe.React -> onMoreReactionsClick(event)
+                    is HavenSwipe.Menu -> onMenuAction(swipe.action, event)
+                }
+            },
+        )
+    }
+
     val syncReadMarkerAndReceipt = ScPrefs.SYNC_READ_RECEIPT_AND_MARKER.value()
 
     val expandableState = rememberExpandableBottomSheetLayoutState()
@@ -361,6 +402,7 @@ fun MessagesView(
                             .padding(padding)
                             .consumeWindowInsets(padding)
                     ) {
+                        CompositionLocalProvider(LocalHavenSwipeHandler provides swipeHandler) {
                         MessagesViewContent(
                             state = state,
                             onContentClick = ::onContentClick,
@@ -404,6 +446,7 @@ fun MessagesView(
                             onViewAllPinnedMessagesClick = onViewAllPinnedMessagesClick,
                             knockRequestsBannerView = knockRequestsBannerView,
                         )
+                        } // Haven: LocalHavenSwipeHandler
 
                         SuggestionsPickerView(
                             modifier = Modifier
@@ -480,7 +523,6 @@ fun MessagesView(
         maxBottomSheetContentHeight = maxComposerHeightPx.toDp(),
     )
 
-    var endPollConfirmingEvent: TimelineItem.Event? by remember { mutableStateOf(null) }
 
     if (endPollConfirmingEvent != null) {
         ConfirmationDialog(
@@ -497,13 +539,7 @@ fun MessagesView(
 
     ActionListView(
         state = state.actionListState,
-        onSelectAction = { action: TimelineItemAction, event: TimelineItem.Event ->
-            if (action == TimelineItemAction.EndPoll) {
-                endPollConfirmingEvent = event
-            } else {
-                onActionSelected(action, event)
-            }
-        },
+        onSelectAction = ::onMenuAction,
         onCustomReactionClick = { event ->
             state.customReactionState.eventSink(CustomReactionEvent.ShowCustomReactionSheet(event))
         },

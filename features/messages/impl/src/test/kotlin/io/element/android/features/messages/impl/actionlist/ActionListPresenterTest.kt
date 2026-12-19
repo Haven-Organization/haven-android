@@ -1675,7 +1675,7 @@ class ActionListPresenterTest {
     }
 }
 
-private fun createActionListPresenter(
+internal fun createActionListPresenter(
     isDeveloperModeEnabled: Boolean,
     room: BaseRoom = FakeBaseRoom(),
     timelineMode: Timeline.Mode = Timeline.Mode.Live,

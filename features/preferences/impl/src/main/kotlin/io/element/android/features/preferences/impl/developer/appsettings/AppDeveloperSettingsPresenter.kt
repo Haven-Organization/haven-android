@@ -27,6 +27,8 @@ import io.element.android.libraries.androidutils.clipboard.ClipboardHelper
 import io.element.android.libraries.androidutils.toast.ToastHelper
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.architecture.Presenter
+import chat.schildi.lib.preferences.HavenSwipeActionsReset
+import chat.schildi.lib.preferences.ScPreferencesStore
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.featureflag.api.FeatureFlagService
@@ -50,6 +52,7 @@ class AppDeveloperSettingsPresenter(
     private val buildMeta: BuildMeta,
     private val clipboardHelper: ClipboardHelper,
     private val toastHelper: ToastHelper,
+    private val scPreferencesStore: ScPreferencesStore, // Haven
 ) : Presenter<AppDeveloperSettingsState> {
     @Composable
     override fun present(): AppDeveloperSettingsState {
@@ -92,6 +95,8 @@ class AppDeveloperSettingsPresenter(
             when (event) {
                 is AppDeveloperSettingsEvent.SetDeveloperModeEnabled -> coroutineScope.launch {
                     appPreferencesStore.setDeveloperModeEnabled(event.enabled)
+                    // Haven: a swipe set to View source goes back to its default with it
+                    if (!event.enabled) HavenSwipeActionsReset.onViewSourceTurnedOff(scPreferencesStore)
                 }
                 is AppDeveloperSettingsEvent.UpdateEnabledFeature -> coroutineScope.updateEnabledFeature(
                     enabledFeatures = enabledFeatures,
