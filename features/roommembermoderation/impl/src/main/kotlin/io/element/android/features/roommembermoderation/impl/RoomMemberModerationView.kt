@@ -8,6 +8,7 @@
 
 package io.element.android.features.roommembermoderation.impl
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
@@ -215,6 +217,9 @@ private fun RoomMemberAsyncActions(
     }
 }
 
+/** Haven: the room for the user's banner at the top of their sheet. */
+private val BANNER_HEIGHT = 164.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoomMemberActionsBottomSheet(
@@ -229,6 +234,8 @@ private fun RoomMemberActionsBottomSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
+    // Haven: their banner (MSC4427, or their Social profile's) across the top, the avatar partly over it
+    val banner = rememberUserBanner(user.userId)
     ModalBottomSheet(
         modifier = Modifier.statusBarsPadding(),
         sheetState = bottomSheetState,
@@ -239,20 +246,30 @@ private fun RoomMemberActionsBottomSheet(
             }
         },
         scrollable = false,
+        // Haven: the banner goes up to the sheet's edge, with the handle over it
+        dragHandle = null,
     ) {
         Column(
             modifier = Modifier
-                .padding(vertical = 16.dp)
+                .padding(bottom = 16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Haven: their banner (MSC4427, or their Social profile's) across the top, the avatar partly over it
-            val banner = rememberUserBanner(user.userId)
-            UserBannerHeader(url = banner, height = 100.dp)
+            // Its room is always there, plain without one: the sheet would move up when the banner was found
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BANNER_HEIGHT)
+                    .background(ElementTheme.colors.bgSubtleSecondary),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                UserBannerHeader(url = banner, height = BANNER_HEIGHT, scrimHeight = 48.dp)
+                BottomSheetDefaults.DragHandle(color = ElementTheme.colors.iconPrimary)
+            }
             Avatar(
                 avatarData = user.getAvatarData(size = AvatarSize.RoomListManageUser),
                 avatarType = AvatarType.User,
                 modifier = Modifier
-                    .overlappingBanner(banner != null)
+                    .overlappingBanner(enabled = true)
                     .padding(bottom = 24.dp)
                     .align(Alignment.CenterHorizontally)
                     .clickable(enabled = user.avatarUrl != null) {

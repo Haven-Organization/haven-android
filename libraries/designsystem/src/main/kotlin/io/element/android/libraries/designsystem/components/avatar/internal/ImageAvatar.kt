@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +25,7 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
+import io.element.android.libraries.designsystem.utils.rememberImageRetry
 import timber.log.Timber
 import kotlin.io.encoding.Base64
 
@@ -39,25 +41,37 @@ internal fun ImageAvatar(
     val thumbnailBytes = remember(avatarData.thumbnail) {
         avatarData.thumbnail?.let { runCatchingExceptions { Base64.decode(it) }.getOrNull() }
     }
-    SubcomposeAsyncImage(
-        model = avatarData,
-        contentDescription = contentDescription,
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-            .size(size)
-            .clip(avatarShape)
-    ) {
-        val collectedState by painter.state.collectAsState()
-        when (val state = collectedState) {
-            is AsyncImagePainter.State.Success -> SubcomposeAsyncImageContent()
-            is AsyncImagePainter.State.Error -> {
-                SideEffect {
-                    Timber.e(
-                        state.result.throwable,
-                        "Error loading avatar $state\n${state.result}"
+    // Haven: try a failed avatar again, so one that failed while the app was starting up still shows
+    val retry = rememberImageRetry(avatarData)
+    key(retry.attempt) {
+        SubcomposeAsyncImage(
+            model = avatarData,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(size)
+                .clip(avatarShape)
+        ) {
+            val collectedState by painter.state.collectAsState()
+            when (val state = collectedState) {
+                is AsyncImagePainter.State.Success -> SubcomposeAsyncImageContent()
+                is AsyncImagePainter.State.Error -> {
+                    SideEffect {
+                        Timber.e(
+                            state.result.throwable,
+                            "Error loading avatar $state\n${state.result}"
+                        )
+                        retry.failed()
+                    }
+                    ThumbnailOrInitialLetterAvatar(
+                        avatarData = avatarData,
+                        thumbnailBytes = thumbnailBytes,
+                        avatarShape = avatarShape,
+                        forcedAvatarSize = forcedAvatarSize,
+                        contentDescription = contentDescription,
                     )
                 }
-                ThumbnailOrInitialLetterAvatar(
+                else -> ThumbnailOrInitialLetterAvatar(
                     avatarData = avatarData,
                     thumbnailBytes = thumbnailBytes,
                     avatarShape = avatarShape,
@@ -65,13 +79,6 @@ internal fun ImageAvatar(
                     contentDescription = contentDescription,
                 )
             }
-            else -> ThumbnailOrInitialLetterAvatar(
-                avatarData = avatarData,
-                thumbnailBytes = thumbnailBytes,
-                avatarShape = avatarShape,
-                forcedAvatarSize = forcedAvatarSize,
-                contentDescription = contentDescription,
-            )
         }
     }
 }

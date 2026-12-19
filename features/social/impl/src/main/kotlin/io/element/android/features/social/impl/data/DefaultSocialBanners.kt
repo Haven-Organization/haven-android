@@ -16,7 +16,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
-import io.element.android.libraries.matrix.api.room.havenStateEventRaw
+import io.element.android.libraries.matrix.api.room.havenStateEventRawResult
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -36,11 +36,15 @@ class DefaultSocialBanners(
 
     override fun cachedUserBanner(userId: UserId): String? = users[userId]?.ifEmpty { null }
 
+    override fun knowsRoomBanner(roomId: RoomId): Boolean = rooms.containsKey(roomId)
+
+    override fun knowsUserBanner(userId: UserId): Boolean = users.containsKey(userId)
+
     override suspend fun roomBanner(roomId: RoomId): String? {
         val joined = matrixClient.getRoom(roomId)?.use { room ->
             if (room.info().currentUserMembership != CurrentUserMembership.JOINED) return@use null
             // The room's state, else (sliding sync doesn't sync banners) the event alone from the server
-            Result.success(room.havenStateEventRaw(Msc4501.ROOM_BANNER, "")?.let(::contentOf))
+            room.havenStateEventRawResult(Msc4501.ROOM_BANNER, "").map { it?.let(::contentOf) }
         }
         // Rooms the user isn't in: from the server, which allows it for world-readable rooms
         val content = joined ?: httpApi.getStateEventContent(roomId.value, Msc4501.ROOM_BANNER, "")

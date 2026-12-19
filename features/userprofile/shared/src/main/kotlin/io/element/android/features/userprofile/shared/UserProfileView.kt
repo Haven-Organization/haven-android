@@ -8,8 +8,13 @@
 
 package io.element.android.features.userprofile.shared
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import io.element.android.features.social.api.PageBanner
+import io.element.android.features.social.api.pageBannerBarColors
+import io.element.android.features.social.api.rememberUserBanner
 import io.element.android.features.social.api.LocalSocialProfileOpener
 import io.element.android.features.social.api.overlappingBanner
 import io.element.android.features.social.api.SocialEntryPoint
@@ -63,25 +68,38 @@ fun UserProfileView(
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
+    // Haven: their banner (MSC4427, or their Social profile's), like Haven Desktop's user page. It goes up to the top of the
+    // screen, behind the status bar and the top bar, which gets its background back as the banner is scrolled away.
+    val banner = rememberUserBanner(state.userId)
+    val scrollState = rememberScrollState()
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(title = { }, navigationIcon = { BackButton(onClick = goBack) })
+            if (banner != null) {
+                TopAppBar(
+                    title = { },
+                    navigationIcon = { BackButton(onClick = goBack) },
+                    colors = pageBannerBarColors(scrollState),
+                )
+            } else {
+                TopAppBar(title = { }, navigationIcon = { BackButton(onClick = goBack) })
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             modifier = Modifier
-                    .padding(padding)
+                    .padding(if (banner != null) PaddingValues(bottom = padding.calculateBottomPadding()) else padding)
                     .consumeWindowInsets(padding)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
         ) {
-            // Haven: their banner (MSC4427, or their Social profile's), like Haven Desktop's user page
-            val banner = io.element.android.features.social.api.rememberUserBanner(state.userId)
-            io.element.android.features.social.api.UserBannerHeader(
-                url = banner,
-                onClick = { url -> openAvatarPreview(state.userName ?: state.userId.value, url) },
-            )
+            if (banner != null) {
+                PageBanner(
+                    url = banner,
+                    topBarHeight = padding.calculateTopPadding(),
+                    onClick = { url -> openAvatarPreview(state.userName ?: state.userId.value, url) },
+                )
+            }
             UserProfileHeaderSection(
                 modifier = Modifier.overlappingBanner(banner != null),
                 avatarUrl = state.avatarUrl,

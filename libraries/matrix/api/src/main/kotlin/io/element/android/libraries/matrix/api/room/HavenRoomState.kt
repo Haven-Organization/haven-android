@@ -14,12 +14,18 @@ import org.json.JSONObject
  * fetching those events alone from the server.
  */
 
-/** A state event's raw JSON (the whole event), or null if the room doesn't have it. */
-suspend fun BaseRoom.havenStateEventRaw(eventType: String, stateKey: String): String? {
-    getRawState(eventType, stateKey).getOrNull()?.let { return it }
-    return havenFetchState(listOf(eventType to stateKey)).getOrNull()?.firstOrNull { json ->
-        val event = runCatching { JSONObject(json) }.getOrNull() ?: return@firstOrNull false
-        event.optString("type") == eventType && event.optString("state_key") == stateKey
+/** A state event's raw JSON (the whole event), or null if the room doesn't have it (or it couldn't be fetched). */
+suspend fun BaseRoom.havenStateEventRaw(eventType: String, stateKey: String): String? =
+    havenStateEventRawResult(eventType, stateKey).getOrNull()
+
+/** As [havenStateEventRaw], but a failure when it couldn't be fetched, to tell that from the room not having it. */
+suspend fun BaseRoom.havenStateEventRawResult(eventType: String, stateKey: String): Result<String?> {
+    getRawState(eventType, stateKey).getOrNull()?.let { return Result.success(it) }
+    return havenFetchState(listOf(eventType to stateKey)).map { events ->
+        events.firstOrNull { json ->
+            val event = runCatching { JSONObject(json) }.getOrNull() ?: return@firstOrNull false
+            event.optString("type") == eventType && event.optString("state_key") == stateKey
+        }
     }
 }
 

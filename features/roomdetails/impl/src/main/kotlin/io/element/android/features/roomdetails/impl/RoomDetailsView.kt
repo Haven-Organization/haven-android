@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -28,7 +29,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +49,11 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.features.social.api.PageBanner
+import io.element.android.features.social.api.overlappingBanner
+import io.element.android.features.social.api.pageBannerBarColors
+import io.element.android.features.social.api.rememberRoomBanner
+import io.element.android.features.social.api.rememberUserBanner
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.roomcall.api.hasPermissionToJoin
 import io.element.android.features.userprofile.api.UserProfileState
@@ -106,6 +115,7 @@ import kotlinx.collections.immutable.toImmutableList
 /**
  * Ref: https://www.figma.com/design/pDlJZGBsri47FNTXMnEdXB/Compound-Android-Templates?node-id=21-120385
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoomDetailsView(
     state: RoomDetailsState,
@@ -131,10 +141,16 @@ fun RoomDetailsView(
     leaveRoomView: @Composable () -> Unit,
 ) {
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
+    // Haven: the room's banner (MSC4221), else in a DM the other person's, up to the top of the screen like on user pages
+    val roomBanner = rememberRoomBanner(state.roomId)
+    val otherBanner = rememberUserBanner((state.roomType as? RoomDetailsType.Dm)?.otherMember?.userId)
+    val banner = roomBanner ?: otherBanner
+    val scrollState = rememberScrollState()
     Scaffold(
         modifier = modifier,
         topBar = {
             RoomDetailsTopBar(
+                bannerColors = if (banner != null) pageBannerBarColors(scrollState) else null,
                 goBack = goBack,
                 showEdit = state.canEdit,
                 onActionClick = onActionClick
@@ -145,42 +161,51 @@ fun RoomDetailsView(
     ) { padding ->
         Column(
             modifier = Modifier
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .padding(if (banner != null) PaddingValues(bottom = padding.calculateBottomPadding()) else padding)
+                .verticalScroll(scrollState)
                 .consumeWindowInsets(padding)
                 .padding(lazyColumnContentPadding)
         ) {
             leaveRoomView()
 
-            when (state.roomType) {
-                RoomDetailsType.Room -> {
-                    RoomHeaderSection(
-                        avatarUrl = state.roomAvatarUrl,
-                        roomId = state.roomId,
-                        roomName = state.roomName,
-                        roomAlias = state.roomAlias,
-                        heroes = state.heroes,
-                        isTombstoned = state.isTombstoned,
-                        openAvatarPreview = { avatarUrl ->
-                            openAvatarPreview(state.roomName, avatarUrl)
-                        },
-                        onSubtitleClick = { subtitle ->
-                            state.eventSink(RoomDetailsEvent.CopyToClipboard(subtitle))
-                        }
-                    )
-                }
-                is RoomDetailsType.Dm -> {
-                    DmHeaderSection(
-                        otherMember = state.roomType.otherMember,
-                        roomName = state.roomName,
-                        isTombstoned = state.isTombstoned,
-                        openAvatarPreview = { name, avatarUrl ->
-                            openAvatarPreview(name, avatarUrl)
-                        },
-                        onSubtitleClick = { subtitle ->
-                            state.eventSink(RoomDetailsEvent.CopyToClipboard(subtitle))
-                        }
-                    )
+            if (banner != null) {
+                PageBanner(
+                    url = banner,
+                    topBarHeight = padding.calculateTopPadding(),
+                    onClick = { url -> openAvatarPreview(state.roomName, url) },
+                )
+            }
+            Box(Modifier.overlappingBanner(banner != null)) {
+                when (state.roomType) {
+                    RoomDetailsType.Room -> {
+                        RoomHeaderSection(
+                            avatarUrl = state.roomAvatarUrl,
+                            roomId = state.roomId,
+                            roomName = state.roomName,
+                            roomAlias = state.roomAlias,
+                            heroes = state.heroes,
+                            isTombstoned = state.isTombstoned,
+                            openAvatarPreview = { avatarUrl ->
+                                openAvatarPreview(state.roomName, avatarUrl)
+                            },
+                            onSubtitleClick = { subtitle ->
+                                state.eventSink(RoomDetailsEvent.CopyToClipboard(subtitle))
+                            }
+                        )
+                    }
+                    is RoomDetailsType.Dm -> {
+                        DmHeaderSection(
+                            otherMember = state.roomType.otherMember,
+                            roomName = state.roomName,
+                            isTombstoned = state.isTombstoned,
+                            openAvatarPreview = { name, avatarUrl ->
+                                openAvatarPreview(name, avatarUrl)
+                            },
+                            onSubtitleClick = { subtitle ->
+                                state.eventSink(RoomDetailsEvent.CopyToClipboard(subtitle))
+                            }
+                        )
+                    }
                 }
             }
             BadgeList(
@@ -377,16 +402,19 @@ private fun KnockRequestsItem(knockRequestsCount: Int?, onKnockRequestsClick: ()
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoomDetailsTopBar(
     goBack: () -> Unit,
     onActionClick: (RoomDetailsAction) -> Unit,
     showEdit: Boolean,
+    bannerColors: TopAppBarColors? = null, // Haven
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
     TopAppBar(
         //title = { },
+        colors = bannerColors ?: TopAppBarDefaults.topAppBarColors(),
         navigationIcon = { BackButton(onClick = goBack) },
         actions = {
             if (showEdit) {
