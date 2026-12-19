@@ -320,17 +320,19 @@ class MessagesPresenterTest {
     }
 
     @Test
-    fun `present - handle action forward enters selection mode`() = runTest {
+    fun `present - handle action forward goes straight to forwarding the event`() = runTest {
         val timelineEventSink = lambdaRecorder<TimelineEvent, Unit> { }
+        val onForwardEventClickLambda = lambdaRecorder<List<EventId>, Unit> { _ -> }
         val presenter = createMessagesPresenter(
             timelineEventSink = timelineEventSink,
+            navigator = FakeMessagesNavigator(onForwardEventClickLambda = onForwardEventClickLambda),
         )
         presenter.testWithLifecycleOwner {
             val initialState = awaitItem()
             initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.Forward, aMessageEvent()))
             assertThat(awaitItem().actionListState.target).isEqualTo(ActionListState.Target.None)
-            timelineEventSink.assertions().isCalledOnce()
-                .with(value(TimelineEvent.EnterSelectionMode(SelectionAction.Forward, AN_EVENT_ID)))
+            onForwardEventClickLambda.assertions().isCalledOnce().with(value(listOf(AN_EVENT_ID)))
+            timelineEventSink.assertions().isNeverCalled()
             cancelAndIgnoreRemainingEvents()
         }
     }
