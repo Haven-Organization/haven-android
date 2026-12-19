@@ -49,6 +49,7 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.captionOrNull
 import io.element.android.features.messages.impl.userEventPermissions
 import io.element.android.libraries.androidutils.clipboard.ClipboardHelper
+import io.element.android.libraries.androidutils.system.openUrlInExternalApp
 import io.element.android.libraries.androidutils.toast.ToastHelper
 import io.element.android.libraries.architecture.BackstackView
 import io.element.android.libraries.architecture.BaseFlowNode
@@ -295,6 +296,7 @@ class HavenEventActionsNode(
             TimelineItemAction.CopyText -> copyText(target)
             TimelineItemAction.CopyCaption -> target.content.captionOrNull()?.let { copy(it, CommonStrings.common_copied_to_clipboard) }
             TimelineItemAction.CopyLink -> return copyLink(eventId)
+            TimelineItemAction.OpenExternalUrl -> target.externalUrl?.let { context.openUrlInExternalApp(it) }
             TimelineItemAction.Pin, TimelineItemAction.Unpin -> return pin(eventId, action == TimelineItemAction.Pin)
             else -> Unit
         }

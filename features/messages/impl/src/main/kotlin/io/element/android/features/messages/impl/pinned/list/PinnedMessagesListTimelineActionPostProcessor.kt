@@ -17,6 +17,7 @@ class PinnedMessagesListTimelineActionPostProcessor : TimelineItemActionPostProc
             add(TimelineItemAction.ViewInTimeline)
             actions.firstOrNull { it == TimelineItemAction.Unpin }?.let(::add)
             actions.firstOrNull { it == TimelineItemAction.Forward }?.let(::add)
+            actions.firstOrNull { it == TimelineItemAction.OpenExternalUrl }?.let(::add) // Haven
             actions.firstOrNull { it == TimelineItemAction.ViewSource }?.let(::add)
         }
     }

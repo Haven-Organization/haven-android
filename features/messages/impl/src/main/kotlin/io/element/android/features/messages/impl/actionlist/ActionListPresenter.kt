@@ -25,6 +25,7 @@ import io.element.android.features.messages.impl.actionlist.model.TimelineItemAc
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemActionPostProcessor
 import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUserSendFailure
 import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUserSendFailureFactory
+import io.element.android.features.messages.impl.haven.externalUrl
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.TimelineItemThreadInfo
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
@@ -280,6 +281,10 @@ class DefaultActionListPresenter(
             }
             if (timelineItem.isRemote) {
                 add(TimelineItemAction.CopyLink)
+            }
+            // Haven
+            if (timelineItem.externalUrl != null) {
+                add(TimelineItemAction.OpenExternalUrl)
             }
             if (isDeveloperModeEnabled) {
                 add(TimelineItemAction.ViewSource)

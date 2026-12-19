@@ -35,6 +35,7 @@ class PinnedMessagesListTimelineActionPostProcessorTest {
                 TimelineItemAction.ViewInTimeline,
                 TimelineItemAction.Unpin,
                 TimelineItemAction.Forward,
+                TimelineItemAction.OpenExternalUrl,
                 TimelineItemAction.ViewSource,
             )
         )

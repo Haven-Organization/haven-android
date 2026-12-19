@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Haven-specific strings, kept separate from localazy.xml so upstream merges stay clean -->
 <resources>
+    <string name="haven_action_open_external_url">Open External URL</string>
     <string name="haven_large_video_title">Large video</string>
     <string name="haven_large_videos_title">Large videos</string>
     <string name="haven_large_video_content">This video is %1$s. You can send the original at full quality, or re-encode it to make it smaller and quicker to upload.</string>

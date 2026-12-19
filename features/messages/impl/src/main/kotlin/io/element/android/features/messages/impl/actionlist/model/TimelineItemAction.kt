@@ -10,6 +10,7 @@ package io.element.android.features.messages.impl.actionlist.model
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import io.element.android.features.messages.impl.R
 import io.element.android.libraries.designsystem.icons.CompoundDrawables
 import io.element.android.libraries.ui.strings.CommonStrings
 
@@ -23,6 +24,7 @@ enum class TimelineItemAction(
     CopyText(CommonStrings.action_copy_text, CompoundDrawables.ic_compound_copy),
     CopyCaption(CommonStrings.action_copy_caption, CompoundDrawables.ic_compound_copy),
     CopyLink(CommonStrings.action_copy_link_to_message, CompoundDrawables.ic_compound_link),
+    OpenExternalUrl(R.string.haven_action_open_external_url, CompoundDrawables.ic_compound_pop_out), // Haven
     Redact(CommonStrings.action_remove, CompoundDrawables.ic_compound_delete, destructive = true),
     Reply(CommonStrings.action_reply, CompoundDrawables.ic_compound_reply),
     ReplyInThread(CommonStrings.action_reply_in_thread, CompoundDrawables.ic_compound_reply),

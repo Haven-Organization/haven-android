@@ -30,6 +30,7 @@ import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.actionlist.ActionListEvent
 import io.element.android.features.messages.impl.actionlist.ActionListView
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
+import io.element.android.features.messages.impl.haven.externalUrl
 import io.element.android.features.messages.impl.link.LinkEvent
 import io.element.android.features.messages.impl.link.LinkView
 import io.element.android.features.messages.impl.timeline.ComposeLocalTimelineEventRendererConfig
@@ -233,7 +234,13 @@ private fun PinnedMessagesListLoaded(
 
     ActionListView(
         state = state.actionListState,
-        onSelectAction = ::onActionSelected,
+        onSelectAction = { action, event ->
+            if (action == TimelineItemAction.OpenExternalUrl) { // Haven
+                event.externalUrl?.let { onLinkClick(Link(it)) }
+            } else {
+                onActionSelected(action, event)
+            }
+        },
         onCustomReactionClick = ::onMoreReactionsClick,
         onEmojiReactionClick = ::onReactionClick,
         onVerifiedUserSendFailureClick = {}
