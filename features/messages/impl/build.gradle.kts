@@ -47,6 +47,8 @@ dependencies {
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.matrix.api)
+    implementation(platform(libs.network.okhttp.bom)) // Haven: HavenBridgePosts
+    implementation(libs.network.okhttp)
     implementation(projects.libraries.matrixui)
     implementation(projects.libraries.matrixmedia.api)
     implementation(projects.libraries.designsystem)

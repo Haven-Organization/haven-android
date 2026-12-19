@@ -1658,6 +1658,7 @@ class MessagesPresenterTest {
             sessionCoroutineScope = backgroundScope,
         )
     }
+            bridgePosts = io.element.android.features.messages.impl.haven.HavenBridgePosts(io.element.android.libraries.matrix.test.FakeMatrixClient(), okhttp3.OkHttpClient()),
 
     private fun aScReadState() = ScReadState(
         lastReadMarkerIndex = mutableIntStateOf(Int.MAX_VALUE),

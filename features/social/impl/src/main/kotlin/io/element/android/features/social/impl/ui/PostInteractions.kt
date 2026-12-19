@@ -192,6 +192,8 @@ fun rememberPostCallbacks(deps: SocialDeps, navigator: SocialNavigator, state: P
  */
 private fun canEdit(post: FeedPost): Boolean {
     val social = post.post
+    // Haven: a reply a bridge sent for the user, when its bridge says it can be edited
+    if (post.isBridgedOwn && !post.isBridgeEditable) return false
     return post.isOwn && post.eventId != null && !social.isPlainRepost && social.content.media == null &&
         social.eventType != "m.poll.start" && social.eventType != "org.matrix.msc3381.poll.start" && social.eventType != "m.sticker"
 }

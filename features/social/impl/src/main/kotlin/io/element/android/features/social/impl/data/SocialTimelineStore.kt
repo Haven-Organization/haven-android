@@ -113,6 +113,10 @@ data class FeedPost(
     val latestEditJson: String? = null,
     /** Shown from the feed cache until the room's own timeline has loaded. */
     val fromCache: Boolean = false,
+    /** Haven: a reply a bridge sent for the user ([isOwn] too), edited and deleted through the bridge (HavenBridgePosts). */
+    val isBridgedOwn: Boolean = false,
+    /** Haven: for [isBridgedOwn], whether the bridge says it can be edited. */
+    val isBridgeEditable: Boolean = false,
 ) {
     /** Stable across app restarts (unlike [key]), so a cached post and its live copy are the same list item. */
     val listKey get() = eventId?.let { roomId.value + "|" + it.value } ?: key
@@ -158,6 +162,8 @@ class SocialTimelineStore(
     @SessionCoroutineScope private val sessionScope: CoroutineScope,
     private val rulesProvider: PostingRulesProvider,
     private val postCounts: PostCountsStore,
+    // Haven: replies a bridge sent for the user, shown as theirs
+    private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts,
 ) {
     private val rooms = java.util.concurrent.ConcurrentHashMap<RoomId, JoinedRoom>()
 
@@ -369,7 +375,7 @@ class SocialTimelineStore(
                 val events = items.filterIsInstance<MatrixTimelineItem.Event>()
                 val posts = withReplyCounts(
                     items.asReversed().mapNotNull { item ->
-                        (item as? MatrixTimelineItem.Event)?.let { toFeedPost(roomId, it) }
+                        (item as? MatrixTimelineItem.Event)?.let { toFeedPost(roomId, it) }?.withBridgedOwn(bridgePosts)
                     }
                 )
                 posts to events.minOfOrNull { it.event.timestamp }
@@ -387,7 +393,7 @@ class SocialTimelineStore(
             // Each post is parsed from its raw JSON (a call into the SDK per event): never on the main thread.
             withReplyCounts(
                 items.asReversed().mapNotNull { item ->
-                    (item as? MatrixTimelineItem.Event)?.let { toFeedPost(roomId, it) }
+                    (item as? MatrixTimelineItem.Event)?.let { toFeedPost(roomId, it) }?.withBridgedOwn(bridgePosts)
                 }
             )
         }
@@ -532,4 +538,18 @@ class ParsedPost(
             return ParsedPost(post, contentJson, originalJson, latestEditJson)
         }
     }
+}
+
+/**
+ * Haven: [post] as the user's own when it's a reply its room's bridge bot sent for them (see HavenBridgePosts), with
+ * whether the bridge lets it be edited. Cheap for any other post: only one whose per-message profile is the user is looked into.
+ */
+internal suspend fun FeedPost.withBridgedOwn(
+    bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts,
+): FeedPost {
+    if (isOwn || isBridgedOwn) return this
+    val profileId = perMessageProfile?.id ?: return this
+    if (!bridgePosts.isBridgedOwn(roomId, eventId, sender, profileId)) return this
+    val editable = eventId?.let { bridgePosts.isEditable(roomId, it) } == true
+    return copy(isOwn = true, isBridgedOwn = true, isBridgeEditable = editable)
 }

@@ -100,6 +100,7 @@ internal fun TestScope.aTimelineItemsFactory(
                     config = config,
                     summaryFormatter = FakeMessageSummaryFormatter(),
                     room = FakeJoinedRoom(),
+                    bridgePosts = io.element.android.features.messages.impl.haven.HavenBridgePosts(matrixClient, okhttp3.OkHttpClient()),
                 )
             }
         },

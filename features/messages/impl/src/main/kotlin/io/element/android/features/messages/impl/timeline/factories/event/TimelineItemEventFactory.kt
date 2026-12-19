@@ -12,6 +12,7 @@ import io.element.android.libraries.architecture.AsyncData
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.element.android.features.messages.impl.haven.HavenBridgePosts
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
 import io.element.android.features.messages.impl.timeline.groups.canBeDisplayedInBubbleBlock
 import io.element.android.features.messages.impl.timeline.model.AggregatedReaction
@@ -33,6 +34,7 @@ import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
 import io.element.android.libraries.matrix.api.timeline.item.EventThreadInfo
+import io.element.android.libraries.matrix.api.timeline.item.ThreadSummary
 import io.element.android.libraries.matrix.api.timeline.item.event.getAvatarUrl
 import io.element.android.libraries.matrix.api.timeline.item.event.getDisambiguatedDisplayName
 import io.element.android.libraries.matrix.api.timeline.item.event.MessageContent
@@ -55,6 +57,7 @@ class TimelineItemEventFactory(
     private val permalinkParser: PermalinkParser,
     private val summaryFormatter: MessageSummaryFormatter,
     private val room: JoinedRoom, // SC/Haven: sender power levels, now that upstream no longer passes room members here
+    private val bridgePosts: HavenBridgePosts, // Haven: replies a bridge sent for the user
 ) {
     @AssistedFactory
     interface Creator {
@@ -72,6 +75,8 @@ class TimelineItemEventFactory(
         // Haven: an MSC4144 per-message profile's name and avatar are shown in place of the sender's, like Haven Desktop
         val perMessageProfile = currentTimelineItem.perMessageProfile()
         val senderProfile = currentTimelineItem.event.senderProfile.withPerMessageProfile(perMessageProfile)
+        // Haven: a reply the room's bridge bot sent for the user is theirs
+        val isBridgedOwn = bridgePosts.isBridgedOwn(room, currentTimelineItem.eventId, currentSender, perMessageProfile?.id)
         val sentTime = dateFormatter.format(
             timestamp = currentTimelineItem.event.timestamp,
             mode = DateFormatterMode.TimeOnly,
@@ -97,7 +102,7 @@ class TimelineItemEventFactory(
             is EventThreadInfo.ThreadRoot if threadInfo.summary.numberOfReplies <= 0 && threadInfo.summary.latestEvent !is AsyncData.Success -> null
             is EventThreadInfo.ThreadRoot -> {
                 TimelineItemThreadInfo.ThreadRoot(
-                    summary = threadInfo.summary,
+                    summary = threadInfo.summary.withHavenLatestSender(),
                     latestEventText = threadInfo.summary.latestEvent.dataOrNull()
                         ?.let {
                             contentFactory.create(
@@ -122,7 +127,7 @@ class TimelineItemEventFactory(
             senderProfile = senderProfile,
             senderAvatar = senderAvatarData,
             content = contentFactory.create(currentTimelineItem.event),
-            isMine = currentTimelineItem.event.isOwn,
+            isMine = currentTimelineItem.event.isOwn || isBridgedOwn,
             isEditable = currentTimelineItem.event.isEditable,
             canBeRepliedTo = currentTimelineItem.event.canBeRepliedTo,
             sentTimeMillis = currentTimelineItem.event.timestamp,
@@ -142,6 +147,25 @@ class TimelineItemEventFactory(
             sendHandleProvider = currentTimelineItem.event.sendHandleProvider,
             forwarder = currentTimelineItem.event.forwarder,
             forwarderProfile = currentTimelineItem.event.forwarderProfile,
+            isBridgedOwn = isBridgedOwn,
+        )
+    }
+
+    /**
+     * Haven: the thread's latest reply shown with its per-message profile's name and avatar, and as the user when it's a
+     * reply the room's bridge bot sent for them.
+     */
+    private suspend fun ThreadSummary.withHavenLatestSender(): ThreadSummary {
+        val latest = (latestEvent as? AsyncData.Success)?.data ?: return this
+        val profile = (latest.content as? MessageContent)?.perMessageProfile ?: return this
+        val isBridgedOwn = bridgePosts.isBridgedOwn(room, latest.eventOrTransactionId.eventId, latest.senderId, profile.id)
+        return copy(
+            latestEvent = AsyncData.Success(
+                latest.copy(
+                    senderId = if (isBridgedOwn) matrixClient.sessionId else latest.senderId,
+                    senderProfile = latest.senderProfile.withPerMessageProfile(profile),
+                )
+            )
         )
     }
 

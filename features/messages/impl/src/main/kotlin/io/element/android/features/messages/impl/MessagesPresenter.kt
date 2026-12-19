@@ -157,6 +157,7 @@ class MessagesPresenter(
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
+    private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts, // Haven
         fun create(
             navigator: MessagesNavigator,
             composerPresenter: Presenter<MessageComposerState>,
@@ -495,6 +496,12 @@ class MessagesPresenter(
     }
 
     private suspend fun handleRemoveCaption(targetEvent: TimelineItem.Event) {
+        // Haven: a reply a bridge sent for the user is edited through the bridge
+        val bridgedEventId = targetEvent.eventId?.takeIf { targetEvent.isBridgedOwn }
+        if (bridgedEventId != null) {
+            bridgePosts.edit(room, bridgedEventId, body = "", formattedBody = null).onFailure(::onBridgeFailure)
+            return
+        }
         timelineController.invokeOnCurrentTimeline {
             editCaption(
                 eventOrTransactionId = targetEvent.eventOrTransactionId,
@@ -588,10 +595,21 @@ class MessagesPresenter(
     }
 
     private suspend fun redact(eventOrTransactionId: EventOrTransactionId, reason: String?) {
+        // Haven: a reply a bridge sent for the user is deleted through the bridge (on its network too)
+        val eventId = eventOrTransactionId.eventId
+        if (eventId != null && bridgePosts.isKnownBridgedOwn(eventId)) {
+            bridgePosts.delete(room, eventId).onFailure(::onBridgeFailure)
+            return
+        }
         timelineController.invokeOnCurrentTimeline {
             redactEvent(eventOrTransactionId = eventOrTransactionId, reason = reason)
                 .onFailure { Timber.e(it) }
         }
+    }
+
+    private fun onBridgeFailure(cause: Throwable) {
+        Timber.e(cause, "The bridge couldn't change a reply it sent for the user")
+        snackbarDispatcher.post(SnackbarMessage(CommonStrings.common_error))
     }
 
     private fun handleActionEdit(

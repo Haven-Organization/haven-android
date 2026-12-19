@@ -1693,5 +1693,9 @@ private fun createActionListPresenter(
         featureFlagService = featureFlagService,
         getRecentEmojis = recentEmojis,
         emojiSkinTones = { emojis, _ -> emojis },
+        bridgePosts = io.element.android.features.messages.impl.haven.HavenBridgePosts(
+            io.element.android.libraries.matrix.test.FakeMatrixClient(),
+            okhttp3.OkHttpClient(),
+        ),
     )
 }

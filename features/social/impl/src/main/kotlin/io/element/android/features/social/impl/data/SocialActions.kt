@@ -47,6 +47,8 @@ class SocialActions(
     private val mediaSenderFactory: MediaSenderRoomTimelineFactory,
     private val mediaOptimizationConfigProviderFactory: MediaOptimizationConfigProviderFactory,
     private val socialSettings: SocialSettings,
+    // Haven: replies a bridge sent for the user are edited and deleted through the bridge
+    private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts,
     @SessionCoroutineScope private val sessionScope: CoroutineScope,
 ) {
     /** Haven Desktop's "Cross-post replies to your profile" setting (on by default), shared with it ([SocialSettings]). */
@@ -224,6 +226,11 @@ class SocialActions(
      */
     suspend fun editPost(post: FeedPost, text: String, html: String? = null): Result<Unit> = runCatching {
         val eventId = post.eventId ?: throw SocialActionException("This post isn't sent yet")
+        if (post.isBridgedOwn) {
+            // Its bridge edits it, there and on its network
+            bridgePosts.edit(post.roomId, eventId, PostFallback.jsTrim(text), html).getOrThrow()
+            return@runCatching
+        }
         val room = timelineStore.joinedRoom(post.roomId) ?: throw followRequired(post)
         val original = post.contentJson?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject().put("msgtype", "m.text")
         // As Haven Desktop's buildEditedContent: the text is rebuilt (a media post keeps its file, its name the body
@@ -310,7 +317,10 @@ class SocialActions(
 
     suspend fun delete(post: FeedPost): Result<Unit> = runCatching {
         val eventId = post.eventId
-        if (eventId != null) {
+        if (eventId != null && post.isBridgedOwn) {
+            // Its bridge deletes it, on its network and in Matrix
+            bridgePosts.delete(post.roomId, eventId).getOrThrow()
+        } else if (eventId != null) {
             if (timelineStore.joinedRoom(post.roomId) == null) throw SocialActionException("Not a member of this room")
             http.redact(post.roomId.value, eventId.value).getOrThrow()
         } else {

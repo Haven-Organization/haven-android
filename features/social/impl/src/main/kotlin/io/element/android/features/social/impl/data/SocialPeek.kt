@@ -31,6 +31,8 @@ data class PeekedPage(val posts: List<FeedPost>, val nextToken: String?)
 class SocialPeek(
     private val matrixClient: MatrixClient,
     private val httpApi: SocialHttpApi,
+    // Haven: replies a bridge sent for the user, shown as theirs
+    private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts,
 ) {
     private val profiles = mutableMapOf<String, Pair<String?, String?>>()
     private val profilesMutex = Mutex()
@@ -65,7 +67,9 @@ class SocialPeek(
             PeekedPage(posts, page.optString("end").takeIf { it.isNotEmpty() && (chunk?.length() ?: 0) > 0 })
         }
 
-    private suspend fun toFeedPost(roomId: RoomId, event: JSONObject): FeedPost? {
+    private suspend fun toFeedPost(roomId: RoomId, event: JSONObject): FeedPost? = readFeedPost(roomId, event)?.withBridgedOwn(bridgePosts)
+
+    private suspend fun readFeedPost(roomId: RoomId, event: JSONObject): FeedPost? {
         if (event.optJSONObject("unsigned")?.has("redacted_because") == true) return null
         val post = SocialPostParser.parse(event.toString()) ?: return null
         val sender = event.optString("sender").takeIf { it.startsWith("@") } ?: return null

@@ -56,6 +56,7 @@ import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.core.mimetype.MimeTypes
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarMessage
+import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.emoji.api.picker.EmojiPickerPresenter
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
@@ -169,6 +170,7 @@ class MessageComposerPresenter(
     private val imagePackService: ImagePackService,
     private val havenMarkdown: HavenMarkdown,
     private val scPreferencesStore: ScPreferencesStore,
+    private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts, // Haven
 ) : Presenter<MessageComposerState> {
     @AssistedFactory
     interface Factory {
@@ -695,6 +697,19 @@ class MessageComposerPresenter(
         // Reset composer right away
         resetComposer(markdownTextEditorState, richTextEditorState, fromEdit = capturedMode is MessageComposerMode.Edit)
         preparingSend = null
+        // Haven: a reply a bridge sent for the user is edited through the bridge (its words, or a media post's caption)
+        val bridgedEditId = when (capturedMode) {
+            is MessageComposerMode.Edit -> capturedMode.eventOrTransactionId.eventId
+            is MessageComposerMode.EditCaption -> capturedMode.eventOrTransactionId.eventId
+            else -> null
+        }?.takeIf(bridgePosts::isKnownBridgedOwn)
+        if (bridgedEditId != null) {
+            bridgePosts.edit(room, bridgedEditId, message.markdown, message.html).onFailure { cause ->
+                Timber.e(cause, "The bridge couldn't edit a reply it sent for the user")
+                snackbarDispatcher.post(SnackbarMessage(CommonStrings.common_error))
+            }
+            return@launch
+        }
         when (capturedMode) {
             is MessageComposerMode.Attachment,
             is MessageComposerMode.Normal -> timelineController.invokeOnCurrentTimeline {

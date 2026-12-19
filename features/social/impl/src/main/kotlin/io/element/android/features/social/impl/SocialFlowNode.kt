@@ -260,7 +260,14 @@ class SocialFlowNode(
                 is io.element.android.features.social.impl.ui.ComposeMode.Edit -> {
                     val eventId = mode.post.eventId ?: return
                     deps.timelineStore.rememberOpenedPost(mode.post)
-                    NavTarget.Compose(ComposeKind.Edit, mode.post.roomId, mode.post.roomId, eventId.value, initialText = mode.post.post.content.body)
+                    // Haven: a reply a bridge sent for the user is often in a room they haven't joined, and is edited
+                    // through the bridge: the composer opens in their profile instead
+                    val composerRoomId = if (mode.post.isBridgedOwn) {
+                        (deps.repository.ownProfile.value as? io.element.android.features.social.impl.data.OwnProfileState.Linked)?.link?.roomId
+                    } else {
+                        null
+                    } ?: mode.post.roomId
+                    NavTarget.Compose(ComposeKind.Edit, composerRoomId, mode.post.roomId, eventId.value, initialText = mode.post.post.content.body)
                 }
             }
             backstack.push(target)

@@ -86,6 +86,7 @@ class DefaultActionListPresenter(
     private val featureFlagService: FeatureFlagService,
     private val getRecentEmojis: GetRecentEmojis,
     private val emojiSkinTones: EmojiSkinTones,
+    private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts, // Haven
 ) : ActionListPresenter {
     @AssistedFactory
     @ContributesBinding(RoomScope::class)
@@ -188,6 +189,28 @@ class DefaultActionListPresenter(
         } else {
             target.value = ActionListState.Target.None
         }
+        // Haven: a reply a bridge sent for the user can be edited through the bridge, when it says so: Edit is added once
+        // it has answered
+        val bridgedEventId = timelineItem.eventId?.takeIf { timelineItem.isBridgedOwn }
+        if (bridgedEventId != null) {
+            launch {
+                val editable = bridgePosts.own(room, bridgedEventId)
+                    .onFailure { Timber.w(it, "Couldn't ask the bridge about $bridgedEventId") }
+                    .getOrNull()?.editable == true
+                val shown = target.value as? ActionListState.Target.Success
+                if (editable && shown?.event?.eventId == bridgedEventId) {
+                    val withEdit = buildActions(
+                        timelineItem = timelineItem,
+                        usersEventPermissions = usersEventPermissions,
+                        isDeveloperModeEnabled = isDeveloperModeEnabled,
+                        isEventPinned = pinnedEventIds.contains(timelineItem.eventId),
+                        isThreadsEnabled = isThreadsEnabled,
+                        isBridgeEditable = true,
+                    )
+                    target.value = shown.copy(actions = withEdit.toImmutableList())
+                }
+            }
+        }
     }
 
     private fun buildActions(
@@ -196,8 +219,12 @@ class DefaultActionListPresenter(
         isDeveloperModeEnabled: Boolean,
         isEventPinned: Boolean,
         isThreadsEnabled: Boolean,
+        // Haven: a reply a bridge sent for the user, which its bridge says can be edited
+        isBridgeEditable: Boolean = false,
     ): List<TimelineItemAction> {
-        val canRedact = timelineItem.isMine && usersEventPermissions.canRedactOwn || !timelineItem.isMine && usersEventPermissions.canRedactOther
+        // Haven: a reply a bridge sent for the user is deleted through the bridge
+        val canRedact = timelineItem.isBridgedOwn ||
+            timelineItem.isMine && usersEventPermissions.canRedactOwn || !timelineItem.isMine && usersEventPermissions.canRedactOther
         val actions = buildSet {
             if (timelineItem.canBeRepliedTo && usersEventPermissions.canSendMessage) {
                 if (isThreadsEnabled && timelineMode !is Timeline.Mode.Thread && timelineItem.isRemote) {
@@ -217,7 +244,7 @@ class DefaultActionListPresenter(
             if (timelineItem.isRemote && timelineItem.content.canBeForwarded()) {
                 add(TimelineItemAction.Forward)
             }
-            if (timelineItem.isEditable && usersEventPermissions.canSendMessage) {
+            if ((timelineItem.isEditable || isBridgeEditable) && usersEventPermissions.canSendMessage) {
                 if (timelineItem.content is TimelineItemEventContentWithAttachment ||
                     timelineItem.content is TimelineItemGalleryContent ||
                     timelineItem.content is TimelineItemAttachmentsContent) {
@@ -235,7 +262,7 @@ class DefaultActionListPresenter(
                     add(TimelineItemAction.Edit)
                 }
             }
-            if (canRedact && timelineItem.content is TimelineItemPollContent && !timelineItem.content.isEnded) {
+            if (canRedact && !timelineItem.isBridgedOwn && timelineItem.content is TimelineItemPollContent && !timelineItem.content.isEnded) {
                 add(TimelineItemAction.EndPoll)
             }
             val canPinUnpin = usersEventPermissions.canPinUnpin && timelineItem.isRemote

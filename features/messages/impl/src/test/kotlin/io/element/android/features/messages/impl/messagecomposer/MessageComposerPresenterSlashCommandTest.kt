@@ -336,6 +336,7 @@ class MessageComposerPresenterSlashCommandTest {
         imagePackService = FakeImagePackService(),
         havenMarkdown = { null },
         scPreferencesStore = PreviewScPreferencesStore,
+        bridgePosts = io.element.android.features.messages.impl.haven.HavenBridgePosts(io.element.android.libraries.matrix.test.FakeMatrixClient(), okhttp3.OkHttpClient()),
     ).apply {
         isTesting = true
         showTextFormatting = isRichTextEditorEnabled
