@@ -34,6 +34,7 @@ fun MediaViewerFlickToDismiss(
     modifier: Modifier = Modifier,
     onDragging: () -> Unit = {},
     onResetting: () -> Unit = {},
+    onFlickUp: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val flickState = rememberFlickToDismissState(dismissThresholdRatio = 0.1f, rotateOnDrag = false)
@@ -42,10 +43,13 @@ fun MediaViewerFlickToDismiss(
         flickState = flickState,
         onDismissing = { animationDuration ->
             // Only add the delay if an animation should be played, otherwise `onDismiss` will never be called
+            // Haven: flung up rather than down, when that does something else (a video goes to Picture-in-Picture)
+            val flungUp = flickState.offset.y < 0
             if (context.areAnimationsEnabled()) {
                 delay(animationDuration / 3)
             }
-            onDismiss()
+            val up = onFlickUp
+            if (flungUp && up != null) up() else onDismiss()
         },
         onDragging = onDragging,
         onResetting = onResetting,

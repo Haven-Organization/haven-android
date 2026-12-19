@@ -84,8 +84,8 @@ class MediaViewerDataSource(
 ) {
     private val scope = CoroutineScope(coroutineScope.coroutineContext + dispatcher)
 
-    // Haven: the URLs of the videos being streamed, by source URL
-    private val streamUris: ConcurrentHashMap<String, Uri> = ConcurrentHashMap()
+    // Haven: what ends the streams of the videos being streamed, by source URL
+    private val endStreams: ConcurrentHashMap<String, () -> Unit> = ConcurrentHashMap()
 
     // Haven: the whole files of streamed videos, downloaded when they're shared or saved
     private val streamedFiles: ConcurrentHashMap<String, Deferred<Result<LocalMedia>>> = ConcurrentHashMap()
@@ -113,13 +113,27 @@ class MediaViewerDataSource(
         galleryDataSource.start(coroutineScope)
     }
 
+    /**
+     * Haven: hands [mediaSource]'s media over to a player outside the viewer (Picture-in-Picture or the background audio
+     * player), so it's kept when the viewer goes: its downloaded file isn't deleted and its stream keeps its token. Call
+     * what this returns once that player is done with it.
+     */
+    fun handOver(mediaSource: MediaSource): () -> Unit {
+        val mediaFile = mediaFiles.remove(mediaSource)
+        val endStream = endStreams.remove(mediaSource.safeUrl)
+        return {
+            mediaFile?.close()
+            endStream?.invoke()
+        }
+    }
+
     fun dispose() {
         Timber.d("Disposing MediaViewerDataSource, closing ${mediaFiles.size} media files")
         mediaFiles.values.forEach { it.close() }
         mediaFiles.clear()
         localMediaStates.clear()
-        streamUris.values.forEach { HavenVideoStreams.unregister(it) }
-        streamUris.clear()
+        endStreams.values.forEach { it() }
+        endStreams.clear()
         streamedFiles.values.forEach { it.cancel() }
         streamedFiles.clear()
         cacheCopies.forEach(deleteCachedStreamFile)
@@ -295,15 +309,15 @@ class MediaViewerDataSource(
         val sourceUrl = data.mediaSource.safeUrl
         val credentials = streamCredentials() ?: return null
         val uri = HavenVideoStreams.urlFor(credentials, sourceUrl) ?: return null
-        streamUris[sourceUrl] = uri
-        HavenVideoStreams.register(uri, credentials.accessToken) {
+        val endStream = HavenVideoStreams.register(uri, credentials.accessToken) {
             Timber.d("Streaming failed for ${data.eventId}, downloading it instead")
-            streamUris.remove(sourceUrl)
+            endStreams.remove(sourceUrl)
             scope.launch {
                 localMediaStates[sourceUrl]?.value = AsyncData.Uninitialized
                 loadMedia(data, allowStreaming = false)
             }
         }
+        endStreams.put(sourceUrl, endStream)?.invoke()
         return LocalMedia(uri = uri, info = data.mediaInfo)
     }
 

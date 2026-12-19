@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.mediaviewer.impl.local.player
 
+import android.content.Context
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -35,12 +36,18 @@ fun rememberExoPlayer(forAudioOnly: Boolean): ExoPlayer {
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 ExoPlayer.Builder(context, renderersFactory).build()
             } else {
-                // Haven: videos streamed from the homeserver, see HavenVideoStreams
-                val dataSourceFactory = DefaultDataSource.Factory(context, HavenVideoStreams.dataSourceFactory(context))
-                ExoPlayer.Builder(context)
-                    .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
-                    .build()
+                // Haven: the app's context, as the player can go on to Picture-in-Picture (see HavenViewerVideoPlayers)
+                buildVideoExoPlayer(context.applicationContext)
             }
         }
     }
+}
+
+/** Haven: a player for videos, including those streamed from the homeserver (see [HavenVideoStreams]). */
+@OptIn(UnstableApi::class)
+internal fun buildVideoExoPlayer(context: Context): ExoPlayer {
+    val dataSourceFactory = DefaultDataSource.Factory(context, HavenVideoStreams.dataSourceFactory(context))
+    return ExoPlayer.Builder(context)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+        .build()
 }

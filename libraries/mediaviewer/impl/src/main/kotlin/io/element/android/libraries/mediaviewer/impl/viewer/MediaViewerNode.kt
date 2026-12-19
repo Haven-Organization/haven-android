@@ -8,6 +8,13 @@
 
 package io.element.android.libraries.mediaviewer.impl.viewer
 
+import io.element.android.libraries.deeplink.api.DeepLinkCreator
+import io.element.android.libraries.matrix.api.room.BaseRoom
+import io.element.android.libraries.mediaviewer.api.HavenVideoPip
+import io.element.android.libraries.mediaviewer.impl.pip.HavenBackgroundAudio
+import io.element.android.libraries.mediaviewer.impl.pip.HavenPlaybackPositions
+import io.element.android.libraries.mediaviewer.impl.pip.HavenVideoPipActivity
+import io.element.android.libraries.mediaviewer.impl.pip.HavenViewerVideoPlayers
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -47,6 +54,7 @@ import io.element.android.libraries.mediaviewer.impl.datasource.TimelineMediaGal
 import io.element.android.libraries.mediaviewer.impl.local.player.HavenVideoStreams
 import io.element.android.libraries.mediaviewer.impl.model.hasEvent
 import io.element.android.services.toolbox.api.systemclock.SystemClock
+import kotlinx.coroutines.CompletableDeferred
 
 @ContributesNode(RoomScope::class)
 @AssistedInject
@@ -68,7 +76,9 @@ class MediaViewerNode(
     contentScannerService: ContentScannerService,
     private val contentValidationCache: EventContentValidationCache,
     matrixClient: MatrixClient,
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
+    private val room: BaseRoom,
+    private val deepLinkCreator: DeepLinkCreator,
 ) : Node(buildContext, plugins = plugins),
     MediaViewerNavigator {
     private val callback: MediaViewerEntryPoint.Callback = callback()
@@ -136,32 +146,95 @@ class MediaViewerNode(
         }
     }
 
+    private val dataSource = MediaViewerDataSource(
+        mode = when (inputs) {
+            is MediaViewerEntryPoint.Params.Avatar ->
+                MediaViewerEntryPoint.MediaViewerMode.TimelineImagesAndVideos(Timeline.Mode.Media)
+            is MediaViewerEntryPoint.Params.EventGallery ->
+                MediaViewerEntryPoint.MediaViewerMode.EventGallery
+            is MediaViewerEntryPoint.Params.RoomMedia ->
+                inputs.mode
+        },
+        coroutineScope = lifecycleScope,
+        dispatcher = coroutineDispatchers.computation,
+        galleryDataSource = mediaGallerySource,
+        mediaLoader = mediaLoader,
+        localMediaFactory = localMediaFactory,
+        systemClock = systemClock,
+        pagerKeysHandler = pagerKeysHandler,
+        contentScannerService = contentScannerService,
+        contentValidationCache = contentValidationCache,
+        streamCredentials = { matrixClient.havenRawCredentials().getOrNull() },
+        cachedStreamFile = { uri, filename -> HavenVideoStreams.copyFromCache(context, uri, filename) },
+        deleteCachedStreamFile = HavenVideoStreams::deleteCopy,
+    )
+
     private val presenter = presenterFactory.create(
         inputs = inputs,
         navigator = this,
-        dataSource = MediaViewerDataSource(
-            mode = when (inputs) {
-                is MediaViewerEntryPoint.Params.Avatar ->
-                    MediaViewerEntryPoint.MediaViewerMode.TimelineImagesAndVideos(Timeline.Mode.Media)
-                is MediaViewerEntryPoint.Params.EventGallery ->
-                    MediaViewerEntryPoint.MediaViewerMode.EventGallery
-                is MediaViewerEntryPoint.Params.RoomMedia ->
-                    inputs.mode
-            },
-            coroutineScope = lifecycleScope,
-            dispatcher = coroutineDispatchers.computation,
-            galleryDataSource = mediaGallerySource,
-            mediaLoader = mediaLoader,
-            localMediaFactory = localMediaFactory,
-            systemClock = systemClock,
-            pagerKeysHandler = pagerKeysHandler,
-            contentScannerService = contentScannerService,
-            contentValidationCache = contentValidationCache,
-            streamCredentials = { matrixClient.havenRawCredentials().getOrNull() },
-            cachedStreamFile = { uri, filename -> HavenVideoStreams.copyFromCache(context, uri, filename) },
-            deleteCachedStreamFile = HavenVideoStreams::deleteCopy,
-        )
+        dataSource = dataSource,
     )
+
+    // Haven: back from Picture-in-Picture, where the video got to
+    private val resumePosition = (inputs as? MediaViewerEntryPoint.Params.RoomMedia)?.mediaSource?.safeUrl
+        ?.let { url -> HavenVideoPip.takeResumePosition(url)?.let { url to it } }
+
+    /**
+     * Haven: plays [data]'s video in Picture-in-Picture, from where it's up to, and closes the viewer. With Picture-in-Picture
+     * turned off for the app, the button opens its switch in Android's settings instead; started [automatic]ally (by the
+     * setting), the video just stays in the viewer.
+     */
+    private fun startPictureInPicture(data: MediaViewerPageData.MediaViewerData, automatic: Boolean) {
+        val uri = data.downloadedMedia.value.dataOrNull()?.uri ?: return
+        if (!HavenVideoPipActivity.isAllowed(context)) {
+            if (!automatic) HavenVideoPipActivity.openSettings(context)
+            return
+        }
+        val video = HavenVideoPip.Video(
+            sessionId = sessionId,
+            roomId = room.roomId,
+            eventId = data.eventId,
+            mode = (inputs as? MediaViewerEntryPoint.Params.RoomMedia)?.mode
+                ?: MediaViewerEntryPoint.MediaViewerMode.TimelineImagesAndVideos(Timeline.Mode.Live),
+            mediaInfo = data.mediaInfo,
+            mediaSource = data.mediaSource,
+            thumbnailSource = data.thumbnailSource,
+            blurHash = (inputs as? MediaViewerEntryPoint.Params.RoomMedia)?.takeIf { it.mediaSource == data.mediaSource }?.blurHash,
+        )
+        // The viewer's player itself, still playing, so the video doesn't stop and load again
+        val handoff = HavenViewerVideoPlayers.take(uri)
+        val releaseMedia = dataSource.handOver(data.mediaSource)
+        HavenVideoPipActivity.start(
+            context,
+            HavenVideoPipActivity.Session(
+                video = video,
+                media = CompletableDeferred(uri),
+                positionMs = HavenPlaybackPositions[uri],
+                aspectRatio = handoff?.player?.videoSize?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toFloat() / it.height },
+                openRoom = HavenVideoPipActivity.openRoomIntent(context, deepLinkCreator, sessionId, room.roomId),
+                release = {
+                    releaseMedia()
+                    handoff?.release?.invoke()
+                },
+                player = handoff?.player,
+            ),
+        )
+        callback.onDone()
+    }
+
+    /** Haven: hands [data]'s audio over to the background player, from where it's up to, and closes the viewer. */
+    private fun playInBackground(data: MediaViewerPageData.MediaViewerData) {
+        val uri = data.downloadedMedia.value.dataOrNull()?.uri ?: return
+        HavenBackgroundAudio.play(
+            context = context,
+            uri = uri,
+            title = data.mediaInfo.filename,
+            artist = data.mediaInfo.senderName,
+            positionMs = HavenPlaybackPositions[uri],
+            release = dataSource.handOver(data.mediaSource),
+        )
+        callback.onDone()
+    }
 
     @Composable
     override fun View(modifier: Modifier) {
@@ -181,6 +254,9 @@ class MediaViewerNode(
                 modifier = modifier,
                 audioFocus = audioFocus,
                 onBackClick = callback::onDone,
+                onPictureInPicture = ::startPictureInPicture.takeIf { HavenVideoPipActivity.isSupported(context) && inputs !is MediaViewerEntryPoint.Params.Avatar },
+                resumePosition = resumePosition,
+                onPlayInBackground = ::playInBackground,
             )
         }
     }

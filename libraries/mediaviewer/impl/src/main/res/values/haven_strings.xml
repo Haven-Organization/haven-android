@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="haven_media_viewer_picture_in_picture">Picture-in-Picture</string>
+    <string name="haven_media_viewer_play_in_background">Play in background</string>
+</resources>

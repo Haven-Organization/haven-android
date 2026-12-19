@@ -46,6 +46,11 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import chat.schildi.lib.preferences.ScPrefs
+import chat.schildi.lib.preferences.value
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -57,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onVisibilityChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalUriHandler
@@ -79,6 +85,7 @@ import io.element.android.libraries.androidutils.text.safeLinkify
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.audio.api.AudioFocus
 import io.element.android.libraries.core.extensions.runCatchingExceptions
+import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeAudio
 import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeVideo
 import io.element.android.libraries.designsystem.atomic.molecules.IconTitleSubtitleMolecule
 import io.element.android.libraries.designsystem.components.BigIcon
@@ -112,6 +119,8 @@ import io.element.android.libraries.mediaviewer.impl.local.LocalMediaView
 import io.element.android.libraries.mediaviewer.impl.local.PlayableState
 import io.element.android.libraries.mediaviewer.impl.local.player.HavenVideoStreams
 import io.element.android.libraries.mediaviewer.impl.local.rememberLocalMediaViewState
+import io.element.android.libraries.mediaviewer.impl.pip.HavenPipPlayerHandoff
+import io.element.android.libraries.mediaviewer.impl.pip.HavenVideoPipActivity
 import io.element.android.libraries.mediaviewer.impl.util.bgCanvasWithTransparency
 import io.element.android.libraries.textcomposer.ElementRichTextEditorStyle
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -134,6 +143,9 @@ fun MediaViewerView(
     onBackClick: () -> Unit,
     audioFocus: AudioFocus?,
     modifier: Modifier = Modifier,
+    onPictureInPicture: ((data: MediaViewerPageData.MediaViewerData, automatic: Boolean) -> Unit)? = null,
+    resumePosition: Pair<String, Long>? = null,
+    onPlayInBackground: ((MediaViewerPageData.MediaViewerData) -> Unit)? = null,
 ) {
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
     var showOverlay by remember { mutableStateOf(true) }
@@ -142,6 +154,20 @@ fun MediaViewerView(
     val defaultBottomPaddingInPixels = if (LocalInspectionMode.current && !hasCompactHeightWindowSize()) 303 else 0
 
     BackHandler { onBackClick() }
+    val context = LocalContext.current
+    // Haven: the setting to start videos in Picture-in-Picture, for the video that was tapped (not one swiped to, and not
+    // one coming back from Picture-in-Picture)
+    val autoPictureInPicture = ScPrefs.HAVEN_VIDEO_AUTO_PIP.value() && onPictureInPicture != null && resumePosition == null
+    var autoPictureInPictureDone by rememberSaveable { mutableStateOf(false) }
+    val currentVideoReady = (currentData as? MediaViewerPageData.MediaViewerData)
+        ?.takeIf { it.mediaInfo.mimeType.isMimeTypeVideo() && it.downloadedMedia.value.dataOrNull() != null }
+    LaunchedEffect(currentVideoReady, autoPictureInPicture) {
+        if (autoPictureInPicture && !autoPictureInPictureDone && currentVideoReady != null &&
+            currentVideoReady.eventId == state.initiallySelectedEventId) {
+            autoPictureInPictureDone = true
+            onPictureInPicture?.invoke(currentVideoReady, true)
+        }
+    }
     Scaffold(
         modifier,
         containerColor = Color.Transparent,
@@ -166,6 +192,12 @@ fun MediaViewerView(
                             onInfoClick = {
                                 state.eventSink(MediaViewerEvent.OpenInfo(currentData))
                             },
+                            onPictureInPictureClick = onPictureInPicture
+                                ?.takeIf { currentVideoReady != null }
+                                ?.let { { it(currentData, false) } },
+                            onPlayInBackgroundClick = onPlayInBackground
+                                ?.takeIf { currentData.mediaInfo.mimeType.isMimeTypeAudio() && currentData.downloadedMedia.value.dataOrNull() != null }
+                                ?.let { { it(currentData) } },
                         )
                     }
                     null,
@@ -288,6 +320,19 @@ fun MediaViewerView(
                             },
                             audioFocus = audioFocus,
                             isUserSelected = (state.listData[page] as? MediaViewerPageData.MediaViewerData)?.eventId == state.initiallySelectedEventId,
+                            startPositionMs = resumePosition?.takeIf { it.first == dataForPage.mediaSource.safeUrl }?.second,
+                            // Haven: swiping a video up sends it to Picture-in-Picture; when it can't go there, the viewer just closes
+                            onSwipeUp = onPictureInPicture
+                                ?.takeIf { dataForPage.mediaInfo.mimeType.isMimeTypeVideo() }
+                                ?.let { pictureInPicture ->
+                                    {
+                                        if (dataForPage.downloadedMedia.value.dataOrNull() != null && HavenVideoPipActivity.isAllowed(context)) {
+                                            pictureInPicture(dataForPage, false)
+                                        } else {
+                                            onBackClick()
+                                        }
+                                    }
+                                },
                         )
                         // Bottom bar
                         AnimatedVisibility(
@@ -384,9 +429,15 @@ private fun MediaViewerPage(
     onShowOverlayChange: (Boolean) -> Unit,
     audioFocus: AudioFocus?,
     modifier: Modifier = Modifier,
+    startPositionMs: Long? = null,
+    onSwipeUp: (() -> Unit)? = null,
 ) {
     val currentShowOverlay by rememberUpdatedState(showOverlay)
     val currentOnShowOverlayChange by rememberUpdatedState(onShowOverlayChange)
+    // Haven: back from Picture-in-Picture, its player carries on playing here
+    val pipHandoff = remember(data.mediaSource.safeUrl) {
+        if (startPositionMs != null) HavenPipPlayerHandoff.take(data.mediaSource.safeUrl) else null
+    }
 
     MediaViewerFlickToDismiss(
         onDismiss = onDismiss,
@@ -396,6 +447,7 @@ private fun MediaViewerPage(
         onResetting = {
             currentOnShowOverlayChange(true)
         },
+        onFlickUp = onSwipeUp,
         modifier = modifier,
     ) {
         val downloadedMedia by data.downloadedMedia
@@ -472,6 +524,8 @@ private fun MediaViewerPage(
                         isUserSelected = isUserSelected,
                         audioFocus = audioFocus,
                         forPreview = false,
+                        startPositionMs = startPositionMs,
+                        pipHandoff = pipHandoff,
                     )
                     if (showThumbnail) {
                         ThumbnailView(
@@ -576,6 +630,8 @@ private fun MediaViewerTopBar(
     onShareClick: () -> Unit,
     onSaveClick: () -> Unit,
     onInfoClick: () -> Unit,
+    onPictureInPictureClick: (() -> Unit)? = null,
+    onPlayInBackgroundClick: (() -> Unit)? = null,
 ) {
     val senderName = data.mediaInfo.senderName
     val dateSent = data.mediaInfo.dateSent
@@ -617,6 +673,24 @@ private fun MediaViewerTopBar(
         ),
         navigationIcon = { BackButton(onClick = onBackClick) },
         actions = {
+            // Haven: plays the video in a floating window, so the app can be used while it plays
+            if (onPictureInPictureClick != null) {
+                IconButton(onClick = onPictureInPictureClick) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.haven_ic_picture_in_picture),
+                        contentDescription = stringResource(R.string.haven_media_viewer_picture_in_picture),
+                    )
+                }
+            }
+            // Haven: hands the audio over to a background player, with a media notification, so it plays on elsewhere
+            if (onPlayInBackgroundClick != null) {
+                IconButton(onClick = onPlayInBackgroundClick) {
+                    Icon(
+                        imageVector = CompoundIcons.HeadphonesSolid(),
+                        contentDescription = stringResource(R.string.haven_media_viewer_play_in_background),
+                    )
+                }
+            }
             IconButton(
                 onClick = onShareClick,
             ) {

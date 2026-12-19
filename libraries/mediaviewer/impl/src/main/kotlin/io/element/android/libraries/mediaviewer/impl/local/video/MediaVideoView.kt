@@ -38,6 +38,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Player.STATE_ENDED
+import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Player.STATE_READY
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -63,6 +65,9 @@ import io.element.android.libraries.mediaviewer.impl.local.player.rememberExoPla
 import io.element.android.libraries.mediaviewer.impl.local.player.seekToEnsurePlaying
 import io.element.android.libraries.mediaviewer.impl.local.player.togglePlay
 import io.element.android.libraries.mediaviewer.impl.local.rememberLocalMediaViewState
+import io.element.android.libraries.mediaviewer.impl.pip.HavenPipPlayerHandoff
+import io.element.android.libraries.mediaviewer.impl.pip.HavenPlaybackPositions
+import io.element.android.libraries.mediaviewer.impl.pip.HavenViewerVideoPlayers
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.libraries.ui.utils.a11y.isTalkbackActive
 import kotlinx.coroutines.delay
@@ -81,8 +86,11 @@ fun MediaVideoView(
     audioFocus: AudioFocus?,
     forPreview: Boolean,
     modifier: Modifier = Modifier,
+    startPositionMs: Long? = null,
+    pipHandoff: HavenPipPlayerHandoff.Handoff? = null,
 ) {
-    val exoPlayer = rememberExoPlayer(forAudioOnly = false)
+    // Haven: back from Picture-in-Picture, its player is used as it is, still playing
+    val exoPlayer = pipHandoff?.player ?: rememberExoPlayer(forAudioOnly = false)
     ExoPlayerMediaVideoView(
         isDisplayed = isDisplayed,
         localMediaViewState = localMediaViewState,
@@ -93,6 +101,8 @@ fun MediaVideoView(
         audioFocus = audioFocus,
         forPreview = forPreview,
         modifier = modifier,
+        startPositionMs = startPositionMs,
+        pipHandoff = pipHandoff,
     )
 }
 
@@ -108,15 +118,23 @@ private fun ExoPlayerMediaVideoView(
     audioFocus: AudioFocus?,
     forPreview: Boolean,
     modifier: Modifier = Modifier,
+    startPositionMs: Long? = null,
+    pipHandoff: HavenPipPlayerHandoff.Handoff? = null,
 ) {
+    val adopted = pipHandoff != null
+    if (adopted) {
+        // Its first frame has long been shown: no thumbnail over it while the viewer's own copy of the media loads
+        localMediaViewState.isReady = true
+    }
     var mediaPlayerControllerState: MediaPlayerControllerState by remember {
         mutableStateOf(
             MediaPlayerControllerState(
                 isVisible = true,
-                isPlaying = false,
-                isReady = false,
-                progressInMillis = 0,
-                durationInMillis = 0,
+                // Haven: a player from Picture-in-Picture is already going
+                isPlaying = adopted && exoPlayer.isPlaying,
+                isReady = adopted && exoPlayer.playbackState == STATE_READY,
+                progressInMillis = if (adopted) exoPlayer.currentPosition.coerceAtLeast(0) else 0,
+                durationInMillis = if (adopted) exoPlayer.duration.coerceAtLeast(0) else 0,
                 canMute = true,
                 isMuted = false,
                 seekingToMillis = null,
@@ -193,6 +211,27 @@ private fun ExoPlayerMediaVideoView(
         }
     }
 
+    // Haven: Picture-in-Picture can take the player away, still playing: it's no longer the viewer's to pause or release then
+    val givenAway = remember { booleanArrayOf(false) }
+    if (localMedia?.uri != null) {
+        DisposableEffect(localMedia.uri) {
+            val uri = localMedia.uri
+            val taker = HavenViewerVideoPlayers.Taker {
+                val state = exoPlayer.playbackState
+                if (givenAway[0] || exoPlayer.isReleased || exoPlayer.currentMediaItem == null || state == STATE_IDLE || state == STATE_ENDED) {
+                    null
+                } else {
+                    givenAway[0] = true
+                    exoPlayer.removeListener(playerListener)
+                    // Back from Picture-in-Picture before: its file or stream goes along too
+                    HavenPipPlayerHandoff.Handoff(exoPlayer, release = { pipHandoff?.release?.invoke() })
+                }
+            }
+            HavenViewerVideoPlayers.register(uri, taker)
+            onDispose { HavenViewerVideoPlayers.unregister(uri, taker) }
+        }
+    }
+
     var autoHideController by remember { mutableIntStateOf(0) }
 
     val isTalkbackActive = isTalkbackActive()
@@ -212,10 +251,13 @@ private fun ExoPlayerMediaVideoView(
         }
     }
 
-    if (localMedia?.uri != null) {
+    if (adopted) {
+        // Haven: it already plays the video, from Picture-in-Picture's copy of it; setting it again would start it over
+    } else if (localMedia?.uri != null) {
         LaunchedEffect(localMedia.uri) {
             val mediaItem = MediaItem.fromUri(localMedia.uri)
-            exoPlayer.setMediaItem(mediaItem)
+            // Haven: back from Picture-in-Picture, where it got to
+            if (startPositionMs != null) exoPlayer.setMediaItem(mediaItem, startPositionMs) else exoPlayer.setMediaItem(mediaItem)
         }
     } else {
         exoPlayer.setMediaItems(emptyList())
@@ -296,6 +338,8 @@ private fun ExoPlayerMediaVideoView(
         if (exoPlayer.isPlaying) {
             while (true) {
                 val position = exoPlayer.currentPosition
+                // Haven: for Picture-in-Picture to carry on from here
+                currentLocalMedia?.uri?.let { HavenPlaybackPositions[it] = position }
                 val seekingTo = mediaPlayerControllerState.seekingToMillis
                 mediaPlayerControllerState = mediaPlayerControllerState.copy(
                     progressInMillis = position,
@@ -306,6 +350,7 @@ private fun ExoPlayerMediaVideoView(
         } else {
             // Ensure we render the final state
             val position = exoPlayer.currentPosition
+            currentLocalMedia?.uri?.let { HavenPlaybackPositions[it] = position }
             val seekingTo = mediaPlayerControllerState.seekingToMillis
             mediaPlayerControllerState = mediaPlayerControllerState.copy(
                 progressInMillis = position,
@@ -316,10 +361,13 @@ private fun ExoPlayerMediaVideoView(
 
     ExoPlayerLifecycleHelper(
         exoPlayer = exoPlayer,
-        autoplay = autoplay,
+        // Haven: one from Picture-in-Picture is played or paused as it was there
+        autoplay = autoplay && !adopted,
         isDisplayed = isDisplayed,
         playerListener = playerListener,
         mediaPlayerControllerState = mediaPlayerControllerState,
+        onReleased = { pipHandoff?.release?.invoke() },
+        isGivenAway = { givenAway[0] },
     )
 }
 
@@ -331,6 +379,8 @@ private fun ExoPlayerLifecycleHelper(
     isDisplayed: Boolean,
     playerListener: Player.Listener,
     mediaPlayerControllerState: MediaPlayerControllerState,
+    onReleased: () -> Unit = {},
+    isGivenAway: () -> Boolean = { false },
 ) {
     // Prepare and release the exoPlayer with the composable lifecycle
     DisposableEffect(Unit) {
@@ -340,15 +390,21 @@ private fun ExoPlayerLifecycleHelper(
 
         onDispose {
             Timber.d("Disposing exoplayer")
+            if (isGivenAway()) {
+                // Haven: Picture-in-Picture plays it now, and lets go of it and its file
+                return@onDispose
+            }
             if (!exoPlayer.isReleased) {
                 exoPlayer.removeListener(playerListener)
                 exoPlayer.release()
             }
+            onReleased()
         }
     }
 
     var needsAutoPlay by remember { mutableStateOf(autoplay) }
     LaunchedEffect(needsAutoPlay, isDisplayed, mediaPlayerControllerState.isReady) {
+        if (isGivenAway()) return@LaunchedEffect
         val isReadyAndNotPlaying = mediaPlayerControllerState.isReady && !mediaPlayerControllerState.isPlaying
         if (needsAutoPlay && isDisplayed && isReadyAndNotPlaying) {
             // When displayed, start autoplaying
@@ -362,7 +418,7 @@ private fun ExoPlayerLifecycleHelper(
 
     // Pause playback when lifecycle is paused
     OnLifecycleEvent { _, event ->
-        if (event == Lifecycle.Event.ON_PAUSE && exoPlayer.isPlaying) {
+        if (event == Lifecycle.Event.ON_PAUSE && exoPlayer.isPlaying && !isGivenAway()) {
             exoPlayer.pause()
         }
     }

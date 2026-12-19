@@ -115,6 +115,7 @@ androidx_media3_common = { module = "androidx.media3:media3-common", version.ref
 androidx_media3_datasource_okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 androidx_media3_database = { module = "androidx.media3:media3-database", version.ref = "media3" }
 androidx_media3_exoplayer_midi = { module = "androidx.media3:media3-exoplayer-midi", version.ref = "media3" }
+androidx_media3_session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 androidx_biometric = "androidx.biometric:biometric-ktx:1.4.0-alpha02"
 
 androidx_activity_activity = { module = "androidx.activity:activity", version.ref = "activity" }

@@ -70,6 +70,7 @@ class DefaultMessagesEntryPointTest {
                 createPollEntryPoint = FakeCreatePollEntryPoint(),
                 elementCallEntryPoint = FakeElementCallEntryPoint(),
                 mediaViewerEntryPoint = FakeMediaViewerEntryPoint(),
+                havenVideoPipLauncher = { _, _ -> false },
                 forwardEntryPoint = FakeForwardEntryPoint(),
                 analyticsService = FakeAnalyticsService(),
                 locationService = FakeLocationService(),

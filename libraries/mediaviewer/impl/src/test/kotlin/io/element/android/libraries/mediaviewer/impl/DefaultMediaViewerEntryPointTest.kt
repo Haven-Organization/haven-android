@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.mediaviewer.impl
 
+import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import android.net.Uri
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import com.bumble.appyx.core.modality.BuildContext
@@ -78,6 +79,8 @@ class DefaultMediaViewerEntryPointTest {
                 contentScannerService = ContentScannerService { _, _ -> },
                 matrixClient = FakeMatrixClient(),
                 context = mockk(),
+                room = FakeBaseRoom(),
+                deepLinkCreator = { _, _, _, _ -> "" },
             )
         }
         val callback = object : MediaViewerEntryPoint.Callback {
@@ -129,6 +132,8 @@ class DefaultMediaViewerEntryPointTest {
                 contentScannerService = ContentScannerService { _, _ -> },
                 matrixClient = FakeMatrixClient(),
                 context = mockk(),
+                room = FakeBaseRoom(),
+                deepLinkCreator = { _, _, _, _ -> "" },
             )
         }
         val callback = object : MediaViewerEntryPoint.Callback {

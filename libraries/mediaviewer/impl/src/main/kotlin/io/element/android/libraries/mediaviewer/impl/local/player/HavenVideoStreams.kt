@@ -29,6 +29,7 @@ import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
  * Haven: videos the media viewer plays straight from the homeserver instead of downloading them whole first.
@@ -50,12 +51,15 @@ internal object HavenVideoStreams {
 
     private class Stream(val accessToken: String, val onFailure: () -> Unit)
 
-    private val streams = ConcurrentHashMap<String, Stream>()
+    // By URL. The same video can be open in the viewer and in Picture-in-Picture at once, each with its own.
+    private val streams = ConcurrentHashMap<String, List<Stream>>()
 
     // Its own client, without the app's logging interceptor, so the access token can't end up in logs. It sends no user agent,
     // for accounts the app and device are hidden for (HavenDeviceInfoPrivacy).
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // The homeserver may have to fetch the whole video from another server before it sends any of it
+            .readTimeout(60, TimeUnit.SECONDS)
             .addNetworkInterceptor { chain -> chain.proceed(chain.request().newBuilder().removeHeader("User-Agent").build()) }
             .build()
     }
@@ -142,18 +146,22 @@ internal object HavenVideoStreams {
             .build()
     }
 
-    fun register(uri: Uri, accessToken: String, onFailure: () -> Unit) {
-        streams[uri.toString()] = Stream(accessToken, onFailure)
-    }
-
-    fun unregister(uri: Uri) {
-        streams.remove(uri.toString())
+    /**
+     * Lets [uri] be streamed with [accessToken], until what this returns is called. [onFailure] is called if the server
+     * can't stream it.
+     */
+    fun register(uri: Uri, accessToken: String, onFailure: () -> Unit): () -> Unit {
+        val stream = Stream(accessToken, onFailure)
+        streams.compute(uri.toString()) { _, current -> current.orEmpty() + stream }
+        return {
+            streams.computeIfPresent(uri.toString()) { _, current -> current.filter { it !== stream }.ifEmpty { null } }
+        }
     }
 
     fun isStream(uri: Uri?): Boolean = uri != null && streams.containsKey(uri.toString())
 
     fun authorizationHeaders(uri: Uri): Map<String, String> {
-        val stream = streams[uri.toString()] ?: return emptyMap()
+        val stream = streams[uri.toString()]?.lastOrNull() ?: return emptyMap()
         return mapOf("Authorization" to "Bearer ${stream.accessToken}")
     }
 
@@ -161,6 +169,6 @@ internal object HavenVideoStreams {
      * The server couldn't stream [uri] (for instance it doesn't have the authenticated media endpoint): download it whole instead.
      */
     fun onPlaybackFailed(uri: Uri) {
-        streams.remove(uri.toString())?.onFailure?.invoke()
+        streams.remove(uri.toString())?.forEach { it.onFailure() }
     }
 }

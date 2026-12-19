@@ -67,6 +67,7 @@ import io.element.android.libraries.designsystem.utils.OnLifecycleEvent
 import io.element.android.libraries.mediaviewer.api.MediaInfo
 import io.element.android.libraries.mediaviewer.api.helper.formatFileExtensionAndSize
 import io.element.android.libraries.mediaviewer.api.local.LocalMedia
+import io.element.android.libraries.mediaviewer.impl.pip.HavenPlaybackPositions
 import io.element.android.libraries.mediaviewer.impl.local.LocalMediaViewState
 import io.element.android.libraries.mediaviewer.impl.local.PlayableState
 import io.element.android.libraries.mediaviewer.impl.local.player.MediaPlayerControllerState
@@ -185,6 +186,8 @@ private fun ExoPlayerMediaAudioView(
         if (exoPlayer.isPlaying) {
             while (true) {
                 val position = exoPlayer.currentPosition
+                // Haven: for playing in the background to carry on from here
+                localMedia?.uri?.let { HavenPlaybackPositions[it] = position }
                 val seekingTo = mediaPlayerControllerState.seekingToMillis
                 mediaPlayerControllerState = mediaPlayerControllerState.copy(
                     progressInMillis = position,
@@ -195,6 +198,7 @@ private fun ExoPlayerMediaAudioView(
         } else {
             // Ensure we render the final state
             val position = exoPlayer.currentPosition
+            localMedia?.uri?.let { HavenPlaybackPositions[it] = position }
             val seekingTo = mediaPlayerControllerState.seekingToMillis
             mediaPlayerControllerState = mediaPlayerControllerState.copy(
                 progressInMillis = position,

@@ -8,5 +8,45 @@
 
     <!-- To be able to install APK from the application -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Haven: audio played in the background (HavenAudioPlaybackService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <application>
+        <!-- Haven: videos in Picture-in-Picture, in their own task so the app can be used while they play -->
+        <activity
+            android:name=".pip.HavenVideoPipActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}.videopip"
+            android:theme="@style/Theme.Haven.VideoPip" />
+        <!-- Haven: the same, for a window that starts in Android's default corner (see HavenVideoPipActivity.Fresh) -->
+        <activity
+            android:name=".pip.HavenVideoPipActivity$Fresh"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:taskAffinity="${applicationId}.videopip"
+            android:theme="@style/Theme.Haven.VideoPip" />
+
+        <!-- Haven: audio played in the background, with a media notification and lock screen controls -->
+        <service
+            android:name=".pip.HavenAudioPlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+    </application>
 
 </manifest>

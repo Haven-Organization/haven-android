@@ -20,6 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.bumble.appyx.core.children.nodeOrNull
 import com.bumble.appyx.core.lifecycle.subscribe
@@ -116,6 +118,8 @@ import io.element.android.libraries.matrix.ui.messages.RoomNamesCache
 import io.element.android.libraries.mediaviewer.api.GalleryInfo
 import io.element.android.libraries.mediaviewer.api.GalleryItemData
 import io.element.android.libraries.mediaviewer.api.MediaInfo
+import io.element.android.libraries.mediaviewer.api.HavenVideoPip
+import io.element.android.libraries.mediaviewer.api.HavenVideoPipLauncher
 import io.element.android.libraries.mediaviewer.api.MediaViewerEntryPoint
 import io.element.android.libraries.textcomposer.mentions.LocalMentionSpanUpdater
 import io.element.android.libraries.textcomposer.mentions.MentionSpanTheme
@@ -142,6 +146,7 @@ class MessagesFlowNode(
     private val createPollEntryPoint: CreatePollEntryPoint,
     private val elementCallEntryPoint: ElementCallEntryPoint,
     private val mediaViewerEntryPoint: MediaViewerEntryPoint,
+    private val havenVideoPipLauncher: HavenVideoPipLauncher,
     private val forwardEntryPoint: ForwardEntryPoint,
     private val analyticsService: AnalyticsService,
     private val locationService: LocationService,
@@ -253,6 +258,29 @@ class MessagesFlowNode(
         setupCacheUpdaters()
 
         pinnedEventsTimelineProvider.launchIn(lifecycleScope)
+        reopenVideosFromPictureInPicture()
+    }
+
+    /** Haven: a video in Picture-in-Picture whose Fullscreen button was tapped opens back up in the viewer here. */
+    private fun reopenVideosFromPictureInPicture() {
+        HavenVideoPip.reopenRequests
+            // Only the room that's showing: one further back, or about to be replaced, would open it out of sight
+            .flowWithLifecycle(lifecycle, Lifecycle.State.STARTED)
+            .onEach {
+                val video = HavenVideoPip.takeReopen(sessionId, room.roomId) ?: return@onEach
+                backstack.push(
+                    NavTarget.MediaViewer(
+                        mode = video.mode,
+                        eventId = video.eventId,
+                        mediaInfo = video.mediaInfo,
+                        mediaSource = video.mediaSource,
+                        thumbnailSource = video.thumbnailSource,
+                        canUseOverlay = false,
+                        blurHash = video.blurHash,
+                    )
+                )
+            }
+            .launchIn(lifecycleScope)
     }
 
     private fun setupCacheUpdaters() {
@@ -802,7 +830,7 @@ class MessagesFlowNode(
                 )
             }
             is TimelineItemVideoContent -> {
-                buildMediaViewerNavTarget(
+                val viewer = buildMediaViewerNavTarget(
                     mode = MediaViewerEntryPoint.MediaViewerMode.TimelineImagesAndVideos(timelineMode),
                     event = event,
                     content = event.content,
@@ -810,6 +838,9 @@ class MessagesFlowNode(
                     thumbnailSource = event.content.thumbnailSource,
                     canUseOverlay = canUseOverlay,
                 )
+                // Haven: with "Play videos in Picture-in-Picture" on, straight to the Picture-in-Picture window
+                if (havenVideoPipLauncher.playIfAutomatic(viewer.toPipVideo(), event.content.aspectRatio)) return true
+                viewer
             }
             // Haven: a game (webxdc, or Flash with Ruffle) plays, rather than opening as a file
             is TimelineItemFileContent if !asFile && event.eventId != null &&
@@ -984,6 +1015,17 @@ class MessagesFlowNode(
         return false
     }
 
+    private fun NavTarget.MediaViewer.toPipVideo() = HavenVideoPip.Video(
+        sessionId = sessionId,
+        roomId = room.roomId,
+        eventId = eventId,
+        mode = mode,
+        mediaInfo = mediaInfo,
+        mediaSource = mediaSource,
+        thumbnailSource = thumbnailSource,
+        blurHash = blurHash,
+    )
+
     private fun buildMediaViewerNavTarget(
         mode: MediaViewerEntryPoint.MediaViewerMode,
         event: TimelineItem.Event,
@@ -991,7 +1033,7 @@ class MessagesFlowNode(
         mediaSource: MediaSource,
         thumbnailSource: MediaSource?,
         canUseOverlay: Boolean,
-    ): NavTarget {
+    ): NavTarget.MediaViewer {
         return NavTarget.MediaViewer(
             mode = mode,
             eventId = event.eventId,
