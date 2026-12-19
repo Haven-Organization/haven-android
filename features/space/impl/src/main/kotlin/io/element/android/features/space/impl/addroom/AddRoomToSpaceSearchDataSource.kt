@@ -19,6 +19,7 @@ import io.element.android.libraries.matrix.api.room.recent.getRecentlyVisitedRoo
 import io.element.android.libraries.matrix.api.roomlist.RoomList
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
 import io.element.android.libraries.matrix.api.roomlist.RoomListService
+import io.element.android.libraries.matrix.api.roomlist.roomSearchFilter
 import io.element.android.libraries.matrix.api.roomlist.updateVisibleRange
 import io.element.android.libraries.matrix.api.spaces.SpaceRoomList
 import io.element.android.libraries.matrix.ui.model.SelectRoomInfo
@@ -44,7 +45,7 @@ private const val MAX_SUGGESTIONS_COUNT = 5
 @AssistedInject
 class AddRoomToSpaceSearchDataSource(
     @Assisted coroutineScope: CoroutineScope,
-    roomListService: RoomListService,
+    private val roomListService: RoomListService,
     spaceRoomList: SpaceRoomList,
     matrixClient: MatrixClient,
     coroutineDispatchers: CoroutineDispatchers,
@@ -114,7 +115,8 @@ class AddRoomToSpaceSearchDataSource(
         val filter = if (searchQuery.isBlank()) {
             RoomListFilter.None
         } else {
-            RoomListFilter.NormalizedMatchRoomName(searchQuery)
+            // Haven: by address too
+            roomListService.roomSearchFilter(searchQuery)
         }
         roomList.updateFilter(filter)
     }

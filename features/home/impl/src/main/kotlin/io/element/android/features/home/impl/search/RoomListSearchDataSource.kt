@@ -19,6 +19,7 @@ import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.matrix.api.roomlist.RoomList
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
 import io.element.android.libraries.matrix.api.roomlist.RoomListService
+import io.element.android.libraries.matrix.api.roomlist.roomSearchFilter
 import io.element.android.libraries.matrix.api.roomlist.updateVisibleRange
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -33,7 +34,7 @@ private const val PAGE_SIZE = 30
 @AssistedInject
 class RoomListSearchDataSource(
     @Assisted coroutineScope: CoroutineScope,
-    roomListService: RoomListService,
+    private val roomListService: RoomListService,
     coroutineDispatchers: CoroutineDispatchers,
     scPreferencesStore: ScPreferencesStore,
     roomSummaryFactory: RoomListRoomSummaryFactory,
@@ -68,10 +69,12 @@ class RoomListSearchDataSource(
         val filter = if (searchQuery.isBlank()) {
             RoomListFilter.None
         } else {
+            // Haven: by address too
+            val searchFilter = roomListService.roomSearchFilter(searchQuery)
             if (additionalFilters != null) {
-                RoomListFilter.all(additionalFilters, RoomListFilter.NormalizedMatchRoomName(searchQuery))
+                RoomListFilter.all(additionalFilters, searchFilter)
             } else {
-                RoomListFilter.NormalizedMatchRoomName(searchQuery)
+                searchFilter
             }
         }
         roomList.updateFilter(filter)

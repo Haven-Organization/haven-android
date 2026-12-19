@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import app.cash.turbine.Event
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.designsystem.theme.components.SearchBarResultState
+import io.element.android.libraries.matrix.api.core.RoomAlias
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -614,6 +615,30 @@ class RoomSelectPresenterTest {
                 emptyList()
             )
             assertThat(awaitItem().resultState).isInstanceOf(SearchBarResultState.NoResultsFound::class.java)
+        }
+    }
+
+    @Test
+    fun `present - searching finds rooms by their addresses`() = runTest {
+        val canonical = aRoomSummary(roomId = A_ROOM_ID, canonicalAlias = RoomAlias("#NoGoPe:example.org"))
+        val alternative = aRoomSummary(roomId = A_ROOM_ID_2, alternativeAliases = listOf(RoomAlias("#nogo-too:example.org")))
+        val roomList = FakeDynamicRoomList(summaries = MutableStateFlow(listOf(canonical, alternative)))
+        val presenter = createRoomSelectPresenter(roomListService = FakeRoomListService(createRoomListLambda = { roomList }))
+        fun expected(query: String, roomIds: List<RoomId>) =
+            RoomListFilter.any(RoomListFilter.NormalizedMatchRoomName(query), RoomListFilter.Identifiers(roomIds))
+        presenter.test {
+            val query = awaitItem().searchQuery
+            query.setTextAndPlaceCursorAtEnd("nogo")
+            consumeItemsUntilPredicate { it.displayedSearchQuery == "nogo" }
+            assertThat(roomList.currentFilter.value).isEqualTo(expected("nogo", listOf(A_ROOM_ID, A_ROOM_ID_2)))
+            query.setTextAndPlaceCursorAtEnd("#nogope:ex")
+            consumeItemsUntilPredicate { it.displayedSearchQuery == "#nogope:ex" }
+            assertThat(roomList.currentFilter.value).isEqualTo(expected("#nogope:ex", listOf(A_ROOM_ID)))
+            // The server alone doesn't match
+            query.setTextAndPlaceCursorAtEnd("example")
+            consumeItemsUntilPredicate { it.displayedSearchQuery == "example" }
+            assertThat(roomList.currentFilter.value).isEqualTo(RoomListFilter.NormalizedMatchRoomName("example"))
+            cancelAndIgnoreRemainingEvents()
         }
     }
 

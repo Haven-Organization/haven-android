@@ -18,6 +18,7 @@ import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.api.room.recent.getRecentlyVisitedRoomInfoFlow
 import io.element.android.libraries.matrix.api.roomlist.RoomList
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
+import io.element.android.libraries.matrix.api.roomlist.roomSearchFilter
 import io.element.android.libraries.matrix.api.roomlist.updateVisibleRange
 import io.element.android.libraries.matrix.ui.model.SelectRoomInfo
 import io.element.android.libraries.matrix.ui.model.toSelectRoomInfo
@@ -66,7 +67,9 @@ class RoomSelectSearchDataSource(
         ): RoomSelectSearchDataSource
     }
 
-    private val roomList = client.roomListService.createRoomList(
+    private val roomListService = client.roomListService
+
+    private val roomList = roomListService.createRoomList(
         pageSize = PAGE_SIZE,
         source = RoomList.Source.All,
         coroutineScope = coroutineScope
@@ -130,7 +133,8 @@ class RoomSelectSearchDataSource(
         val filter = if (searchQuery.isBlank()) {
             RoomListFilter.all()
         } else {
-            RoomListFilter.NormalizedMatchRoomName(searchQuery)
+            // Haven: by address too
+            roomListService.roomSearchFilter(searchQuery)
         }
         roomList.updateFilter(filter)
     }
