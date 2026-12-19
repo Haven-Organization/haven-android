@@ -20,6 +20,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.element.android.features.social.impl.msc.Msc4501
 import io.element.android.features.social.impl.msc.PostFallback
+import io.element.android.features.social.impl.msc.SocialChat
 import io.element.android.features.social.impl.msc.SocialPostParser
 import io.element.android.features.social.impl.msc.SocialContentBuilder
 import io.element.android.libraries.di.SessionScope
@@ -270,6 +271,11 @@ class SocialActions(
             .put("m.mentions", JSONObject())
             .put("m.new_content", newContent)
             .put("m.relates_to", JSONObject().put("rel_type", "m.replace").put("event_id", eventId.value))
+        // As Desktop's edits: a message marked as chat keeps the mark, in its new content and on the edit (for bridges)
+        if (SocialChat.isChatMarked(original)) {
+            newContent.put(SocialChat.CHAT_KEY, true)
+            edit.put(SocialChat.CHAT_KEY, true)
+        }
         room.sendRaw(post.post.eventType, edit.toString()).getOrThrow()
     }
 

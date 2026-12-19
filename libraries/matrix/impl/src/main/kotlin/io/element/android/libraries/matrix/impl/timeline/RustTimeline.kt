@@ -117,10 +117,10 @@ class RustTimeline(
     }
 
     /**
-     * Haven: an edit of [eventOrTransactionId], sent as raw content so it carries [extraSendContent] in its `m.new_content`
-     * alone (the SDK's edits can't carry it): [change] makes the new content from the message's current one (its latest
-     * edit's, else its own). Null for the SDK to edit it: no extra content to send, a message not sent yet or in a thread
-     * (extra content is never added to a thread's messages), or not one of the [MESSAGE_TYPE]s it can be read from.
+     * Haven: an edit of [eventOrTransactionId], sent as raw content (see [HavenEdits.messageEdit]) when it carries what the
+     * SDK's edits can't: [extraSendContent] and [extraContent]'s fields, or the Social chat mark the message has.
+     * [change] makes the new content from the message's current one (its latest edit's, else its own). Null for the SDK
+     * to edit it: nothing to add, a message not sent yet, or not one of the [MESSAGE_TYPE]s it can be read from.
      */
     private suspend fun havenEditWithExtraContent(
         eventOrTransactionId: EventOrTransactionId,
@@ -128,35 +128,40 @@ class RustTimeline(
         extraContent: String? = null,
         change: (org.json.JSONObject) -> Unit,
     ): Result<Unit>? {
-        val extra = mergedExtraContent(extraContent)?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return null
+        val extra = mergedExtraContent(extraContent)?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
         val eventId = (eventOrTransactionId as? EventOrTransactionId.Event)?.id ?: return null
-        val debugInfo = runCatching {
-            inner.getEventTimelineItemByEventId(eventId.value).use { it.lazyProvider.debugInfo() }
+        val debugInfo = havenDebugInfo(eventId) ?: return null
+        val edit = runCatching {
+            HavenEdits.messageEdit(eventId.value, debugInfo.originalJson, debugInfo.latestEditJson, extra, change)
         }.getOrNull() ?: return null
-        val original = debugInfo.originalJson?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return null
-        if (original.optString("type") != MESSAGE_TYPE) return null
-        val originalContent = original.optJSONObject("content") ?: return null
-        if (originalContent.optJSONObject("m.relates_to")?.optString("rel_type") == "m.thread") return null
         return runCatchingExceptions {
-            val current = debugInfo.latestEditJson
-                ?.let { runCatching { org.json.JSONObject(it).optJSONObject("content")?.optJSONObject("m.new_content") }.getOrNull() }
-                ?: originalContent
-            val newContent = org.json.JSONObject(current.toString())
-            newContent.remove("m.relates_to")
-            newContent.remove("m.new_content")
-            change(newContent)
-            extra.keys().forEach { key -> newContent.put(key, extra.get(key)) }
-            // The fallback for clients without edits: the new text with a "*", mentioning no one anew
-            val edit = org.json.JSONObject(newContent.toString())
-            extra.keys().forEach { key -> edit.remove(key) }
-            edit.put("body", "* " + newContent.optString("body"))
-            newContent.optString("formatted_body").takeIf { it.isNotEmpty() }?.let { edit.put("formatted_body", "* $it") }
-            edit.put("m.mentions", org.json.JSONObject())
-            edit.put("m.new_content", newContent)
-            edit.put("m.relates_to", org.json.JSONObject().put("rel_type", "m.replace").put("event_id", eventId.value))
             joinedRoom.sendRaw(MESSAGE_TYPE, edit.toString()).getOrThrow()
             Unit
         }
+    }
+
+    /** Haven: the debug info (original and latest edit JSON) of a loaded event, or null. */
+    private suspend fun havenDebugInfo(eventId: EventId) = runCatching {
+        inner.getEventTimelineItemByEventId(eventId.value).use { it.lazyProvider.debugInfo() }
+    }.getOrNull()
+
+    /** Haven: a poll's start content, as the SDK sends it. */
+    private fun havenPollContent(question: String, answers: List<String>, maxSelections: Int, pollKind: PollKind): org.json.JSONObject {
+        val answersJson = org.json.JSONArray()
+        answers.forEachIndexed { index, answer ->
+            answersJson.put(org.json.JSONObject().put("id", "${System.currentTimeMillis().toString(36)}-$index").put("org.matrix.msc1767.text", answer))
+        }
+        val fallback = question + answers.mapIndexed { index, answer -> "\n${index + 1}. $answer" }.joinToString("")
+        return org.json.JSONObject()
+            .put(
+                "org.matrix.msc3381.poll.start",
+                org.json.JSONObject()
+                    .put("question", org.json.JSONObject().put("org.matrix.msc1767.text", question))
+                    .put("kind", if (pollKind == PollKind.Undisclosed) "org.matrix.msc3381.poll.undisclosed" else "org.matrix.msc3381.poll.disclosed")
+                    .put("max_selections", maxSelections)
+                    .put("answers", answersJson),
+            )
+            .put("org.matrix.msc1767.text", fallback)
     }
 
     /** Haven: [IntentionalMention]s as an `m.mentions` object. */
@@ -822,21 +827,9 @@ class RustTimeline(
         runCatchingExceptions {
             extraSendContent?.let { extra ->
                 // The SDK's polls can't carry extra content: sent as raw content instead, as the SDK would send it
-                val answersJson = org.json.JSONArray()
-                answers.forEachIndexed { index, answer ->
-                    answersJson.put(org.json.JSONObject().put("id", "${System.currentTimeMillis().toString(36)}-$index").put("org.matrix.msc1767.text", answer))
-                }
-                val fallback = question + answers.mapIndexed { index, answer -> "\n${index + 1}. $answer" }.joinToString("")
-                val content = org.json.JSONObject(extra)
-                    .put(
-                        "org.matrix.msc3381.poll.start",
-                        org.json.JSONObject()
-                            .put("question", org.json.JSONObject().put("org.matrix.msc1767.text", question))
-                            .put("kind", if (pollKind == PollKind.Undisclosed) "org.matrix.msc3381.poll.undisclosed" else "org.matrix.msc3381.poll.disclosed")
-                            .put("max_selections", maxSelections)
-                            .put("answers", answersJson),
-                    )
-                    .put("org.matrix.msc1767.text", fallback)
+                val content = havenPollContent(question, answers, maxSelections, pollKind)
+                val extraJson = org.json.JSONObject(extra)
+                extraJson.keys().forEach { key -> content.put(key, extraJson.get(key)) }
                 joinedRoom.sendRaw("org.matrix.msc3381.poll.start", content.toString()).getOrThrow()
                 return@runCatchingExceptions
             }
@@ -856,6 +849,22 @@ class RustTimeline(
         maxSelections: Int,
         pollKind: PollKind,
     ): Result<Unit> = withContext(dispatcher) {
+        // Haven: a poll marked as Social chat keeps the mark (the SDK's edits can't carry it)
+        havenDebugInfo(pollStartId)?.let { debugInfo ->
+            runCatching {
+                HavenEdits.pollEdit(
+                    eventId = pollStartId.value,
+                    originalJson = debugInfo.originalJson,
+                    latestEditJson = debugInfo.latestEditJson,
+                    pollContent = havenPollContent(question, answers, maxSelections, pollKind),
+                )
+            }.getOrNull()
+        }?.let { (eventType, edit) ->
+            return@withContext runCatchingExceptions {
+                joinedRoom.sendRaw(eventType, edit.toString()).getOrThrow()
+                Unit
+            }
+        }
         runCatchingExceptions {
             val editedContent = EditedContent.PollStart(
                 pollData = PollData(
@@ -995,7 +1004,7 @@ class RustTimeline(
 }
 
 /** Haven: the event type of the messages [RustTimeline] edits raw (see its havenEditWithExtraContent). */
-private const val MESSAGE_TYPE = "m.room.message"
+private const val MESSAGE_TYPE = HavenEdits.MESSAGE_TYPE
 
 /** Haven: the msgtypes a text edit keeps; anything else becomes `m.text`, as the SDK's text edits do. */
 private val TEXT_MSGTYPES = setOf("m.text", "m.notice", "m.emote")
