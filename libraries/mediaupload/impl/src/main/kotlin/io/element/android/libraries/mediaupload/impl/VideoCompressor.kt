@@ -34,7 +34,7 @@ import androidx.media3.transformer.TransformationRequest
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import dev.zacsweers.metro.Inject
-import io.element.android.libraries.androidutils.file.createTmpFile
+import io.element.android.libraries.androidutils.file.TempDirectory
 import io.element.android.libraries.androidutils.file.safeDelete
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.di.annotations.ApplicationContext
@@ -60,7 +60,12 @@ class VideoCompressor(
      * it's quick and keeps the original quality), only without its metadata, such as where it was recorded. Media3 only
      * re-encodes then if the MP4 can't hold a stream's format.
      */
-    fun compress(uri: Uri, videoCompressionPreset: VideoCompressionPreset, transcode: Boolean = true): Flow<VideoTranscodingEvent> = callbackFlow {
+    fun compress(
+        uri: Uri,
+        videoCompressionPreset: VideoCompressionPreset,
+        into: TempDirectory,
+        transcode: Boolean = true,
+    ): Flow<VideoTranscodingEvent> = callbackFlow {
         val metadata = getVideoMetadata(uri)
 
         val videoCompressorConfig = VideoCompressorConfigFactory.create(
@@ -68,7 +73,7 @@ class VideoCompressor(
             preset = videoCompressionPreset,
         )
 
-        val tmpFile = context.createTmpFile(extension = "mp4")
+        val tmpFile = into.newFile(extension = "mp4")
 
         val width = metadata?.width ?: Int.MAX_VALUE
         val height = metadata?.height ?: Int.MAX_VALUE

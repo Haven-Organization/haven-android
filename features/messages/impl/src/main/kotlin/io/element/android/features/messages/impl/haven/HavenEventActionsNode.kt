@@ -33,7 +33,6 @@ import io.element.android.features.forward.api.ForwardEntryPoint
 import io.element.android.features.messages.api.timeline.HtmlConverterProvider
 import io.element.android.features.poll.api.actions.EndPollAction
 import io.element.android.features.messages.impl.R
-import io.element.android.features.messages.impl.UserEventPermissions
 import io.element.android.features.messages.impl.actionlist.ActionListEvent
 import io.element.android.features.messages.impl.actionlist.ActionListPresenter
 import io.element.android.features.messages.impl.actionlist.ActionListView
@@ -47,7 +46,7 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStateContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContent
 import io.element.android.features.messages.impl.timeline.model.event.captionOrNull
-import io.element.android.features.messages.impl.userEventPermissions
+import io.element.android.features.messages.impl.userEventPermissionsAsState
 import io.element.android.libraries.androidutils.clipboard.ClipboardHelper
 import io.element.android.libraries.androidutils.system.openUrlInExternalApp
 import io.element.android.libraries.androidutils.toast.ToastHelper
@@ -64,7 +63,6 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.CreateTimelineParams
 import io.element.android.libraries.matrix.api.room.JoinedRoom
-import io.element.android.libraries.matrix.api.room.powerlevels.permissionsAsState
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.TimelineItemDebugInfo
@@ -246,7 +244,7 @@ class HavenEventActionsNode(
     @Composable
     private fun Sheet(modifier: Modifier) {
         val event by event.collectAsState()
-        val permissions by room.permissionsAsState(UserEventPermissions.DEFAULT) { perms -> perms.userEventPermissions() }
+        val permissions by room.userEventPermissionsAsState()
         val state = actionListPresenter.present()
         var shown by remember { mutableStateOf(false) }
         var actionTaken by remember { mutableStateOf(false) }

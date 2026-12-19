@@ -9,6 +9,7 @@
 package io.element.android.libraries.mediaupload.api
 
 import android.net.Uri
+import io.element.android.libraries.androidutils.file.TempDirectory
 
 /**
  * Prepares a media file for upload: resizing, transcoding and stripping metadata that would leak information about the sender.
@@ -16,27 +17,24 @@ import android.net.Uri
 interface MediaPreProcessor {
     /**
      * Given a [uri] and [mimeType], pre-processes the media before it's uploaded, resizing, transcoding, and removing sensitive info from its metadata.
-     * If [deleteOriginal] is `true`, the file reference by the [uri] will be automatically deleted too when this process finishes.
+     *
+     * The source is only read, never deleted: whoever created it owns its lifetime. Everything
+     * produced here is written into [into], and dies when the caller deletes it.
      *
      * @param uri the media to process.
      * @param mimeType the MIME type of that media.
-     * @param deleteOriginal whether to delete the source file once processing is done.
+     * @param into the directory every file produced here is written to; one media per directory.
      * @param mediaOptimizationConfig how aggressively the media should be compressed.
      * @return a [Result] with the [MediaUploadInfo] containing all the info needed to begin the upload.
      */
     suspend fun process(
         uri: Uri,
         mimeType: String,
-        deleteOriginal: Boolean,
+        into: TempDirectory,
         mediaOptimizationConfig: MediaOptimizationConfig,
         // Haven: how far a video's re-encoding has got, from 0 to 1, when it can tell
         onProgress: (Float) -> Unit = {},
     ): Result<MediaUploadInfo>
-
-    /**
-     * Clean up any temporary files or resources used during the media processing.
-     */
-    fun cleanUp()
 
     data class Failure(override val cause: Throwable?) : Exception(cause)
 }

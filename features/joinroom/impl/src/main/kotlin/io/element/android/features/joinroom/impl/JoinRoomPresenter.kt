@@ -9,6 +9,7 @@
 package io.element.android.features.joinroom.impl
 
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -97,7 +98,7 @@ class JoinRoomPresenter(
         val knockAction: MutableState<AsyncAction<Unit>> = remember { mutableStateOf(AsyncAction.Uninitialized) }
         val cancelKnockAction: MutableState<AsyncAction<Unit>> = remember { mutableStateOf(AsyncAction.Uninitialized) }
         val forgetRoomAction: MutableState<AsyncAction<Unit>> = remember { mutableStateOf(AsyncAction.Uninitialized) }
-        var knockMessage by rememberSaveable { mutableStateOf("") }
+        val knockMessage = rememberTextFieldState()
         // Haven: profile/group wording, and auto-accepting the invite a follow request leads to (like Haven Desktop)
         val havenSocialKind by produceState<HavenSocialKind?>(null) {
             val type = matrixClient.getRoomPreview(roomIdOrAlias, serverNames).getOrNull()?.let { preview ->
@@ -163,7 +164,11 @@ class JoinRoomPresenter(
         fun handleEvent(event: JoinRoomEvent) {
             when (event) {
                 JoinRoomEvent.JoinRoom -> coroutineScope.joinRoom(joinAction)
-                is JoinRoomEvent.KnockRoom -> coroutineScope.knockRoom(knockAction, knockMessage)
+                is JoinRoomEvent.KnockRoom -> coroutineScope.knockRoom(
+                    knockAction = knockAction,
+                    // The view already limits the input, but ensure the limit is also applied here.
+                    message = knockMessage.text.toString().take(MAX_KNOCK_MESSAGE_LENGTH),
+                )
                 is JoinRoomEvent.AcceptInvite -> {
                     acceptDeclineInviteState.eventSink(
                         AcceptDeclineInviteEvent.AcceptInvite(event.inviteData)
@@ -183,9 +188,6 @@ class JoinRoomPresenter(
                     joinAction.value = AsyncAction.Uninitialized
                     cancelKnockAction.value = AsyncAction.Uninitialized
                     forgetRoomAction.value = AsyncAction.Uninitialized
-                }
-                is JoinRoomEvent.UpdateKnockMessage -> {
-                    knockMessage = event.message.take(MAX_KNOCK_MESSAGE_LENGTH)
                 }
                 JoinRoomEvent.DismissErrorAndHideContent -> {
                     isDismissingContent = true

@@ -71,7 +71,8 @@ internal fun ImageAvatar(
                         contentDescription = contentDescription,
                     )
                 }
-                else -> ThumbnailOrInitialLetterAvatar(
+                AsyncImagePainter.State.Empty,
+                is AsyncImagePainter.State.Loading -> ThumbnailOrInitialLetterAvatar(
                     avatarData = avatarData,
                     thumbnailBytes = thumbnailBytes,
                     avatarShape = avatarShape,

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -201,7 +203,8 @@ private fun ChoiceSheet(prompt: HavenAppPrompts.Prompt.Choose, onAnswer: (Any?) 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RoomSheet(prompt: HavenAppPrompts.Prompt.PickRoom, onAnswer: (AppRoom?) -> Unit) {
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     val found = remember(query, prompt) {
         val wanted = query.trim()
         if (wanted.isEmpty()) prompt.rooms else prompt.rooms.filter { it.name.contains(wanted, ignoreCase = true) }
@@ -214,10 +217,9 @@ private fun RoomSheet(prompt: HavenAppPrompts.Prompt.PickRoom, onAnswer: (AppRoo
             Text(prompt.title, style = ElementTheme.typography.fontHeadingSmMedium, color = ElementTheme.colors.textPrimary)
             Text(prompt.text, style = ElementTheme.typography.fontBodyMdRegular, color = ElementTheme.colors.textSecondary)
             FilledTextField(
-                value = query,
-                onValueChange = { query = it },
+                state = queryState,
                 placeholder = { Text(stringResource(R.string.haven_apps_search_rooms)) },
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (found.isEmpty()) {

@@ -65,6 +65,7 @@ dependencies {
     implementation(projects.libraries.preferences.api)
     // Quote posts with an attachment: media pre-processing and sending.
     implementation(projects.libraries.mediaupload.api)
+    implementation(projects.libraries.androidutils) // Haven: OutgoingFiles, for quote posts' attachments
     implementation(platform(libs.network.okhttp.bom))
     implementation(libs.network.okhttp)
     implementation(libs.coil.compose)

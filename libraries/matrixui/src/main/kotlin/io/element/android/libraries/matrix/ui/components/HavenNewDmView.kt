@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -106,7 +108,8 @@ private fun HavenNewDmContent(
     onDismiss: () -> Unit,
 ) {
     val name = matrixUser.getBestName()
-    var message by rememberSaveable { mutableStateOf(initialDraft) }
+    val messageState = rememberTextFieldState(initialDraft)
+    val message = messageState.text.toString()
     var onlyOwner by rememberSaveable { mutableStateOf(canChooseOnlyOwner && initialOnlyOwner) }
     var encryptedChoice by rememberSaveable { mutableStateOf(initialEncrypted ?: encryptionPolicy.initialValue(initialOnlyOwner)) }
     val lockedEncryption = encryptionPolicy.lockedValue(onlyOwner)
@@ -208,10 +211,9 @@ private fun HavenNewDmContent(
             ) {
                 TextField(
                     modifier = Modifier.weight(1f),
-                    value = message,
-                    onValueChange = { message = it },
+                    state = messageState,
                     placeholder = stringResource(R.string.haven_new_dm_message_placeholder),
-                    maxLines = 6,
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 )
                 IconButton(

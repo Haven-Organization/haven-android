@@ -8,6 +8,7 @@
 
 package io.element.android.features.rageshake.impl.bugreport
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.rageshake.api.reporter.BugReporter
 import io.element.android.features.rageshake.impl.crash.A_CRASH_DATA
@@ -49,6 +50,8 @@ class BugReportPresenterTest {
             assertThat(initialState.hasCrashLogs).isFalse()
             assertThat(initialState.canIncludeLogs).isTrue()
             assertThat(initialState.formState).isEqualTo(BugReportFormState.Default)
+            assertThat(initialState.description.text.toString()).isEmpty()
+            assertThat(initialState.ghIssueNumber.text.toString()).isEmpty()
             assertThat(initialState.sending).isEqualTo(AsyncAction.Uninitialized)
             assertThat(initialState.screenshotUri).isNull()
             assertThat(initialState.sendingProgress).isEqualTo(0f)
@@ -63,10 +66,12 @@ class BugReportPresenterTest {
             // Skip the item emitted before canIncludeLogs is known
             skipItems(1)
             val initialState = awaitItem()
-            initialState.eventSink.invoke(BugReportEvent.SetDescription(A_SHORT_DESCRIPTION))
-            assertThat(awaitItem().submitEnabled).isTrue()
-            initialState.eventSink.invoke(BugReportEvent.SetDescription(A_LONG_DESCRIPTION))
-            assertThat(awaitItem().submitEnabled).isTrue()
+            initialState.description.setTextAndPlaceCursorAtEnd(A_SHORT_DESCRIPTION)
+            assertThat(initialState.description.text.toString()).isEqualTo(A_SHORT_DESCRIPTION)
+            assertThat(initialState.submitEnabled).isTrue()
+            initialState.description.setTextAndPlaceCursorAtEnd(A_LONG_DESCRIPTION)
+            assertThat(initialState.description.text.toString()).isEqualTo(A_LONG_DESCRIPTION)
+            assertThat(initialState.submitEnabled).isTrue()
         }
     }
 
@@ -128,17 +133,28 @@ class BugReportPresenterTest {
     }
 
     @Test
-    fun `present - set GitHub issue number`() = runTest {
+    fun `present - set GitHub issue number allows sending with a short description`() = runTest {
         val presenter = createPresenter()
         presenter.test {
             // Skip the item emitted before canIncludeLogs is known
             skipItems(1)
             val initialState = awaitItem()
-            initialState.eventSink.invoke(BugReportEvent.SetGhIssueNumber(1))
-            assertThat(awaitItem().formState).isEqualTo(BugReportFormState.Default.copy(ghIssueNumber = 1))
-            initialState.eventSink.invoke(BugReportEvent.SetGhIssueNumber(null))
-            assertThat(awaitItem().formState).isEqualTo(BugReportFormState.Default.copy(ghIssueNumber = null))
+            initialState.description.setTextAndPlaceCursorAtEnd(A_SHORT_DESCRIPTION)
+            initialState.ghIssueNumber.setTextAndPlaceCursorAtEnd("1")
+            initialState.eventSink.invoke(BugReportEvent.SendBugReport)
+            assertThat(awaitItem().sending).isEqualTo(AsyncAction.Loading)
+            cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `toGhIssueNumber parses valid GitHub issue numbers only`() {
+        assertThat("".toGhIssueNumber()).isNull()
+        assertThat("abc".toGhIssueNumber()).isNull()
+        assertThat("0".toGhIssueNumber()).isNull()
+        assertThat("1".toGhIssueNumber()).isEqualTo(1)
+        assertThat("99999".toGhIssueNumber()).isEqualTo(99_999)
+        assertThat("100000".toGhIssueNumber()).isNull()
     }
 
     @Test
@@ -168,8 +184,7 @@ class BugReportPresenterTest {
         )
         presenter.test {
             val initialState = awaitItem()
-            initialState.eventSink.invoke(BugReportEvent.SetDescription(A_LONG_DESCRIPTION))
-            skipItems(1)
+            initialState.description.setTextAndPlaceCursorAtEnd(A_LONG_DESCRIPTION)
             initialState.eventSink.invoke(BugReportEvent.SendBugReport)
             skipItems(1)
             val progressState = awaitItem()
@@ -192,8 +207,7 @@ class BugReportPresenterTest {
         )
         presenter.test {
             val initialState = awaitItem()
-            initialState.eventSink.invoke(BugReportEvent.SetDescription(A_LONG_DESCRIPTION))
-            skipItems(1)
+            initialState.description.setTextAndPlaceCursorAtEnd(A_LONG_DESCRIPTION)
             initialState.eventSink.invoke(BugReportEvent.SendBugReport)
             skipItems(1)
             val progressState = awaitItem()
@@ -219,8 +233,7 @@ class BugReportPresenterTest {
             // Skip the item emitted before canIncludeLogs is known
             skipItems(1)
             val initialState = awaitItem()
-            initialState.eventSink.invoke(BugReportEvent.SetDescription(A_SHORT_DESCRIPTION))
-            skipItems(1)
+            initialState.description.setTextAndPlaceCursorAtEnd(A_SHORT_DESCRIPTION)
             initialState.eventSink.invoke(BugReportEvent.SendBugReport)
             val errorState = awaitItem()
             assertThat(errorState.sending).isEqualTo(AsyncAction.Failure(BugReportFormError.DescriptionTooShort))
@@ -240,8 +253,7 @@ class BugReportPresenterTest {
         )
         presenter.test {
             val initialState = awaitItem()
-            initialState.eventSink.invoke(BugReportEvent.SetDescription(A_LONG_DESCRIPTION))
-            skipItems(1)
+            initialState.description.setTextAndPlaceCursorAtEnd(A_LONG_DESCRIPTION)
             initialState.eventSink.invoke(BugReportEvent.SendBugReport)
             skipItems(1)
             val progressState = awaitItem()
@@ -273,8 +285,7 @@ class BugReportPresenterTest {
             val initialState = consumeItemsUntilPredicate { it.hasCrashLogs }.last()
             assertThat(initialState.canIncludeLogs).isFalse()
             assertThat(initialState.formState.sendLogs).isTrue()
-            initialState.eventSink.invoke(BugReportEvent.SetDescription(A_LONG_DESCRIPTION))
-            skipItems(1)
+            initialState.description.setTextAndPlaceCursorAtEnd(A_LONG_DESCRIPTION)
             initialState.eventSink.invoke(BugReportEvent.SendBugReport)
             cancelAndIgnoreRemainingEvents()
         }
@@ -299,8 +310,7 @@ class BugReportPresenterTest {
         )
         presenter.test {
             val initialState = consumeItemsUntilPredicate { it.hasCrashLogs && it.canIncludeLogs }.last()
-            initialState.eventSink.invoke(BugReportEvent.SetDescription(A_LONG_DESCRIPTION))
-            skipItems(1)
+            initialState.description.setTextAndPlaceCursorAtEnd(A_LONG_DESCRIPTION)
             initialState.eventSink.invoke(BugReportEvent.SendBugReport)
             cancelAndIgnoreRemainingEvents()
         }

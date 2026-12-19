@@ -255,7 +255,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             content = createMessageContent(
                 type = TextMessageType(
                     body = "\uD83D\uDE1C",
-                    formatted = FormattedBody(MessageFormat.HTML, "<img src=\"mxc://matrix.org/anImage\" alt=\"\uD83D\uDE1C\" />")
+                    formatted = FormattedBody(MessageFormat.HTML, """<img src="mxc://matrix.org/anImage" alt="😜" />""")
                 )
             ),
             senderId = A_USER_ID,
@@ -338,6 +338,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             // SC: the parsed caption is not under test here
             formattedCaptionSc = (result as TimelineItemVideoContent).formattedCaptionSc,
             htmlCaption = "formatted",
+            captionTree = DocumentNode(persistentListOf()),
             isEdited = true,
             duration = 1.minutes,
             mediaSource = MediaSource(url = "url", json = null),
@@ -589,6 +590,7 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             // SC: the parsed caption is not under test here
             formattedCaptionSc = (result as TimelineItemImageContent).formattedCaptionSc,
             htmlCaption = "formatted",
+            captionTree = DocumentNode(persistentListOf()),
             isEdited = true,
             mediaSource = MediaSource(url = "url", json = null),
             thumbnailSource = MediaSource("url_thumbnail"),

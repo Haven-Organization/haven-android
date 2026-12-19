@@ -74,7 +74,7 @@ class MediaViewerNode(
     private val sessionId: SessionId,
     private val enterpriseService: EnterpriseService,
     contentScannerService: ContentScannerService,
-    private val contentValidationCache: EventContentValidationCache,
+    contentValidationCache: EventContentValidationCache,
     matrixClient: MatrixClient,
     @ApplicationContext private val context: Context,
     private val room: BaseRoom,
@@ -98,7 +98,7 @@ class MediaViewerNode(
 
     private val mediaGallerySource = when (inputs) {
         is MediaViewerEntryPoint.Params.Avatar ->
-            SingleMediaGalleryDataSource.createFrom(inputs, contentValidationCache)
+            SingleMediaGalleryDataSource.createFrom(inputs)
         is MediaViewerEntryPoint.Params.EventGallery ->
             GalleryMediaGalleryDataSource.createFrom(
                 eventId = inputs.eventId,

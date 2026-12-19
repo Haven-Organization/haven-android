@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,11 +59,13 @@ fun CreateSocialRoomScreen(
 ) {
     val isProfile = kind == SocialRoomKind.Profile
     val me by deps.matrixClient.userProfile.collectAsState()
-    var name by remember { mutableStateOf("") }
+    val nameState = rememberTextFieldState()
+    val name = nameState.text.toString()
     LaunchedEffect(me) {
-        if (isProfile && name.isEmpty()) name = me.displayName ?: me.userId.value
+        if (isProfile && nameState.text.isEmpty()) nameState.setTextAndPlaceCursorAtEnd(me.displayName ?: me.userId.value)
     }
-    var topic by remember { mutableStateOf("") }
+    val topicState = rememberTextFieldState()
+    val topic = topicState.text.toString()
     // Haven Desktop defaults: Ask to join, published to the directory, only trusted users post, unencrypted.
     var visibility by remember { mutableStateOf(SocialRoomVisibility.AskToJoin) }
     var publish by remember { mutableStateOf(true) }
@@ -92,17 +97,15 @@ fun CreateSocialRoomScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TextField(
-                value = name,
-                onValueChange = { name = it },
+                state = nameState,
                 label = stringResource(R.string.social_field_name),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.fillMaxWidth(),
             )
             TextField(
-                value = topic,
-                onValueChange = { topic = it },
+                state = topicState,
                 label = stringResource(if (isProfile) R.string.social_field_bio else R.string.social_field_topic),
-                minLines = 2,
+                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 2),
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(

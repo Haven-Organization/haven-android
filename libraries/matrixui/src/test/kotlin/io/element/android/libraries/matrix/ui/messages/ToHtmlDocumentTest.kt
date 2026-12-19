@@ -108,7 +108,7 @@ class ToHtmlDocumentTest : RobolectricTest() {
     fun `toHtmlDocument - keeps a body which only contains an inline image`() {
         val body = FormattedBody(
             format = MessageFormat.HTML,
-            body = "<img data-mx-emoticon src=\"mxc://matrix.org/anImage\" height=\"32\" width=\"32\" alt=\"\uD83D\uDE1C\" />"
+            body = """<img data-mx-emoticon src="mxc://matrix.org/anImage" height="32" width="32" alt="😜" />"""
         )
 
         val document = body.toHtmlDocument(permalinkParser = FakePermalinkParser())
@@ -121,7 +121,7 @@ class ToHtmlDocumentTest : RobolectricTest() {
     fun `toHtmlDocument - returns a Document if some text survives next to unsupported tags`() {
         val body = FormattedBody(
             format = MessageFormat.HTML,
-            body = "Look at this <img src=\"mxc://matrix.org/anImage\" alt=\"cat\" />!"
+            body = """Look at this <img src="mxc://matrix.org/anImage" alt="cat" />!"""
         )
 
         val document = body.toHtmlDocument(permalinkParser = FakePermalinkParser())

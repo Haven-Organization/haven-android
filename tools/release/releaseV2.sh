@@ -12,6 +12,32 @@ printf "\n======================================================================
 printf "|                  Welcome to the release script (V2)!                         |\n"
 printf "================================================================================\n"
 
+# Ensure that the script is started from an up to date develop branch. Running an outdated version of
+# the release scripts is not safe, and the release would be made from an outdated develop branch.
+# Note: pulling develop later would also update this script while it is running, and bash reads the
+# script incrementally, so that must be avoided.
+printf "Checking that the script is up to date...\n"
+if ! git fetch --quiet origin develop main; then
+    printf "Fatal: unable to fetch the branches develop and main from origin.\n"
+    exit 1
+fi
+currentBranch=$(git rev-parse --abbrev-ref HEAD)
+if [[ "${currentBranch}" != "develop" ]]; then
+    printf "Fatal: the release script must be started from the branch develop (current branch: %s). Run 'git checkout develop && git pull', then start the script again.\n" "${currentBranch}"
+    exit 1
+fi
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    printf "Fatal: there are uncommitted changes, they would be included in the release commits. Commit or stash them, then start the script again.\n"
+    git status --short --untracked-files=no
+    exit 1
+fi
+if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/develop)" ]]; then
+    read -r developAhead developBehind <<< "$(git rev-list --left-right --count HEAD...origin/develop)"
+    printf "Fatal: your local branch develop is not up to date with origin/develop (%s commit(s) ahead, %s commit(s) behind). Run 'git pull' and push or drop your local commits, then start the script again.\n" "${developAhead}" "${developBehind}"
+    exit 1
+fi
+printf "The script is up to date.\n\n"
+
 printf "Checking environment...\n"
 envError=0
 
@@ -66,6 +92,31 @@ fi
 # The applicationId of Element X on Google Play.
 gplayPackageName="io.element.android.x"
 
+# A beta release is published on the open testing track of Google Play, and as a pre-release on GitHub.
+# A prod release is published on the production track of Google Play, and as the latest release on GitHub.
+read -r -p "Is this a beta or a prod release (beta/prod) default to beta? " releaseType
+releaseType=${releaseType:-beta}
+case "${releaseType}" in
+  beta)
+    gplayTrack="beta"
+    gplayTrackLabel="open testing"
+    ghReleaseFlags=(--prerelease)
+    ghReleaseLabel="pre-release"
+    printf "This will be a beta release: Google Play open testing track, pre-release on GitHub.\n"
+    ;;
+  prod)
+    gplayTrack="production"
+    gplayTrackLabel="production"
+    ghReleaseFlags=(--latest)
+    ghReleaseLabel="release"
+    printf "This will be a PROD release: Google Play production track, latest release on GitHub.\n"
+    ;;
+  *)
+    printf "Fatal: unknown release type '%s', expected 'beta' or 'prod'.\n" "${releaseType}"
+    exit 1
+    ;;
+esac
+
 # Google Play service account key, to publish the release on Google Play / Not mandatory.
 # See ./tools/release/gplay_release.sh for how to set it up.
 gplayServiceAccountPath="${ELEMENT_X_GPLAY_SERVICE_ACCOUNT_PATH}"
@@ -73,7 +124,7 @@ if [[ -z "${gplayServiceAccountPath}" ]]; then
     printf "Warning: ELEMENT_X_GPLAY_SERVICE_ACCOUNT_PATH is not defined in the environment. You will have to use the GooglePlay console manually.\n"
 else
     printf "Checking access to Google Play for %s...\n" "${gplayPackageName}"
-    ./tools/release/gplay_release.sh check "${gplayPackageName}" || exit 1
+    ./tools/release/gplay_release.sh check "${gplayPackageName}" "${gplayTrack}" || exit 1
 fi
 
 # Abort the script with an error message.
@@ -122,12 +173,12 @@ fi
 printf "OK\n"
 
 printf "\n================================================================================\n"
-printf "Ensuring main and develop branches are up to date...\n"
+printf "Ensuring main branch is up to date...\n"
 
 git checkout main
 git pull
+# develop is not pulled here: it has been checked to be up to date at the beginning of the script.
 git checkout develop
-git pull
 
 printf "\n================================================================================\n"
 # Guessing version to propose a default version
@@ -289,6 +340,13 @@ while [[ $ret -ne 0 ]]; do
 
     ret=$?
   fi
+  if [[ $ret -eq 0 ]]; then
+    gh run download "${runId}" --repo element-hq/element-x-android \
+       --dir "${gplayTargetPath}" \
+       --name elementx-app-gplay-mapping
+
+    ret=$?
+  fi
   if [[ $ret -ne 0 ]]; then
     read -r -p "Error while downloading the artifacts. You may want to fix the issue and retry. Retry (yes/no) default to yes? " doRetry
     doRetry=${doRetry:-yes}
@@ -447,12 +505,12 @@ else
 fi
 
 printf "\n================================================================================\n"
-printf "Create the open testing release on GooglePlay.\n"
+printf "Create the %s release on GooglePlay.\n" "${gplayTrackLabel}"
 
 gplayUploadDone=0
 gplaySentForReview=0
 if [[ -n "${gplayServiceAccountPath}" ]]; then
-  ./tools/release/gplay_release.sh upload "${gplayPackageName}" "${version}" "${versionCode}" "${signedBundlePath}" "${fastlanePathFile}"
+  ./tools/release/gplay_release.sh upload "${gplayPackageName}" "${gplayTrack}" "${version}" "${versionCode}" "${signedBundlePath}" "${fastlanePathFile}"
   case $? in
     0)
       gplayUploadDone=1
@@ -480,7 +538,7 @@ if [[ ${gplayUploadDone} -eq 1 ]]; then
   printf "\nIf managed publishing is enabled, once Google has approved the release, go to \"Publishing overview\" on GooglePlay console and click on \"Publish changes\" to publish it.\n"
   read -r -p "Press enter to continue. "
 else
-  printf "On GooglePlay console, go the the open testing section and click on \"Create new release\" button, then:\n"
+  printf "On GooglePlay console, go the the %s section and click on \"Create new release\" button, then:\n" "${gplayTrackLabel}"
   printf " - upload the file %s.\n" "${signedBundlePath}"
   printf " - copy the release note from the fastlane file %s.\n" "${fastlanePathFile}"
   printf " - download the universal APK, to be able to provide it to the GitHub release: click on the right arrow next to the \"App bundle\", then click on the \"Download\" tab, and download the \"Signed, universal APK\". Save it, without renaming it, to the folder %s. The expected final path is %s\n" "${gplayTargetPath}" "${universalApkPath}"
@@ -492,11 +550,21 @@ else
 fi
 
 printf "\n================================================================================\n"
+printf "Compressing the R8 mapping file...\n"
+
+# The mapping file is required to retrace the obfuscated stack traces (rageshakes, Sentry) of the GPlay build.
+# It is more than 200MB, but compresses well.
+mappingPath="${gplayTargetPath}/mapping.txt"
+compressedMappingPath="${gplayTargetPath}/app-gplay-release-mapping.txt.gz"
+gzip -9 -c "${mappingPath}" > "${compressedMappingPath}" || fail "unable to compress the mapping file ${mappingPath}."
+
+printf "\n================================================================================\n"
 printf "Creating the release on GitHub.\n"
 
 releaseAssets=(
   "${signedBundlePath}"
   "${universalApkPath}"
+  "${compressedMappingPath}"
   "${fdroidTargetPath}/app-fdroid-arm64-v8a-release-signed.apk"
   "${fdroidTargetPath}/app-fdroid-armeabi-v7a-release-signed.apk"
   "${fdroidTargetPath}/app-fdroid-x86-release-signed.apk"
@@ -520,12 +588,12 @@ while [[ ${missingAsset} -ne 0 ]]; do
   fi
 done
 
-printf "Creating the pre-release v%s and uploading the %d files, this can take a while...\n" "${version}" "${#releaseAssets[@]}"
+printf "Creating the %s v%s and uploading the %d files, this can take a while...\n" "${ghReleaseLabel}" "${version}" "${#releaseAssets[@]}"
 gh release create "v${version}" \
    --repo element-hq/element-x-android \
    --title "Element X Android v${version}" \
    --generate-notes \
-   --prerelease \
+   "${ghReleaseFlags[@]}" \
    --verify-tag \
    "${releaseAssets[@]}"
 
@@ -534,7 +602,7 @@ if [[ $? -ne 0 ]]; then
   exit 1
 fi
 
-printf "The pre-release has been created: https://github.com/element-hq/element-x-android/releases/tag/v%s\n" "${version}"
+printf "The %s has been created: https://github.com/element-hq/element-x-android/releases/tag/v%s\n" "${ghReleaseLabel}" "${version}"
 printf "Please check the generated release notes, and optionally reorder items and fix typos.\n"
 read -r -p "Press enter to continue. "
 

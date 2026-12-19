@@ -49,7 +49,7 @@ class EventMessageMapperTest {
     fun `mapMessageType with Text returns TextMessageType`() {
         val result = sut.mapMessageType(
             MessageType.Text(
-                content = TextMessageContent(body = "Hello", formatted = null)
+                content = TextMessageContent(body = "Hello", formatted = null, urlPreviews = null)
             )
         )
         assertThat(result).isEqualTo(TextMessageType(body = "Hello", formatted = null))

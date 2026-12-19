@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -85,16 +87,16 @@ private sealed interface SearchResults<out T> {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SocialSearchPane(deps: SocialDeps, navigator: SocialNavigator) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     var tab by rememberSaveable { mutableStateOf(SearchTab.People) }
     // Built once while Search is open, so typing filters it locally
     val localPeople by produceState<List<MatrixUser>?>(null, deps) { loadLocalPeople(deps) { value = it } }
     Column(Modifier.fillMaxSize()) {
         TextField(
-            value = query,
-            onValueChange = { query = it },
+            state = queryState,
             placeholder = stringResource(R.string.social_search),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             leadingIcon = { Icon(CompoundIcons.Search(), contentDescription = null) },
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )

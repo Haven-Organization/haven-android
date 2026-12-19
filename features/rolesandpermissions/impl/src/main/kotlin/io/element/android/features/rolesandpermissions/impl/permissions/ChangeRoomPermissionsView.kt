@@ -65,7 +65,9 @@ fun ChangeRoomPermissionsView(
                 .padding(padding)
                 .fillMaxSize()
         ) {
-            state.itemsBySection.onEachIndexed { index, (section, items) ->
+            state.itemsBySection.entries.forEachIndexed { index, entry ->
+                val section = entry.key
+                val items = entry.value
                 item {
                     ListSectionHeader(titleForSection(section), hasDivider = index > 0)
                 }

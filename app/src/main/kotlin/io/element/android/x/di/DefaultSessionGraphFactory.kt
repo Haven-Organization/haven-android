@@ -35,9 +35,11 @@ class DefaultSessionGraphFactory(
         entry.graph
     }
 
-    override fun release(client: MatrixClient) = synchronized(shared) {
-        val entry = shared[client] ?: return
-        entry.users--
-        if (entry.users <= 0) shared.remove(client)
+    override fun release(client: MatrixClient) {
+        synchronized(shared) {
+            val entry = shared[client] ?: return
+            entry.users--
+            if (entry.users <= 0) shared.remove(client)
+        }
     }
 }

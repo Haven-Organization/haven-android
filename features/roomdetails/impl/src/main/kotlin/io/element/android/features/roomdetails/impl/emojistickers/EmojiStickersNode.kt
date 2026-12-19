@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -179,7 +184,8 @@ class EmojiStickersNode(
         modifier: Modifier,
     ) {
         val scope = rememberCoroutineScope()
-        var newName by remember { mutableStateOf("") }
+        val newNameState = rememberTextFieldState()
+        val newName = newNameState.text.toString()
         var busy by remember { mutableStateOf(false) }
         var toDelete by remember { mutableStateOf<EditablePack?>(null) }
         var error by remember { mutableStateOf<String?>(null) }
@@ -204,10 +210,9 @@ class EmojiStickersNode(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     TextField(
-                                        value = newName,
-                                        onValueChange = { newName = it },
+                                        state = newNameState,
                                         label = stringResource(R.string.haven_emoji_stickers_new_pack),
-                                        singleLine = true,
+                                        lineLimits = TextFieldLineLimits.SingleLine,
                                         enabled = !busy,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -222,7 +227,7 @@ class EmojiStickersNode(
                                             scope.launch {
                                                 this@EmojiStickersNode.packs.create(newName, packs)
                                                     .onSuccess {
-                                                        newName = ""
+                                                        newNameState.clearText()
                                                         onCreated(it)
                                                     }
                                                     .onFailure { error = it.message ?: it.toString() }
@@ -299,7 +304,15 @@ class EmojiStickersNode(
         var draft by remember(saved.stateKey) { mutableStateOf(saved) }
         val dirty = canManage && draft != saved
         var busy by remember { mutableStateOf(false) }
-        var query by remember { mutableStateOf("") }
+        // The pack name is edited in its own field state, copied into the draft as it changes
+        val nameState = remember(saved.stateKey) { TextFieldState(saved.displayName) }
+        LaunchedEffect(nameState) {
+            snapshotFlow { nameState.text.toString() }.collect { name ->
+                if (name != draft.displayName) draft = draft.copy(displayName = name)
+            }
+        }
+        val queryState = rememberTextFieldState()
+        val query = queryState.text.toString()
         var editingIndex by remember { mutableStateOf<Int?>(null) }
         var choosingUsage by remember { mutableStateOf(false) }
         var addingMxc by remember { mutableStateOf(false) }
@@ -431,10 +444,9 @@ class EmojiStickersNode(
                         }
                         Spacer(Modifier.width(16.dp))
                         TextField(
-                            value = draft.displayName,
-                            onValueChange = { draft = draft.copy(displayName = it) },
+                            state = nameState,
                             label = stringResource(R.string.haven_emoji_stickers_pack_name),
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             enabled = canManage,
                             modifier = Modifier.weight(1f),
                         )
@@ -448,10 +460,9 @@ class EmojiStickersNode(
                     HorizontalDivider()
                     if (draft.images.isNotEmpty()) {
                         TextField(
-                            value = query,
-                            onValueChange = { query = it },
+                            state = queryState,
                             label = stringResource(R.string.haven_emoji_stickers_search),
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                         )
                     }
@@ -585,8 +596,10 @@ class EmojiStickersNode(
 
     @Composable
     private fun ImageDialog(image: EditableImage, canManage: Boolean, onDone: (EditableImage?) -> Unit) {
-        var shortcode by remember { mutableStateOf(image.shortcode) }
-        var body by remember { mutableStateOf(image.body) }
+        val shortcodeState = rememberTextFieldState(image.shortcode)
+        val shortcode = shortcodeState.text.toString()
+        val bodyState = rememberTextFieldState(image.body)
+        val body = bodyState.text.toString()
         var usages by remember { mutableStateOf(image.usages) }
         var choosingUsage by remember { mutableStateOf(false) }
         ListDialog(
@@ -611,19 +624,17 @@ class EmojiStickersNode(
             if (canManage) {
                 item {
                     TextField(
-                        value = shortcode,
-                        onValueChange = { shortcode = it },
+                        state = shortcodeState,
                         label = stringResource(R.string.haven_emoji_stickers_shortcode),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 item {
                     TextField(
-                        value = body,
-                        onValueChange = { body = it },
+                        state = bodyState,
                         label = stringResource(R.string.haven_emoji_stickers_description),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

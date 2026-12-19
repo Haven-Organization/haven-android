@@ -55,6 +55,7 @@ internal fun aRustTextMessageContent(
 ) = TextMessageContent(
     body = body,
     formatted = formatted,
+    urlPreviews = null,
 )
 
 internal fun aRustMessageTypeGallery(

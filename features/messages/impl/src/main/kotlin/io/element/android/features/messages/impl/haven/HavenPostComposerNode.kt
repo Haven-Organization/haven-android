@@ -109,7 +109,7 @@ import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.ThreadId
-import io.element.android.libraries.matrix.api.permalink.PermalinkBuilder
+import io.element.android.libraries.matrix.api.permalink.MentionLinkBuilder
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.room.CreateTimelineParams
 import io.element.android.libraries.matrix.api.room.JoinedRoom
@@ -151,7 +151,7 @@ class HavenPostComposerNode(
     private val createPollEntryPoint: CreatePollEntryPoint,
     private val emojiPickerRenderer: EmojiPickerRenderer,
     private val permalinkParser: PermalinkParser,
-    private val permalinkBuilder: PermalinkBuilder,
+    private val mentionLinkBuilder: MentionLinkBuilder,
     private val scPreferencesStore: ScPreferencesStore,
     private val dispatchers: CoroutineDispatchers,
     private val buildMeta: BuildMeta,
@@ -398,7 +398,7 @@ class HavenPostComposerNode(
             }
         }
 
-        fun markdown(state: TextEditorState) = state.messageMarkdown(permalinkBuilder)
+        fun markdown(state: TextEditorState) = state.messageMarkdown(mentionLinkBuilder)
         var sendingText by remember { mutableStateOf<String?>(null) }
         var quoteSending by remember { mutableStateOf(false) }
         var quoteError by remember { mutableStateOf<String?>(null) }

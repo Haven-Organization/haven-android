@@ -9,6 +9,7 @@
 package io.element.android.libraries.mediaupload.api
 
 import android.net.Uri
+import io.element.android.libraries.androidutils.file.TempDirectory
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.room.JoinedRoom
@@ -60,7 +61,7 @@ fun interface MediaSenderRoomTimelineFactory {
  * Sends media to a room, taking care of the pre-processing the timeline API does not do: resizing, transcoding and stripping metadata.
  *
  * Sending is a two-step process, and the steps can be used separately so the UI can show a preview between them.
- * The temporary files produced by pre-processing are only released by [cleanUp].
+ * The temporary files produced by pre-processing live in the directory the caller supplies, and are released when it deletes it.
  */
 interface MediaSender {
     /**
@@ -68,11 +69,14 @@ interface MediaSender {
      *
      * @param uri the media picked by the user.
      * @param mimeType the MIME type of that media.
+     * @param into the directory every file produced by pre-processing is written to, one media per
+     * directory; the caller deletes it.
      * @param mediaOptimizationConfig how aggressively the media should be compressed.
      */
     suspend fun preProcessMedia(
         uri: Uri,
         mimeType: String,
+        into: TempDirectory,
         mediaOptimizationConfig: MediaOptimizationConfig,
         // Haven: how far a video's re-encoding has got, from 0 to 1, when it can tell
         onProgress: (Float) -> Unit = {},
@@ -141,7 +145,4 @@ interface MediaSender {
         formattedCaption: String?,
         inReplyToEventId: EventId?,
     ): Result<Unit>
-
-    /** Deletes the temporary files produced by pre-processing; must be called even when nothing was ultimately sent. */
-    fun cleanUp()
 }

@@ -50,6 +50,8 @@ class SocialActions(
     // Haven: replies a bridge sent for the user are edited and deleted through the bridge
     private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts,
     @SessionCoroutineScope private val sessionScope: CoroutineScope,
+    // Where an attachment's pre-processed files go, deleted once it's sent
+    private val outgoingFiles: io.element.android.libraries.androidutils.file.OutgoingFiles,
 ) {
     /** Haven Desktop's "Cross-post replies to your profile" setting (on by default), shared with it ([SocialSettings]). */
     var crossPostReplies: Boolean
@@ -104,15 +106,16 @@ class SocialActions(
                 throw SocialActionException("Attachments on quote posts aren't supported in encrypted rooms yet")
             }
             val sender = mediaSenderFactory.create(matrixClient, room, Timeline.Mode.Live)
+            val files = outgoingFiles.newDirectory()
             try {
                 val config = mediaOptimizationConfigProviderFactory.create(matrixClient).get()
-                val info = sender.preProcessMedia(attachment.uri, attachment.mimeType, config).getOrThrow()
+                val info = sender.preProcessMedia(attachment.uri, attachment.mimeType, files, config).getOrThrow()
                 val content = uploadedMediaContent(info, markdown, html)
                 content.put(Msc4501.RELATES_TO, PostFallback.relatesTo(Msc4501.REL_TYPE_REPOST, related))
                 PostFallback.addQuoteFallback(content, related)
                 room.sendRaw(SocialContentBuilder.POST_EVENT_TYPE, content.toString()).getOrThrow()
             } finally {
-                sender.cleanUp()
+                files.delete()
             }
             sendRepostReaction(original)
         }

@@ -32,6 +32,7 @@ import io.element.android.features.messages.impl.messagecomposer.suggestions.Sug
 import io.element.android.features.messages.impl.timeline.TimelineController
 import io.element.android.features.messages.impl.utils.FakeMentionSpanFormatter
 import io.element.android.features.messages.test.timeline.FakeTextPillificator
+import io.element.android.libraries.androidutils.file.OutgoingFiles
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.core.mimetype.MimeTypes
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
@@ -49,7 +50,7 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.media.ImageInfo
 import io.element.android.libraries.matrix.api.media.VideoInfo
-import io.element.android.libraries.matrix.api.permalink.PermalinkBuilder
+import io.element.android.libraries.matrix.api.permalink.MentionLinkBuilder
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.room.IntentionalMention
 import io.element.android.libraries.matrix.api.room.JoinedRoom
@@ -76,7 +77,7 @@ import io.element.android.libraries.matrix.test.A_USER_ID_2
 import io.element.android.libraries.matrix.test.A_USER_ID_3
 import io.element.android.libraries.matrix.test.A_USER_ID_4
 import io.element.android.libraries.matrix.test.media.FakeMediaUploadHandler
-import io.element.android.libraries.matrix.test.permalink.FakePermalinkBuilder
+import io.element.android.libraries.matrix.test.permalink.FakeMentionLinkBuilder
 import io.element.android.libraries.matrix.test.permalink.FakePermalinkParser
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
@@ -134,10 +135,14 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import uniffi.wysiwyg_composer.MentionsState
 import java.io.File
 
 class MessageComposerPresenterTest : RobolectricTest() {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @get:Rule
     val warmUpRule = WarmUpRule()
 
@@ -304,17 +309,17 @@ class MessageComposerPresenterTest : RobolectricTest() {
             room = joinedRoom,
             isRichTextEditorEnabled = false,
         )
-        val permalinkBuilder = FakePermalinkBuilder(permalinkForUserLambda = { Result.success("") })
+        val mentionLinkBuilder = FakeMentionLinkBuilder(forUserLambda = { Result.success("") })
         presenter.test {
             var state = awaitFirstItem()
             val mode = anEditCaptionMode(caption = A_CAPTION)
             state.eventSink.invoke(MessageComposerEvent.SetMode(mode))
             state = awaitItem()
             assertThat(state.mode).isEqualTo(mode)
-            assertThat(state.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo(A_CAPTION)
+            assertThat(state.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_CAPTION)
             state.eventSink.invoke(MessageComposerEvent.SendMessage)
             val messageSentState = awaitItem()
-            assertThat(messageSentState.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo("")
+            assertThat(messageSentState.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo("")
             waitForPredicate { analyticsService.capturedEvents.size == 1 }
             assertThat(analyticsService.capturedEvents).containsExactly(
                 Composer(
@@ -439,7 +444,7 @@ class MessageComposerPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - send message with plain text enabled`() = runTest {
-        val permalinkBuilder = FakePermalinkBuilder(permalinkForUserLambda = { Result.success("") })
+        val mentionLinkBuilder = FakeMentionLinkBuilder(forUserLambda = { Result.success("") })
         val presenter = createPresenter(
             isRichTextEditorEnabled = false,
             room = FakeJoinedRoom(
@@ -454,17 +459,17 @@ class MessageComposerPresenterTest : RobolectricTest() {
         )
         moleculeFlow(RecompositionMode.Immediate) {
             val state = presenter.present()
-            val messageMarkdown = state.textEditorState.messageMarkdown(permalinkBuilder)
+            val messageMarkdown = state.textEditorState.messageMarkdown(mentionLinkBuilder)
             remember(state, messageMarkdown) { state }
         }.test {
             val initialState = awaitFirstItem()
             initialState.textEditorState.setMarkdown(A_MESSAGE)
             val withMessageState = awaitItem()
-            assertThat(withMessageState.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo(A_MESSAGE)
+            assertThat(withMessageState.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_MESSAGE)
             assertThat(withMessageState.textEditorState.messageHtml()).isNull()
             withMessageState.eventSink.invoke(MessageComposerEvent.SendMessage)
             val messageSentState = awaitItem()
-            assertThat(messageSentState.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo("")
+            assertThat(messageSentState.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo("")
             waitForPredicate { analyticsService.capturedEvents.size == 1 }
             assertThat(analyticsService.capturedEvents).containsExactly(
                 Composer(
@@ -1308,8 +1313,8 @@ class MessageComposerPresenterTest : RobolectricTest() {
 
     fun `present - InsertSuggestion`() = runTest {
         val presenter = createPresenter(
-            permalinkBuilder = FakePermalinkBuilder(
-                permalinkForUserLambda = {
+            mentionLinkBuilder = FakeMentionLinkBuilder(
+                forUserLambda = {
                     Result.success("https://matrix.to/#/${A_USER_ID_2.value}")
                 }
             )
@@ -1498,15 +1503,15 @@ class MessageComposerPresenterTest : RobolectricTest() {
         val composerDraftService = FakeComposerDraftService().apply {
             this.loadDraftLambda = loadDraftLambda
         }
-        val permalinkBuilder = FakePermalinkBuilder()
+        val mentionLinkBuilder = FakeMentionLinkBuilder()
         val presenter = createPresenter(
             draftService = composerDraftService,
-            permalinkBuilder = permalinkBuilder,
+            mentionLinkBuilder = mentionLinkBuilder,
         )
         presenter.test {
             skipItems(2)
             awaitItem().also { state ->
-                assertThat(state.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo(A_MESSAGE)
+                assertThat(state.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_MESSAGE)
                 assertThat(state.textEditorState.messageHtml()).isNull()
             }
             assert(loadDraftLambda)
@@ -1529,16 +1534,16 @@ class MessageComposerPresenterTest : RobolectricTest() {
         val composerDraftService = FakeComposerDraftService().apply {
             this.loadDraftLambda = loadDraftLambda
         }
-        val permalinkBuilder = FakePermalinkBuilder()
+        val mentionLinkBuilder = FakeMentionLinkBuilder()
         val presenter = createPresenter(
             draftService = composerDraftService,
-            permalinkBuilder = permalinkBuilder,
+            mentionLinkBuilder = mentionLinkBuilder,
         )
         presenter.test {
             skipItems(1)
             awaitItem().also { state ->
                 assertThat(state.showTextFormatting).isTrue()
-                assertThat(state.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo(A_MESSAGE)
+                assertThat(state.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_MESSAGE)
                 assertThat(state.textEditorState.messageHtml()).isEqualTo(A_MESSAGE)
             }
             assert(loadDraftLambda)
@@ -1560,17 +1565,17 @@ class MessageComposerPresenterTest : RobolectricTest() {
         val composerDraftService = FakeComposerDraftService().apply {
             this.loadDraftLambda = loadDraftLambda
         }
-        val permalinkBuilder = FakePermalinkBuilder()
+        val mentionLinkBuilder = FakeMentionLinkBuilder()
         val presenter = createPresenter(
             draftService = composerDraftService,
-            permalinkBuilder = permalinkBuilder,
+            mentionLinkBuilder = mentionLinkBuilder,
         )
         presenter.test {
             skipItems(2)
             awaitItem().also { state ->
                 assertThat(state.showTextFormatting).isFalse()
                 assertThat(state.mode).isEqualTo(anEditMode())
-                assertThat(state.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo(A_MESSAGE)
+                assertThat(state.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_MESSAGE)
                 assertThat(state.textEditorState.messageHtml()).isNull()
             }
             assert(loadDraftLambda)
@@ -1603,18 +1608,18 @@ class MessageComposerPresenterTest : RobolectricTest() {
             liveTimeline = timeline,
             typingNoticeResult = { Result.success(Unit) },
         )
-        val permalinkBuilder = FakePermalinkBuilder()
+        val mentionLinkBuilder = FakeMentionLinkBuilder()
         val presenter = createPresenter(
             room = room,
             draftService = composerDraftService,
-            permalinkBuilder = permalinkBuilder,
+            mentionLinkBuilder = mentionLinkBuilder,
         )
         presenter.test {
             skipItems(2)
             awaitItem().also { state ->
                 assertThat(state.showTextFormatting).isFalse()
                 assertThat(state.mode).isEqualTo(aReplyMode())
-                assertThat(state.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo(A_MESSAGE)
+                assertThat(state.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_MESSAGE)
                 assertThat(state.textEditorState.messageHtml()).isNull()
             }
             assert(loadDraftLambda)
@@ -1652,22 +1657,22 @@ class MessageComposerPresenterTest : RobolectricTest() {
         val composerDraftService = FakeComposerDraftService().apply {
             this.saveDraftLambda = saveDraftLambda
         }
-        val permalinkBuilder = FakePermalinkBuilder()
+        val mentionLinkBuilder = FakeMentionLinkBuilder()
         val presenter = createPresenter(
             isRichTextEditorEnabled = false,
             draftService = composerDraftService,
-            permalinkBuilder = permalinkBuilder,
+            mentionLinkBuilder = mentionLinkBuilder,
         )
         moleculeFlow(RecompositionMode.Immediate) {
             val state = presenter.present()
-            val messageMarkdown = state.textEditorState.messageMarkdown(permalinkBuilder)
+            val messageMarkdown = state.textEditorState.messageMarkdown(mentionLinkBuilder)
             remember(state, messageMarkdown) { state }
         }.test {
             val initialState = awaitFirstItem()
             initialState.textEditorState.setMarkdown(A_MESSAGE)
 
             val withMessageState = awaitItem()
-            assertThat(withMessageState.textEditorState.messageMarkdown(permalinkBuilder)).isEqualTo(A_MESSAGE)
+            assertThat(withMessageState.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_MESSAGE)
             withMessageState.eventSink(MessageComposerEvent.SaveDraft)
             advanceUntilIdle()
 
@@ -1749,7 +1754,7 @@ class MessageComposerPresenterTest : RobolectricTest() {
         mediaPreProcessor: MediaPreProcessor = this@MessageComposerPresenterTest.mediaPreProcessor,
         snackbarDispatcher: SnackbarDispatcher = this@MessageComposerPresenterTest.snackbarDispatcher,
         permissionPresenter: PermissionsPresenter = FakePermissionsPresenter(),
-        permalinkBuilder: PermalinkBuilder = FakePermalinkBuilder(),
+        mentionLinkBuilder: MentionLinkBuilder = FakeMentionLinkBuilder(),
         permalinkParser: PermalinkParser = FakePermalinkParser(),
         mentionSpanProvider: MentionSpanProvider = MentionSpanProvider(
             permalinkParser = permalinkParser,
@@ -1778,6 +1783,7 @@ class MessageComposerPresenterTest : RobolectricTest() {
                 preProcessor = mediaPreProcessor,
                 room = room,
                 timelineMode = timelineMode,
+                outgoingFiles = OutgoingFiles(temporaryFolder.root),
                 mediaOptimizationConfigProvider = {
                     MediaOptimizationConfig(
                         compressImages = true,
@@ -1794,7 +1800,7 @@ class MessageComposerPresenterTest : RobolectricTest() {
         roomAliasSuggestionsDataSource = FakeRoomAliasSuggestionsDataSource(),
         permissionsPresenterFactory = FakePermissionsPresenterFactory(permissionPresenter),
         permalinkParser = permalinkParser,
-        permalinkBuilder = permalinkBuilder,
+        mentionLinkBuilder = mentionLinkBuilder,
         timelineController = TimelineController(
             room = room,
             liveTimeline = timeline,

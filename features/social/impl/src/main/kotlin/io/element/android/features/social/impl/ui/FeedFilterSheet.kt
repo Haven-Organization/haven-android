@@ -21,6 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -163,8 +166,9 @@ private fun PillSection(
     onError: (String?) -> Unit,
     lockedPill: String? = null,
 ) {
-    var input by remember { mutableStateOf("") }
+    val inputState = rememberTextFieldState()
     fun add() {
+        val input = inputState.text.toString()
         val value = input.trim()
         if (value.isEmpty()) return
         if (!isValid(value)) {
@@ -172,7 +176,7 @@ private fun PillSection(
             return
         }
         if (value !in values) values.add(value)
-        input = ""
+        inputState.clearText()
         onError(null)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,10 +187,9 @@ private fun PillSection(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextField(
-                value = input,
-                onValueChange = { input = it },
+                state = inputState,
                 placeholder = placeholder,
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 modifier = Modifier.weight(1f),
             )
             TextButton(text = stringResource(R.string.social_add), onClick = ::add)

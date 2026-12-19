@@ -21,7 +21,7 @@ internal fun aRustTimelineItemContentMsgLike(
     content = MsgLikeContent(
         kind = MsgLikeKind.Message(
             content = MessageContent(
-                msgType = MessageType.Text(content = TextMessageContent(body = body, formatted = null)),
+                msgType = MessageType.Text(content = TextMessageContent(body = body, formatted = null, urlPreviews = null)),
                 body = body,
                 isEdited = false,
                 mentions = null,
