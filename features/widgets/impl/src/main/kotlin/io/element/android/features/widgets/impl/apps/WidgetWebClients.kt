@@ -21,8 +21,8 @@ import timber.log.Timber
 
 /**
  * Haven: keeps a widget's web view at the page of Haven's that has the widget in a frame. Anything that would take its place,
- * such as a link the widget opens in a new window, opens in the browser, when the user tapped for it, or not at all: a page in
- * its place would have the widget's name over it, and its way to Haven.
+ * such as a link the widget opens in a new window, opens in the browser (or the app it's for, see [openOutside]), when the user
+ * tapped for it, or not at all: a page in its place would have the widget's name over it, and its way to Haven.
  */
 internal open class WidgetWebViewClient(
     private val context: Context,
@@ -67,8 +67,11 @@ internal open class WidgetWebViewClient(
 
 internal fun openOutside(context: Context, url: Uri, openInApp: (Uri) -> Boolean = { false }) {
     if (openInApp(url)) return
-    if (url.scheme == "https" || url.scheme == "http") context.openUrlInExternalApp(url.toString())
+    if (url.scheme?.lowercase() in OUTSIDE_SCHEMES) context.openUrlInExternalApp(url.toString())
 }
+
+/** Web pages, and an app that signs for the user's Nostr key (NIP-46), such as Amber: it asks them before it connects. */
+private val OUTSIDE_SCHEMES = setOf("https", "http", "nostrconnect")
 
 /** For WebChromeClient.onCreateWindow: opens what the new window is for in the browser. */
 internal fun openWindowOutside(
