@@ -19,6 +19,7 @@ import io.element.android.libraries.emoji.api.imagepacks.PackImage
 import io.element.android.libraries.emoji.api.imagepacks.PackRef
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.roomlist.awaitRoomListLoaded
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.room.havenStateEventsRaw
 import io.element.android.libraries.matrix.api.room.join.JoinRule
@@ -37,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -48,6 +50,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -264,27 +267,25 @@ class DefaultImagePackService(
         matrixClient.setAccountData(EMOTE_ROOMS, content).getOrThrow()
     }
 
-    override suspend fun imageSourcePacksJson(images: Collection<PackImage>): String? {
-        val via = matrixClient.sessionId.value.substringAfter(':', "").takeIf { it.isNotEmpty() }
-        val result = JSONObject()
-        val shareable = HashMap<String, Boolean>()
-        images.distinctBy { it.url }.forEach { image ->
-            val roomId = image.pack.roomId
-            val isShareable = shareable.getOrPut(roomId) {
-                val joinRule = runCatching { RoomId(roomId) }.getOrNull()?.let { id -> matrixClient.getRoom(id)?.use { it.info().joinRule } }
-                joinRule == JoinRule.Public || joinRule == JoinRule.Knock || joinRule is JoinRule.KnockRestricted
+    override suspend fun imageSourcePacksJson(images: Collection<PackImage>, destinationRoomId: RoomId?): String? {
+        val ownServer = matrixClient.sessionId.value.substringAfter(':', "").takeIf { it.isNotEmpty() }
+        // Per pack room: the servers to find it through, when its packs may be shared, else null
+        val packRooms = HashMap<String, List<String>?>()
+        return buildImageSourcePacks(images, destinationRoomId?.value) { roomId ->
+            packRooms.getOrPut(roomId) {
+                val id = runCatching { RoomId(roomId) }.getOrNull() ?: return@getOrPut null
+                matrixClient.getRoom(id)?.use { room ->
+                    val joinRule = room.info().joinRule
+                    val isShareable = joinRule == JoinRule.Public || joinRule == JoinRule.Knock || joinRule is JoinRule.KnockRestricted
+                    if (!isShareable) return@use null
+                    // The servers a link to the room uses (as Haven Desktop's, like Element's links): the SDK picks them from
+                    // its members' servers, the highest powered first, leaving out banned servers and IP addresses. A link to
+                    // an event, as the room's own link can be its alias, without any.
+                    val permalink = withTimeoutOrNull(VIA_TIMEOUT) { room.getPermalinkFor(VIA_EVENT_ID).getOrNull() }
+                    permalink?.let(::viaFromPermalink)?.takeIf { it.isNotEmpty() } ?: listOfNotNull(ownServer)
+                }
             }
-            if (!isShareable) return@forEach
-            result.put(
-                image.url,
-                JSONObject()
-                    .put("room_id", roomId)
-                    .put("via", JSONArray().apply { via?.let { put(it) } })
-                    .put("state_key", image.pack.stateKey)
-                    .put("shortcode", image.shortcode),
-            )
         }
-        return result.takeIf { it.length() > 0 }?.toString()
     }
 
     /** One room's packs from its state, for a room the bulk request didn't cover (e.g. it failed). */
@@ -435,4 +436,44 @@ class DefaultImagePackService(
         const val MAX_ROOMS = 4999
         val CACHE_TIME = 5.minutes
     }
+}
+
+/** Haven: how long working out the servers to find a pack's room through may take, before a message waits no longer. */
+private val VIA_TIMEOUT = 2.seconds
+
+/** Haven: any event ID, for a link to an event in a room: only the link's servers are used. */
+private val VIA_EVENT_ID = EventId("\$haven_image_pack_via")
+
+/** Haven: the `via` servers of a matrix.to link. */
+internal fun viaFromPermalink(permalink: String): List<String> =
+    permalink.substringAfter('?', "").split('&')
+        .filter { it.startsWith("via=") }
+        .map { java.net.URLDecoder.decode(it.removePrefix("via="), "UTF-8") }
+        .filter { it.isNotEmpty() }
+
+/**
+ * Haven: MSC4459 pack provenance for [images] sent into [destinationRoomId], as a JSON object keyed by mxc URL, or null
+ * when there's none: [viaFor] gives the servers to find a pack's room through, or null when its packs aren't to be shared.
+ * The room is always the pack's own (a room or a space), never the destination; and nothing for the destination's own packs.
+ */
+internal suspend fun buildImageSourcePacks(
+    images: Collection<PackImage>,
+    destinationRoomId: String?,
+    viaFor: suspend (packRoomId: String) -> List<String>?,
+): String? {
+    val result = JSONObject()
+    images.distinctBy { it.url }.forEach { image ->
+        val roomId = image.pack.roomId
+        if (roomId == destinationRoomId) return@forEach
+        val via = viaFor(roomId) ?: return@forEach
+        result.put(
+            image.url,
+            JSONObject()
+                .put("room_id", roomId)
+                .put("via", JSONArray(via))
+                .put("state_key", image.pack.stateKey)
+                .put("shortcode", image.shortcode),
+        )
+    }
+    return result.takeIf { it.length() > 0 }?.toString()
 }

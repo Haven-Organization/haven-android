@@ -85,6 +85,7 @@ import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatch
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarMessage
 import io.element.android.libraries.designsystem.utils.snackbar.collectSnackbarMessageAsState
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
+import io.element.android.libraries.emoji.api.imagepacks.ImagePackService
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -118,8 +119,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.seconds
 
 @AssistedInject
 class MessagesPresenter(
@@ -154,10 +157,11 @@ class MessagesPresenter(
     private val scPreferencesStore: ScPreferencesStore, // SC
     private val liveLocationShareManager: ActiveLiveLocationShareManager,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
+    private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts, // Haven
+    private val imagePackService: ImagePackService, // Haven
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
-    private val bridgePosts: io.element.android.features.messages.impl.haven.HavenBridgePosts, // Haven
         fun create(
             navigator: MessagesNavigator,
             composerPresenter: Presenter<MessageComposerState>,
@@ -552,10 +556,25 @@ class MessagesPresenter(
         emoji: String,
         eventOrTransactionId: EventOrTransactionId,
     ) = launch(dispatchers.io) {
+        val packsContent = customEmojiPacksContent(emoji)
         timelineController.invokeOnCurrentTimeline {
-            toggleReaction(emoji, eventOrTransactionId)
+            toggleReaction(emoji, eventOrTransactionId, packsContent)
                 .flatMap { added -> if (added) addRecentEmoji(emoji) else Result.success(Unit) }
                 .onFailure { Timber.e(it) }
+        }
+    }
+
+    /**
+     * Haven: for a custom emoji reaction (keyed by its image's mxc URL), the MSC4459 provenance of its pack, as content fields
+     * to send with it, when the account sends image pack references. Not for long: the reaction then goes without it.
+     */
+    private suspend fun customEmojiPacksContent(key: String): String? {
+        if (!key.startsWith("mxc://") || !scPreferencesStore.getSetting(ScPrefs.HAVEN_SEND_IMAGE_PACK_REFERENCES)) return null
+        return withTimeoutOrNull(3.seconds) {
+            runCatching {
+                val image = imagePackService.emoticonForUrl(room.roomId, key) ?: return@runCatching null
+                imagePackService.imageSourcePacksContent(listOf(image), room.roomId)
+            }.getOrNull()
         }
     }
 

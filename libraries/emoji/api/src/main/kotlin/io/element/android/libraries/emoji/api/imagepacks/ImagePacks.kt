@@ -90,9 +90,21 @@ interface ImagePackService {
 
     /**
      * MSC4459 pack provenance for [images] (`com.beeper.msc4459.image_source_packs`, as a JSON object keyed by mxc URL), so
-     * recipients can find the packs; only for packs in public or knockable rooms. Null when there's nothing to send.
+     * recipients can find the packs; only for packs in public or knockable rooms, and not for those of [destinationRoomId]
+     * itself (what's sent there has the pack anyway), as Haven Desktop. Null when there's nothing to send.
      */
-    suspend fun imageSourcePacksJson(images: Collection<PackImage>): String? = null
+    suspend fun imageSourcePacksJson(images: Collection<PackImage>, destinationRoomId: RoomId?): String? = null
+
+    /**
+     * Haven: the content fields with MSC4459 pack provenance for [images] sent into [destinationRoomId] (see
+     * [imageSourcePacksJson]), as a JSON object to add to an event's content, or null when there's nothing to add.
+     */
+    suspend fun imageSourcePacksContent(images: Collection<PackImage>, destinationRoomId: RoomId?): String? =
+        imageSourcePacksJson(images, destinationRoomId)?.let { "{\"$IMAGE_SOURCE_PACKS_KEY\":$it}" }
+
+    /** The custom emoji usable in [roomId] with the image at mxc URL [url], if any (for a custom emoji reaction). */
+    suspend fun emoticonForUrl(roomId: RoomId?, url: String): PackImage? =
+        packsFor(roomId, ImageUsage.Emoticon).firstNotNullOfOrNull { pack -> pack.images.firstOrNull { it.url == url } }
 
     /** `shortcode` (without colons) to image, for the custom emoji usable in [roomId]; the first pack wins. */
     suspend fun emoticonShortcodes(roomId: RoomId?): Map<String, PackImage> {

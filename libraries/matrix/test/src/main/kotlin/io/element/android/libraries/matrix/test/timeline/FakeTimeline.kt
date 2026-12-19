@@ -86,6 +86,7 @@ class FakeTimeline(
         intentionalMentions: List<IntentionalMention>,
         msgType: MsgType,
         asPlainText: Boolean,
+        extraContent: String?,
     ): Result<Unit> = simulateLongTask {
         sendMessageLambda(body, htmlBody, intentionalMentions, msgType, asPlainText)
     }
@@ -114,6 +115,7 @@ class FakeTimeline(
         htmlBody: String?,
         intentionalMentions: List<IntentionalMention>,
         plaintext: Boolean,
+        extraContent: String?,
     ): Result<Unit> = editMessageLambda(
         eventOrTransactionId,
         body,
@@ -159,6 +161,7 @@ class FakeTimeline(
         intentionalMentions: List<IntentionalMention>,
         fromNotification: Boolean,
         msgType: MsgType,
+        extraContent: String?,
     ): Result<Unit> = replyMessageLambda(
         repliedToEventId,
         body,
@@ -359,7 +362,11 @@ class FakeTimeline(
 
     var toggleReactionLambda: (emoji: String, eventOrTransactionId: EventOrTransactionId) -> Result<Boolean> = { _, _ -> lambdaError() }
 
-    override suspend fun toggleReaction(emoji: String, eventOrTransactionId: EventOrTransactionId): Result<Boolean> = simulateLongTask {
+    override suspend fun toggleReaction(
+        emoji: String,
+        eventOrTransactionId: EventOrTransactionId,
+        extraContent: String?,
+    ): Result<Boolean> = simulateLongTask {
         toggleReactionLambda(
             emoji,
             eventOrTransactionId,

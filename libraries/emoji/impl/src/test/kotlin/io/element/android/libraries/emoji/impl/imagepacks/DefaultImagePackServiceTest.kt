@@ -200,4 +200,37 @@ class DefaultImagePackServiceTest {
         assertThat(AnimatedImageSniffer.isAnimated(gifHeader + frame + bytes(0x3B))).isFalse()
         assertThat(AnimatedImageSniffer.isAnimated("not an image".toByteArray())).isFalse()
     }
+
+    @Test
+    fun `image pack references name the pack's own room and its servers, not for the destination's own packs`() = runTest {
+        fun image(roomId: String, shortcode: String) =
+            PackImage(PackRef(roomId, "pack"), shortcode, "mxc://s/$shortcode", null, setOf(ImageUsage.Emoticon), null, null, false)
+        val space = "!space:example.org"
+        val private = "!private:example.org"
+        val destination = "!chat:example.org"
+        val images = listOf(image(space, "wave"), image(space, "wave"), image(private, "secret"), image(destination, "local"))
+        val json = buildImageSourcePacks(images, destination) { roomId ->
+            when (roomId) {
+                space -> listOf("example.org", "other.net")
+                else -> null
+            }
+        }
+        val packs = JSONObject(json!!)
+        // Only the shareable pack's image, once; not the private room's, nor the destination's own
+        assertThat(packs.keys().asSequence().toList()).containsExactly("mxc://s/wave")
+        val wave = packs.getJSONObject("mxc://s/wave")
+        assertThat(wave.getString("room_id")).isEqualTo(space)
+        assertThat(wave.getString("state_key")).isEqualTo("pack")
+        assertThat(wave.getString("shortcode")).isEqualTo("wave")
+        assertThat(wave.getJSONArray("via").toString()).isEqualTo(JSONArray(listOf("example.org", "other.net")).toString())
+        // Only the destination's own packs: nothing to send
+        assertThat(buildImageSourcePacks(listOf(image(destination, "local")), destination) { listOf("example.org") }).isNull()
+    }
+
+    @Test
+    fun `the servers of a matrix to link`() {
+        assertThat(viaFromPermalink("https://matrix.to/#/!a:b.org/\$e?via=b.org&via=c.net&via=d%3A8448"))
+            .containsExactly("b.org", "c.net", "d:8448").inOrder()
+        assertThat(viaFromPermalink("https://matrix.to/#/#alias:b.org")).isEmpty()
+    }
 }

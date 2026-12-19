@@ -124,9 +124,11 @@ class RustTimeline(
      */
     private suspend fun havenEditWithExtraContent(
         eventOrTransactionId: EventOrTransactionId,
+        // Haven: more fields for this edit alone, with [extraSendContent]'s
+        extraContent: String? = null,
         change: (org.json.JSONObject) -> Unit,
     ): Result<Unit>? {
-        val extra = extraSendContent?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return null
+        val extra = mergedExtraContent(extraContent)?.let { runCatching { org.json.JSONObject(it) }.getOrNull() } ?: return null
         val eventId = (eventOrTransactionId as? EventOrTransactionId.Event)?.id ?: return null
         val debugInfo = runCatching {
             inner.getEventTimelineItemByEventId(eventId.value).use { it.lazyProvider.debugInfo() }
@@ -166,11 +168,35 @@ class RustTimeline(
         return json
     }
 
-    /** [extraSendContent], with a reply relation to [inReplyTo] when there is one (the SDK's replies can't carry it). */
-    private fun extraContentFor(inReplyTo: String?): String? {
-        val extra = extraSendContent ?: return null
+    /** Haven: [extraSendContent] with [extraContent]'s fields (for one send) added, or null for neither. */
+    private fun mergedExtraContent(extraContent: String?): String? {
+        val forOne = extraContent?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }?.takeIf { it.length() > 0 }
+        val forAll = extraSendContent ?: return forOne?.toString()
+        if (forOne == null) return forAll
+        val json = org.json.JSONObject(forAll)
+        forOne.keys().forEach { key -> json.put(key, forOne.get(key)) }
+        return json.toString()
+    }
+
+    /**
+     * [extraSendContent] (with [extraContent]'s fields for this send), with a reply relation to [inReplyTo] when there is one
+     * (the SDK's replies can't carry it). In a thread, [extraContent] comes with the thread's relation, as the SDK's
+     * would be.
+     */
+    private fun extraContentFor(inReplyTo: String?, extraContent: String? = null): String? {
+        val extra = mergedExtraContent(extraContent) ?: return null
         val json = org.json.JSONObject(extra)
-        if (inReplyTo != null) {
+        val threadRoot = (mode as? Timeline.Mode.Thread)?.threadRootId?.value
+        if (threadRoot != null && extraContent != null) {
+            json.put(
+                "m.relates_to",
+                org.json.JSONObject()
+                    .put("rel_type", "m.thread")
+                    .put("event_id", threadRoot)
+                    .put("is_falling_back", inReplyTo == null)
+                    .put("m.in_reply_to", org.json.JSONObject().put("event_id", inReplyTo ?: threadRoot)),
+            )
+        } else if (inReplyTo != null) {
             json.put("m.relates_to", org.json.JSONObject().put("m.in_reply_to", org.json.JSONObject().put("event_id", inReplyTo)))
         }
         return json.toString()
@@ -390,6 +416,7 @@ class RustTimeline(
         intentionalMentions: List<IntentionalMention>,
         msgType: MsgType,
         asPlainText: Boolean,
+        extraContent: String?,
     ): Result<Unit> = withContext(dispatcher) {
         MessageEventContent.from(
             body = body,
@@ -399,7 +426,7 @@ class RustTimeline(
             asPlainText = asPlainText,
         ).use { content ->
             runCatchingExceptions<Unit> {
-                val extra = extraContentFor(null)
+                val extra = extraContentFor(null, extraContent)
                 if (extra != null) inner.sendWithExtraContent(content, extra) else inner.send(content)
             }
         }
@@ -462,9 +489,10 @@ class RustTimeline(
         htmlBody: String?,
         intentionalMentions: List<IntentionalMention>,
         plaintext: Boolean,  // SC
+        extraContent: String?,
     ): Result<Unit> = withContext(dispatcher) {
         // Haven: with extra content to send, as a raw edit carrying it (the SDK's edits can't)
-        havenEditWithExtraContent(eventOrTransactionId) { content ->
+        havenEditWithExtraContent(eventOrTransactionId, extraContent) { content ->
             if (content.optString("msgtype") !in TEXT_MSGTYPES) content.put("msgtype", "m.text")
             content.put("body", body)
             if (htmlBody != null) {
@@ -536,6 +564,7 @@ class RustTimeline(
         intentionalMentions: List<IntentionalMention>,
         fromNotification: Boolean,
         msgType: MsgType,
+        extraContent: String?,
     ): Result<Unit> = withContext(dispatcher) {
         runCatchingExceptions<Unit> {
             val msg = MessageEventContent.from(
@@ -545,7 +574,7 @@ class RustTimeline(
                 msgType = msgType,
                 asPlainText = plaintext, // SC
             )
-            val extra = extraContentFor(repliedToEventId.value)
+            val extra = extraContentFor(repliedToEventId.value, extraContent)
             if (extra != null) {
                 inner.sendWithExtraContent(msg, extra)
             } else {
@@ -669,12 +698,21 @@ class RustTimeline(
         }
     }
 
-    override suspend fun toggleReaction(emoji: String, eventOrTransactionId: EventOrTransactionId): Result<Boolean> = withContext(dispatcher) {
+    override suspend fun toggleReaction(
+        emoji: String,
+        eventOrTransactionId: EventOrTransactionId,
+        extraContent: String?,
+    ): Result<Boolean> = withContext(dispatcher) {
         runCatchingExceptions {
-            inner.toggleReaction(
-                key = emoji,
-                itemId = eventOrTransactionId.toRustEventOrTransactionId(),
-            )
+            if (extraContent != null) {
+                // Haven: the SDK adds the fields to the reaction it sends (removing one sends no content)
+                inner.toggleReactionWithExtraContent(eventOrTransactionId.toRustEventOrTransactionId(), emoji, extraContent)
+            } else {
+                inner.toggleReaction(
+                    key = emoji,
+                    itemId = eventOrTransactionId.toRustEventOrTransactionId(),
+                )
+            }
         }
     }
 

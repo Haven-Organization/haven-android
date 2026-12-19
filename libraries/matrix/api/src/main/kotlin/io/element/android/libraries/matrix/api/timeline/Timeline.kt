@@ -140,6 +140,8 @@ interface Timeline : AutoCloseable {
         intentionalMentions: List<IntentionalMention>,
         msgType: MsgType = MsgType.MSG_TYPE_TEXT,
         asPlainText: Boolean = false,
+        // Haven: top-level fields (a JSON object) added to this message's content, as setExtraSendContent's
+        extraContent: String? = null,
     ): Result<Unit>
 
     suspend fun sendNotice( // SC
@@ -172,6 +174,8 @@ interface Timeline : AutoCloseable {
         htmlBody: String?,
         intentionalMentions: List<IntentionalMention>,
         plaintext: Boolean = false, // SC
+        // Haven: top-level fields (a JSON object) added to the new content (not in a thread, where the edit goes without them)
+        extraContent: String? = null,
     ): Result<Unit>
 
     /**
@@ -206,6 +210,8 @@ interface Timeline : AutoCloseable {
         intentionalMentions: List<IntentionalMention>,
         fromNotification: Boolean = false,
         msgType: MsgType = MsgType.MSG_TYPE_TEXT,
+        // Haven: top-level fields (a JSON object) added to this message's content
+        extraContent: String? = null,
     ): Result<Unit>
 
     /**
@@ -350,7 +356,12 @@ interface Timeline : AutoCloseable {
      * @param eventOrTransactionId the event to react to, identified by its event id or by its transaction id while still local.
      * @return whether the reaction is now present.
      */
-    suspend fun toggleReaction(emoji: String, eventOrTransactionId: EventOrTransactionId): Result<Boolean>
+    suspend fun toggleReaction(
+        emoji: String,
+        eventOrTransactionId: EventOrTransactionId,
+        // Haven: top-level fields (a JSON object) added to the reaction's content, when it's added
+        extraContent: String? = null,
+    ): Result<Boolean>
 
     /**
      * Forwards the content of some events to other rooms, as new messages sent by the current user.

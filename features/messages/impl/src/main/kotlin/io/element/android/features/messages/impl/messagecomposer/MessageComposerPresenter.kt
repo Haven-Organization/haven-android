@@ -584,6 +584,21 @@ class MessageComposerPresenter(
      * Haven: the custom emoji [message] could be using. Loading them can need the server, and sending waits for it, so it's
      * only done for messages that could have some, and not for long (the message then goes without their images).
      */
+    /**
+     * Haven: the MSC4459 pack provenance for the custom emoji [message] has (from [customEmoji]), as content fields to send
+     * with it, when the account sends image pack references. Not for long, like [customEmojiFor]: the message then goes
+     * without it.
+     */
+    private suspend fun customEmojiPacksContent(message: Message, customEmoji: Map<String, PackImage>): String? {
+        val html = message.html ?: return null
+        val used = customEmoji.values.filter { html.contains("src=\"${it.url}\"") }
+        if (used.isEmpty() || !scPreferencesStore.getSetting(ScPrefs.HAVEN_SEND_IMAGE_PACK_REFERENCES)) return null
+        val lookup = sessionCoroutineScope.async {
+            runCatching { imagePackService.imageSourcePacksContent(used, room.roomId) }.getOrNull()
+        }
+        return withTimeoutOrNull(3.seconds) { lookup.await() }
+    }
+
     private suspend fun customEmojiFor(message: Message): Map<String, PackImage> {
         if (!CustomEmojiHtml.mayHaveShortcodes(message.markdown)) return emptyMap()
         // In a coroutine of its own, as a request that's under way doesn't stop for the time limit
@@ -612,7 +627,7 @@ class MessageComposerPresenter(
             replyToId != null -> content.put("m.relates_to", JSONObject().put("m.in_reply_to", JSONObject().put("event_id", replyToId)))
         }
         if (scPreferencesStore.getSetting(ScPrefs.HAVEN_SEND_IMAGE_PACK_REFERENCES)) {
-            imagePackService.imageSourcePacksJson(listOf(image))?.let { content.put(IMAGE_SOURCE_PACKS_KEY, JSONObject(it)) }
+            imagePackService.imageSourcePacksJson(listOf(image), room.roomId)?.let { content.put(IMAGE_SOURCE_PACKS_KEY, JSONObject(it)) }
         }
         room.sendRaw("m.sticker", content.toString())
             .onFailure { Timber.e(it, "Failed to send sticker") }
@@ -630,6 +645,7 @@ class MessageComposerPresenter(
         val customEmoji = customEmojiFor(currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = false))
         val message = currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = true)
             .withCustomEmoji(customEmoji)
+        val packsContent = customEmojiPacksContent(message, customEmoji)
         val capturedMode = messageComposerContext.composerMode
         // Haven: a tap from just before the cleared composer was drawn
         if (message.markdown.isBlank() && (capturedMode is MessageComposerMode.Normal || capturedMode is MessageComposerMode.Reply)) {
@@ -716,13 +732,20 @@ class MessageComposerPresenter(
                 sendMessage(
                     body = message.markdown,
                     htmlBody = message.html,
-                    intentionalMentions = message.intentionalMentions
+                    intentionalMentions = message.intentionalMentions,
+                    extraContent = packsContent,
                 )
             }
             is MessageComposerMode.Edit -> {
                 timelineController.invokeOnCurrentTimeline {
                     // First try to edit the message in the current timeline
-                    editMessage(capturedMode.eventOrTransactionId, message.markdown, message.html, message.intentionalMentions)
+                    editMessage(
+                        capturedMode.eventOrTransactionId,
+                        message.markdown,
+                        message.html,
+                        message.intentionalMentions,
+                        extraContent = packsContent,
+                    )
                         .onFailure { cause ->
                             val eventId = capturedMode.eventOrTransactionId.eventId
                             if (cause is TimelineException.EventNotFound && eventId != null) {
@@ -749,6 +772,7 @@ class MessageComposerPresenter(
                             htmlBody = message.html,
                             intentionalMentions = message.intentionalMentions,
                             repliedToEventId = eventId,
+                            extraContent = packsContent,
                         )
                     }
                 }
