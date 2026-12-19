@@ -6,6 +6,8 @@
 
 package io.element.android.features.widgets.impl
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -17,6 +19,7 @@ import android.os.Parcelable
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.compose.foundation.background
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +69,7 @@ import io.element.android.features.social.api.HavenAppPromptsHost
 import io.element.android.features.social.api.HavenAppRemovalDialogs
 import io.element.android.features.social.api.HavenAppsService
 import io.element.android.features.social.api.WidgetApp
+import io.element.android.features.social.api.bundledSiteHost
 import io.element.android.features.social.api.findFor
 import io.element.android.features.social.api.rememberHavenAppPrompts
 import io.element.android.features.social.api.rememberHavenAppRemoval
@@ -75,20 +80,25 @@ import io.element.android.features.widgets.api.AppPopouts
 import io.element.android.features.widgets.api.PopoutHost
 import io.element.android.features.widgets.api.PopoutTarget
 import io.element.android.features.widgets.api.WidgetsEntryPoint
+import io.element.android.features.widgets.impl.apps.WidgetBack
 import io.element.android.features.widgets.impl.apps.BundledSite
+import io.element.android.features.widgets.impl.apps.BundledSiteStorage
 import io.element.android.features.widgets.impl.apps.HavenHttp
 import io.element.android.features.widgets.impl.apps.OpenApps
 import io.element.android.features.widgets.impl.apps.OpenElsewhere
 import io.element.android.features.widgets.impl.apps.PopoutFrame
 import io.element.android.features.widgets.impl.apps.RoomlessWidgetDriver
 import io.element.android.features.widgets.impl.apps.SharedMemory
+import io.element.android.features.widgets.impl.apps.WIDGET_HOST_PAGE_URL
 import io.element.android.features.widgets.impl.apps.WidgetAppStatus
 import io.element.android.features.widgets.impl.apps.WidgetManager
 import io.element.android.features.widgets.impl.apps.WidgetRoomSheet
 import io.element.android.features.widgets.impl.apps.WidgetUpdate
+import io.element.android.features.widgets.impl.apps.WidgetUploads
 import io.element.android.features.widgets.impl.apps.WidgetWebViewClient
 import io.element.android.features.widgets.impl.apps.letterTaskIcon
 import io.element.android.features.widgets.impl.apps.openWindowOutside
+import io.element.android.features.widgets.impl.apps.rememberWidgetFileChooser
 import io.element.android.features.widgets.impl.apps.rememberWidgetMicrophone
 import io.element.android.features.widgets.impl.apps.taskIcon
 import io.element.android.features.widgets.impl.worldrelay.RelayQuestionHost
@@ -121,7 +131,9 @@ import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetDriver
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetSettings
+import java.io.File
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -147,7 +159,10 @@ private class WidgetToRun(
     val relayOrigin: String? = null,
     /** A bundled widget's site in the app. */
     val bundledSite: BundledSite? = null,
-    /** For a bundled bridge widget: its bot's localpart, such as "fediverse", for its Create Profile window. */
+    /**
+     * For a bundled bridge widget: its bot's localpart, such as "fediverse", for its Create Profile window. It names the rooms
+     * it's about itself, so it always runs without one: the SDK's driver would only let it use the one it's in.
+     */
     val bridgeBot: String? = null,
 )
 
@@ -187,6 +202,7 @@ class WidgetNode(
     private val popouts: AppPopouts,
     private val relays: WorldRelays,
     private val permalinkParser: PermalinkParser,
+    private val siteStorage: BundledSiteStorage,
 ) : Node(buildContext, plugins = plugins) {
     sealed interface Inputs : NodeInputs, Parcelable {
         @Parcelize
@@ -195,6 +211,9 @@ class WidgetNode(
         @Parcelize
         data class App(val appId: String) : Inputs
     }
+
+    /** In a folder that's emptied at the app's start too. */
+    private val uploads = WidgetUploads(File(context.cacheDir, "temp/media/widget-${UUID.randomUUID()}"))
 
     private val inputs = inputs<Inputs>()
     private val callback: WidgetsEntryPoint.Callback = callback()
@@ -208,6 +227,9 @@ class WidgetNode(
         },
         isPopout = popout != null,
     )
+
+    // Here rather than in the composition, which goes while another screen is over this one
+    private val back = WidgetBack()
 
     @Composable
     override fun View(modifier: Modifier) {
@@ -257,34 +279,26 @@ class WidgetNode(
             when (val i = inputs) {
                 is Inputs.RoomWidget -> {
                     val widget = roomWidgets.get(i.roomId, i.widgetId)
+                    val copy = widget?.let { appsService.bundledCopyOf(it.url) }
                     value = when {
                         widget == null -> WidgetLoadState.Removed
+                        // Haven's own copy: nothing is loaded from the site, so there's nothing to ask either
+                        copy != null -> runWithoutRoom(appToRun(copy, null), clientTheme, prompts, approve, onRoomNeeded = {})
                         !consentGiven && !roomWidgets.isLoadAllowed(widget) -> WidgetLoadState.NeedsConsent(widget)
                         else -> runInRoom(widget.toRun(), i.roomId, clientTheme, approve)
                     }
                 }
                 is Inputs.App -> if (item != null) {
+                    // One added from a room, of a page Haven has a copy of: the copy
+                    val copy = if (item.isBundled) null else appsService.bundledCopyOf(item.app.url)
+                    if (copy != null) {
+                        value = runWithoutRoom(appToRun(copy, null), clientTheme, prompts, approve, onRoomNeeded = {})
+                        return@produceState
+                    }
                     val status = manager.status(item.app)
                     value = if (status is WidgetAppStatus.Available) {
-                        // Its id is Haven's own, one for each room: what the user lets a widget do in one isn't let in another
-                        val content = item.app.content
-                        val data = content.optJSONObject("data") ?: JSONObject()
-                        val widget = WidgetToRun(
-                            widgetId = "haven_${item.id}" + (status.roomId?.let { "_$it" } ?: ""),
-                            name = item.name,
-                            url = item.app.url,
-                            data = data,
-                            waitForIframeLoad = data.optBoolean("waitForIframeLoad", content.optBoolean("waitForIframeLoad", true)),
-                            sharedMemoryOrigin = widgetOrigin(item.app.url).takeIf { item.app.sharedMemory },
-                            microphoneOrigin = widgetOrigin(item.app.url).takeIf { item.app.microphone },
-                            relayAppId = item.app.id.takeIf { item.app.worldRelay },
-                            relayOrigin = widgetOrigin(item.app.url).takeIf { item.app.worldRelay },
-                            bridgeBot = item.app.id.removePrefix("bundled:").takeIf { item.app.assetRoot != null && it in BRIDGE_WIDGETS },
-                            bundledSite = item.app.assetRoot?.let { folder ->
-                                android.net.Uri.parse(item.app.url).host?.let { BundledSite(it, folder) }
-                            },
-                        )
-                        status.roomId?.let { runInRoom(widget, RoomId(it), clientTheme, approve) }
+                        val widget = appToRun(item, status.roomId)
+                        status.roomId?.takeIf { widget.bridgeBot == null }?.let { runInRoom(widget, RoomId(it), clientTheme, approve) }
                             ?: runWithoutRoom(widget, clientTheme, prompts, approve, onRoomNeeded = { scope.launch { askForRoom() } })
                     } else {
                         WidgetLoadState.Unavailable(status)
@@ -426,6 +440,30 @@ class WidgetNode(
         HavenAppPromptsHost(prompts)
     }
 
+    /** One of the user's Apps, or a bundled one, to run in [roomId] or without a room. */
+    private suspend fun appToRun(item: HavenAppItem.Widget, roomId: String?): WidgetToRun {
+        val app = item.app
+        val content = app.content
+        val data = content.optJSONObject("data") ?: JSONObject()
+        val id = app.id.removePrefix("bundled:")
+        // A site in the app is at a host of this account's, for storage of its own
+        val site = app.assetRoot?.let { folder -> BundledSite(siteStorage.hostFor(id, matrixClient.sessionId.value), folder) }
+        return WidgetToRun(
+            // Its id is Haven's own, one for each room: what the user lets a widget do in one isn't let in another
+            widgetId = "haven_${item.id}" + (roomId?.let { "_$it" } ?: ""),
+            name = item.name,
+            url = if (site == null) app.url else app.url.replaceFirst("https://${bundledSiteHost(id)}/", "https://${site.host}/"),
+            data = data,
+            waitForIframeLoad = data.optBoolean("waitForIframeLoad", content.optBoolean("waitForIframeLoad", true)),
+            sharedMemoryOrigin = widgetOrigin(app.url).takeIf { app.sharedMemory },
+            microphoneOrigin = widgetOrigin(app.url).takeIf { app.microphone },
+            relayAppId = app.id.takeIf { app.worldRelay },
+            relayOrigin = widgetOrigin(app.url).takeIf { app.worldRelay },
+            bridgeBot = id.takeIf { site != null && it in BRIDGE_WIDGETS },
+            bundledSite = site,
+        )
+    }
+
     /** What the window of the widget is shown with in the app switcher. */
     private suspend fun taskIconOf(item: HavenAppItem.Widget?, name: String): Bitmap {
         val avatarUrl = item?.avatarUrl ?: (inputs as? Inputs.RoomWidget)?.let { roomWidgets.get(it.roomId, it.widgetId)?.avatarUrl }
@@ -462,9 +500,10 @@ class WidgetNode(
         }
     }
 
-    /** What a bundled bridge widget's Create Profile window may do in the user's rooms. */
+    /** What a bundled bridge widget may do in the user's rooms. */
     private fun profileRooms(bot: String, approve: suspend (List<String>) -> Boolean) = object : RoomlessWidgetDriver.ProfileRooms {
         override val botLocalpart = bot
+        override val userId = matrixClient.sessionId.value
 
         override suspend fun approve(descriptions: List<String>) = approve(descriptions)
 
@@ -489,6 +528,28 @@ class WidgetNode(
         override suspend fun sendState(roomId: String, type: String, stateKey: String, content: JSONObject): String {
             val path = "/_matrix/client/v3/rooms/${android.net.Uri.encode(roomId)}/state/${android.net.Uri.encode(type)}/${android.net.Uri.encode(stateKey)}"
             return http.call("PUT", path, content).optString("event_id")
+        }
+
+        override suspend fun sendEvent(roomId: String, type: String, content: JSONObject): String {
+            val room = matrixClient.getRoom(RoomId(roomId)) ?: error("You aren't in that room")
+            return room.use { it.sendRaw(type, content.toString()).getOrThrow() }
+        }
+
+        override suspend fun redactOwn(roomId: String, eventId: String): String {
+            val room = "/_matrix/client/v3/rooms/${android.net.Uri.encode(roomId)}"
+            val event = android.net.Uri.encode(eventId)
+            // In a room they moderate the server would let them delete anyone's
+            if (http.call("GET", "$room/event/$event").optString("sender") != userId) error("Only your own messages can be deleted here")
+            return http.call("PUT", "$room/redact/$event/${UUID.randomUUID()}", JSONObject()).optString("event_id")
+        }
+
+        override suspend fun upload(data: JSONObject): String {
+            val file = uploads.take(data.optString(UPLOAD_ID)) ?: error("No file")
+            try {
+                return http.upload(file, data.optString("name").takeIf { it.isNotEmpty() }, data.optString("type"))
+            } finally {
+                file.delete()
+            }
         }
 
         override suspend fun download(contentUri: String): ByteArray? =
@@ -719,6 +780,13 @@ class WidgetNode(
         val questions = remember { RelayQuestions() }
         val relay = rememberWorldRelay(ready.widget, questions)
         val microphone = rememberWidgetMicrophone(ready.widget.name, ready.widget.microphoneOrigin, prompts)
+        val files = rememberWidgetFileChooser()
+        DisposableEffect(Unit) {
+            onDispose {
+                uploads.clear()
+                back.onPageGone()
+            }
+        }
         // A WebView reports `prefers-color-scheme` from its context's theme (isLightTheme), and Element X's Android theme
         // is light-based (Compose does the real theming): give the WebView a theme matching what the app shows.
         val isLight = ElementTheme.isLightTheme
@@ -728,6 +796,19 @@ class WidgetNode(
         // When it's first shown, and back from a question of Haven's
         val isAsking = questions.current != null
         LaunchedEffect(webView, isAsking) { if (!isAsking) webView?.focusWidget() }
+        val backScope = rememberCoroutineScope()
+        val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+        // Back goes through the screens of a bridge widget first
+        BackHandler(enabled = back.canGoBack) {
+            backScope.launch {
+                val handled = back.goBack(ready.widget.widgetId) { webView?.evaluateJavascript("window.havenToWidget($it)", null) }
+                if (!handled) {
+                    // Once this handler is off, which takes a frame: Back would come here again
+                    repeat(2) { withFrameNanos { } }
+                    backDispatcher?.onBackPressed()
+                }
+            }
+        }
         LaunchedEffect(ready.driver) {
             // Off the main thread: widgets can send many messages, and each one is a call into the Rust SDK.
             launch(Dispatchers.Default) {
@@ -740,12 +821,38 @@ class WidgetNode(
             launch(Dispatchers.Default) {
                 fromWidget.collect { message ->
                     when {
+                        message.startsWith(UPLOAD_PART) -> {
+                            val part = JSONObject(message)
+                            val id = part.getString(UPLOAD_ID)
+                            val taken = ready.widget.bridgeBot != null && uploads.add(id, part.getString("part"))
+                            withContext(Dispatchers.Main) { webView?.evaluateJavascript("window.havenUploadTaken(${JSONObject.quote(id)}, $taken)", null) }
+                        }
                         message == PAGE_LOADED -> (ready.driver as? RoomlessWidgetDriver)?.onLoaded()
+                        ready.widget.bridgeBot != null && isHavenRequest(message, ready.widget.widgetId, WidgetBack.STATE_ACTION) ->
+                            withContext(Dispatchers.Main) {
+                                val json = JSONObject(message)
+                                val reply = json.put("response", back.onState(json.optJSONObject("data")))
+                                webView?.evaluateJavascript("window.havenToWidget($reply)", null)
+                            }
+                        isAnswerTo(message, WidgetBack.BACK_ACTION) -> withContext(Dispatchers.Main) {
+                            val json = JSONObject(message)
+                            back.onAnswer(json.optString("requestId"), json.optJSONObject("response"))
+                        }
                         onChooseRoom != null && isChooseRoom(message, ready.widget.widgetId) -> withContext(Dispatchers.Main) {
                             // Haven's own, for an app to ask for a room: the SDK doesn't know it
                             val reply = JSONObject(message).put("response", JSONObject())
                             webView?.evaluateJavascript("window.havenToWidget($reply)", null)
                             onChooseRoom()
+                        }
+                        // Haven's own, for the bridge widgets to open Create Profile: answered once it's open, without waiting
+                        isHavenRequest(message, ready.widget.widgetId, CREATE_PROFILE_ACTION) -> withContext(Dispatchers.Main) {
+                            val opened = callback.openCreateProfile(matrixClient.sessionId)
+                            val response = if (opened) {
+                                JSONObject()
+                            } else {
+                                JSONObject().put("error", JSONObject().put("message", "Couldn't open Create Profile"))
+                            }
+                            webView?.evaluateJavascript("window.havenToWidget(${JSONObject(message).put("response", response)})", null)
                         }
                         // Haven: MSC2931 navigate, which the SDK doesn't do: a matrix.to link opens in the app, like Haven Desktop
                         isNavigate(message, ready.widget.widgetId) -> withContext(Dispatchers.Main) {
@@ -794,6 +901,12 @@ class WidgetNode(
                     webChromeClient = object : WebChromeClient() {
                         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean =
                             openWindowOutside(context, isUserGesture, resultMsg, ::openPermalinkInApp)
+
+                        override fun onShowFileChooser(
+                            view: WebView,
+                            callback: ValueCallback<Array<android.net.Uri>>,
+                            params: FileChooserParams,
+                        ): Boolean = files.open(callback, params)
 
                         override fun onPermissionRequest(request: PermissionRequest) = microphone.onRequest(request)
 
@@ -877,11 +990,21 @@ class WidgetNode(
             json.optString("widgetId") == widgetId && !json.has("response")
     }
 
-    private fun isChooseRoom(message: String, widgetId: String): Boolean {
-        if (CHOOSE_ROOM_ACTION !in message) return false
+    private fun isChooseRoom(message: String, widgetId: String): Boolean = isHavenRequest(message, widgetId, CHOOSE_ROOM_ACTION)
+
+    /** A request from the widget for one of Haven's own actions, which the SDK doesn't know. */
+    private fun isHavenRequest(message: String, widgetId: String, action: String): Boolean {
+        if (action !in message) return false
         val json = runCatching { JSONObject(message) }.getOrNull() ?: return false
-        return json.optString("api") == "fromWidget" && json.optString("action") == CHOOSE_ROOM_ACTION &&
+        return json.optString("api") == "fromWidget" && json.optString("action") == action &&
             json.optString("widgetId") == widgetId && !json.has("response")
+    }
+
+    /** The widget's answer to one of Haven's own requests, which the SDK doesn't know of. */
+    private fun isAnswerTo(message: String, action: String): Boolean {
+        if (action !in message) return false
+        val json = runCatching { JSONObject(message) }.getOrNull() ?: return false
+        return json.optString("api") == "toWidget" && json.optString("action") == action && json.has("response")
     }
 
     /** The widget URL with the `widgetId` and `parentUrl` query parameters Element adds (matrix-widget-api reads them). */
@@ -896,6 +1019,7 @@ class WidgetNode(
     private fun hostPage(ready: WidgetLoadState.Ready, hasRelay: Boolean): String {
         val relayScript = ready.widget.relayOrigin?.takeIf { hasRelay }?.let(WorldRelayBridge::script).orEmpty()
         val src = widgetUrl(ready).replace("&", "&amp;").replace("\"", "&quot;")
+        val takesFiles = ready.widget.bridgeBot != null
         // Each is for the site in src alone
         val allow = buildString {
             append("encrypted-media; autoplay; clipboard-write; clipboard-read; fullscreen")
@@ -921,10 +1045,44 @@ class WidgetNode(
                 window.addEventListener('message', function(event) {
                     if (event.source !== frame.contentWindow) return;
                     var d = event.data;
+                    if ($takesFiles && d && d.api === 'fromWidget' && d.action === 'org.matrix.msc4039.upload_file' &&
+                        !d.response && d.data && d.data.file instanceof Blob) {
+                        upload(d);
+                        return;
+                    }
                     if (d && typeof d === 'object' && (d.api === 'fromWidget' || d.api === 'toWidget')) {
                         $LISTENER.postMessage(JSON.stringify(d));
                     }
                 });
+                // A file can't be in a message to the app: it's sent first, in parts, each once the last was taken
+                var uploadCount = 0, taken = {};
+                window.havenUploadTaken = function(id, ok) { if (taken[id]) taken[id](ok); };
+                async function upload(d) {
+                    var id = 'f' + (++uploadCount), file = d.data.file, size = 768 * 1024;
+                    var data = { $UPLOAD_ID: id, name: file.name || '', type: file.type || '' };
+                    var request = Object.assign({}, d, { data: data });
+                    try {
+                        for (var at = 0; at < file.size || at === 0; at += size) {
+                            var url = await new Promise(function(resolve, reject) {
+                                var reader = new FileReader();
+                                reader.onload = function() { resolve(reader.result); };
+                                reader.onerror = reject;
+                                reader.readAsDataURL(file.slice(at, at + size));
+                            });
+                            var ok = await new Promise(function(resolve) {
+                                taken[id] = resolve;
+                                $LISTENER.postMessage(JSON.stringify({ $UPLOAD_ID: id, part: url.slice(url.indexOf(',') + 1) }));
+                            });
+                            if (!ok) throw new Error();
+                        }
+                        $LISTENER.postMessage(JSON.stringify(request));
+                    } catch (e) {
+                        request.response = { error: { message: "Couldn't read the file, or it's too big." } };
+                        frame.contentWindow.postMessage(request, '*');
+                    } finally {
+                        delete taken[id];
+                    }
+                }
                 window.havenToWidget = function(message) {
                     // A downloaded file (MSC4039) comes as base64: the widget API gives it as a Blob
                     var response = message && message.response;
@@ -954,11 +1112,17 @@ class WidgetNode(
         /** The page's own word that the widget has loaded. The widget's messages are always JSON. */
         const val PAGE_LOADED = "loaded"
         const val CHOOSE_ROOM_ACTION = "software.haven.choose_room"
+        const val CREATE_PROFILE_ACTION = "software.haven.create_profile"
         const val NAVIGATE_ACTION = "org.matrix.msc2931.navigate"
         const val CLIENT_ID = "software.haven.android"
 
-        /** Origin of the page hosting the widget iframe (never fetched: the page is loaded from a string). */
-        const val HOST_PAGE_URL = "https://widgets.haven-android.invalid/"
+        const val HOST_PAGE_URL = WIDGET_HOST_PAGE_URL
+
+        /** A file the widget uploads, which the page sends in parts ahead of the request: what it calls it. */
+        const val UPLOAD_ID = "haven_upload"
+
+        /** How a part's message starts. */
+        const val UPLOAD_PART = "{\"$UPLOAD_ID\":"
     }
 }
 

@@ -36,6 +36,11 @@ class BundledAppsTest {
         val fediverse = bundled.widgets.first { it.id == "bundled:fediverse" }
         assertThat(fediverse.assetRoot).isEqualTo("$BUNDLED_APPS_ASSETS/bridges/fediverse")
         assertThat(JSONObject(fediverse.contentJson).getString("url")).startsWith("https://fediverse.bundled.haven-android.invalid/index.html")
+        // Opened instead of the bridges' own pages, which they put in rooms
+        assertThat(fediverse.isCopyOf("https://glowers.club/widget?matrix_user_id=\$matrix_user_id&theme=\$theme&widgetId=x")).isTrue()
+        assertThat(fediverse.isCopyOf("https://glowers.club/widget/other")).isFalse()
+        assertThat(fediverse.isCopyOf("https://glowers.club.evil.org/widget")).isFalse()
+        assertThat(bundled.widgets.filter { it.isCopyOf("https://nostr.haven.software/widget") }.map { it.id }).containsExactly("bundled:nostr")
         // Buzzar is on the web, with what it needs of the phone
         val buzzar = bundled.widgets.first { it.id == "bundled:buzzar" }
         assertThat(buzzar.assetRoot).isNull()

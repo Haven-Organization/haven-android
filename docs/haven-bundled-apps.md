@@ -58,8 +58,9 @@ library. The newest checkout of each is kept in `build/haven-bundled-sites/`, so
 build needs `git`, Python 3 (`HAVEN_PYTHON`, else `python3`) and a connection to the repository on every build (it stops
 if it can't reach it). Such a widget's id can only have a-z, 0-9 and `-`.
 
-The app serves the folder at `https://<id>.bundled.haven-android.invalid/`, from inside the widget's web view only (with
-`WebViewAssetLoader`; the name is never looked up). So each one has an https origin, and storage, of its own: not
+The app serves the folder at `https://<id>.a<number>.bundled.haven-android.invalid/` (without `.a<number>` for number 0),
+from inside the widget's web view only (with `WebViewAssetLoader`; the name is never looked up). The number is the Matrix
+account's on this device, so each account has storage of its own, deleted when it's signed out (`BundledSiteStorage`). So each one has an https origin, and storage, of its own: not
 Element Call's (`appassets.androidplatform.net`), nor another widget's, nor the page Haven puts widgets in. It opens like
 any widget, with `widgetId` and `parentUrl` added and `$theme` and the `$matrix_*` placeholders filled, and talks to
 Haven through the widget API the same way. It isn't added to a room: when the user picks one, it runs in it as it is.

@@ -30,6 +30,7 @@ class RoomlessWidgetDriverTest {
         private val state: List<JSONObject> = emptyList(),
     ) : RoomlessWidgetDriver.ProfileRooms {
         override val botLocalpart = "fediverse"
+        override val userId = "@me:server"
         val approvals = mutableListOf<List<String>>()
         val sent = mutableListOf<String>()
 
@@ -44,6 +45,18 @@ class RoomlessWidgetDriverTest {
             sent += "$roomId $type $stateKey ${content.optString("membership")}"
             return "\$sent"
         }
+
+        override suspend fun sendEvent(roomId: String, type: String, content: JSONObject): String {
+            sent += "$roomId $type ${content.optString("body")}"
+            return "\$posted"
+        }
+
+        override suspend fun redactOwn(roomId: String, eventId: String): String {
+            sent += "$roomId redact $eventId"
+            return "\$redacted"
+        }
+
+        override suspend fun upload(data: JSONObject) = "mxc://server/${data.optString("name")}"
 
         override suspend fun download(contentUri: String) = byteArrayOf(1, 2, 3)
     }
@@ -192,6 +205,66 @@ class RoomlessWidgetDriverTest {
             JSONObject().put("type", "m.room.encryption").put("state_key", true).put("room_ids", "*"),
         )
         assertThat(isError(encryption)).isTrue()
+    }
+
+    private val posting = listOf(
+        "org.matrix.msc2762.timeline:*",
+        "org.matrix.msc2762.send.event:m.room.message",
+        "org.matrix.msc2762.send.event:m.room.redaction",
+        "org.matrix.msc4039.upload_file",
+        "org.matrix.msc2762.receive.state_event:m.space.parent",
+    )
+
+    private fun message(type: String = "m.room.message") = JSONObject().put("room_id", "!a:server").put("type", type)
+        .put("content", JSONObject().put("body", "hello"))
+
+    @Test
+    fun `a bridge widget posts, deletes and uploads as the user once they agree`() = runTest {
+        val profile = FakeProfileRooms(approves = true)
+        val widget = widget(profile)
+        assertThat(widget.start(posting)).containsExactlyElementsIn(posting)
+        // Asked about all of it at once
+        assertThat(profile.approvals).hasSize(1)
+
+        assertThat(widget.request("send_event", message()).optString("event_id")).isEqualTo("\$posted")
+        val redaction = JSONObject().put("room_id", "!a:server").put("type", "m.room.redaction").put("content", JSONObject().put("redacts", "\$old"))
+        assertThat(widget.request("send_event", redaction).optString("event_id")).isEqualTo("\$redacted")
+        assertThat(widget.request("org.matrix.msc4039.upload_file", JSONObject().put("name", "cat")).optString("content_uri")).isEqualTo("mxc://server/cat")
+        // Not what it wasn't given, nor without saying where
+        assertThat(isError(widget.request("send_event", message("m.reaction")))).isTrue()
+        assertThat(isError(widget.request("send_event", message().apply { remove("room_id") }))).isTrue()
+        assertThat(profile.sent).containsExactly("!a:server m.room.message hello", "!a:server redact \$old").inOrder()
+    }
+
+    @Test
+    fun `a bridge widget posts nothing when the user doesn't agree`() = runTest {
+        val profile = FakeProfileRooms(approves = false)
+        val widget = widget(profile)
+        assertThat(widget.start(posting)).containsExactly("org.matrix.msc2762.timeline:*")
+        assertThat(isError(widget.request("send_event", message()))).isTrue()
+        assertThat(isError(widget.request("org.matrix.msc4039.upload_file", JSONObject().put("name", "cat")))).isTrue()
+        assertThat(profile.sent).isEmpty()
+    }
+
+    @Test
+    fun `a bridge widget is never given other kinds of events to send`() = runTest {
+        val profile = FakeProfileRooms(approves = true)
+        val widget = widget(profile)
+        val approved = widget.start(listOf("org.matrix.msc2762.timeline:*", "org.matrix.msc2762.send.event:m.call.invite"))
+        assertThat(approved).containsExactly("org.matrix.msc2762.timeline:*")
+        assertThat(profile.approvals).isEmpty()
+        assertThat(isError(widget.request("send_event", message("m.call.invite")))).isTrue()
+    }
+
+    @Test
+    fun `a bridge widget reads the user's own membership, not others'`() = runTest {
+        val widget = widget(FakeProfileRooms(approves = false, state = listOf(member("!a:server", "@me:server", "join"))))
+        val own = "org.matrix.msc2762.receive.state_event:m.room.member#@me:server"
+        assertThat(widget.start(listOf("org.matrix.msc2762.timeline:*", own))).containsExactly("org.matrix.msc2762.timeline:*", own)
+        fun read(stateKey: Any) = JSONObject().put("type", "m.room.member").put("state_key", stateKey).put("room_ids", "*")
+        assertThat(widget.request("org.matrix.msc2876.read_events", read("@me:server")).getJSONArray("events").length()).isEqualTo(1)
+        assertThat(isError(widget.request("org.matrix.msc2876.read_events", read("@eve:evil.org")))).isTrue()
+        assertThat(isError(widget.request("org.matrix.msc2876.read_events", read(true)))).isTrue()
     }
 
     @Test

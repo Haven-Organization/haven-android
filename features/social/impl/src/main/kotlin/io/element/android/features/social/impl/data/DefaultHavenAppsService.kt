@@ -102,6 +102,8 @@ class DefaultHavenAppsService(
     private val _widgetApps = MutableStateFlow<List<HavenAppItem.Widget>>(emptyList())
     override val widgetApps: StateFlow<List<HavenAppItem.Widget>> = _widgetApps.asStateFlow()
 
+    override fun bundledCopyOf(url: String): HavenAppItem.Widget? = bundled.widgets.firstOrNull { it.isCopyOf(url) }?.toItem()
+
     private val _gameApps = MutableStateFlow<List<HavenAppItem.Game>>(emptyList())
     override val gameApps: StateFlow<List<HavenAppItem.Game>> = _gameApps.asStateFlow()
 

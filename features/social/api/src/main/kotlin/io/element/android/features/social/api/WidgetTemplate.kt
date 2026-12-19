@@ -46,6 +46,13 @@ fun widgetOrigin(url: String?): String? {
     return "${uri.scheme}://$host" + (port?.let { ":$it" } ?: "")
 }
 
+/** The page a widget is, without what its URL says after it: its site and path. Null when its URL doesn't say. */
+internal fun widgetPage(url: String): String? {
+    val origin = widgetOrigin(url) ?: return null
+    val path = url.substringAfter("://").substringBefore('?').substringBefore('#').substringAfter('/', "").trimEnd('/')
+    return "$origin/$path"
+}
+
 /** The id a widget is added under: the same for every copy of it. */
 fun newWidgetAppId(url: String): String =
     "widget:" + MessageDigest.getInstance("SHA-256").digest(widgetTemplate(url).toByteArray()).copyOf(12).joinToString("") { "%02x".format(it) }

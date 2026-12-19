@@ -26,7 +26,13 @@ interface SocialEntryPoint : FeatureEntryPoint {
         buildContext: BuildContext,
         callback: Callback,
         initialTarget: InitialTarget? = null,
+        // Haven: opens at Create Profile (see HavenCreateProfileRequests); Back leaves Social
+        createProfile: Boolean = false,
     ): Node
+
+    /** Opens Social at its Create Profile screen, see [HavenCreateProfileRequests]. */
+    @Parcelize
+    data object CreateProfile : NodeInputs, Parcelable
 
     /**
      * Where Social opens, instead of its home: a profile or group room's page, or a post in it when [eventId] is set

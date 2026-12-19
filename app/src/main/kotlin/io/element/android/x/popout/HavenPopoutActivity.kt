@@ -183,6 +183,19 @@ abstract class HavenPopoutActivity : NodeActivity(), PopoutHost {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName))
                     }.onFailure { Timber.w(it, "Couldn't open a widget's link in the app") }
                 }
+
+                // Haven: in the main window, brought up over this one
+                override fun openCreateProfile(sessionId: SessionId): Boolean {
+                    val opened = super.openCreateProfile(sessionId)
+                    if (opened) {
+                        runCatching {
+                            packageManager.getLaunchIntentForPackage(packageName)?.let {
+                                startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                            }
+                        }.onFailure { Timber.w(it, "Couldn't bring up the main window for Create Profile") }
+                    }
+                    return opened
+                }
             }
         }
         DebugNavStateNodeHost(integrationPoint = appyxV1IntegrationPoint) { buildContext ->

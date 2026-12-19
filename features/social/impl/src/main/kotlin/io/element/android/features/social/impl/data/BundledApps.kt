@@ -143,7 +143,18 @@ internal class BundledApps(val widgets: List<WidgetApp>, val games: List<GameApp
                 microphone = isHttps && e.opt("microphone") == true,
                 worldRelay = isHttps && e.opt("world_relay") == true,
                 assetRoot = site?.first?.let { "$BUNDLED_APPS_ASSETS/$it".trimEnd('/') },
+                copyOf = if (site == null) emptyList() else hostedPages(e),
             )
+        }
+
+        /** The bridges' own pages a bridge widget in the app is a copy of: those of the bridges its config signs in to. */
+        private fun hostedPages(e: JSONObject): List<String> {
+            val bridges = e.optJSONObject("export")?.optJSONObject("config")?.optJSONArray("bridges") ?: return emptyList()
+            return (0 until bridges.length())
+                .mapNotNull { bridges.optJSONObject(it)?.text("url") }
+                .filter { it.startsWith("https://", ignoreCase = true) }
+                .map { it.trimEnd('/') + "/widget" }
+                .distinct()
         }
 
         /**

@@ -97,6 +97,11 @@ data class WidgetApp(
      * served at the https origin of its [url] alone (see [bundledSiteHost]).
      */
     val assetRoot: String? = null,
+    /**
+     * For a bundled bridge widget: the addresses of the pages it's a copy of, which the bridges put in rooms. Haven opens
+     * this one instead of them (see [isCopyOf]).
+     */
+    val copyOf: List<String> = emptyList(),
 ) {
     data class Linked(val roomId: String, val widgetId: String, val roomName: String?)
 
@@ -106,6 +111,9 @@ data class WidgetApp(
     val url: String get() = content.optString("url")
 
     val type: String? get() = (content.opt("type") as? String)?.takeIf { it.isNotEmpty() }
+
+    /** Whether it's Haven's own copy of the page at [url]. */
+    fun isCopyOf(url: String): Boolean = copyOf.isNotEmpty() && widgetPage(url)?.let { page -> copyOf.any { widgetPage(it) == page } } == true
 }
 
 /** The user's choices about one widget or game app (`software.haven.app_settings`). */
@@ -172,10 +180,13 @@ fun gameSaveSlot(saveKey: String, saves: GameSaves): String = when (saves) {
 fun List<HavenAppItem.Widget>.findFor(roomId: String, widgetId: String, url: String): HavenAppItem.Widget? {
     val template = widgetTemplate(url)
     return firstOrNull { it.app.url == template || it.app.linked?.roomId == roomId && it.app.linked.widgetId == widgetId }
+        ?: firstOrNull { it.app.isCopyOf(url) }
 }
 
 /**
  * Haven: the host a bundled widget's site in the app is served at, one for each, so each has its own origin and storage.
  * Never looked up: the widget's web view serves it from the app.
+ *
+ * Each Matrix account on the device has its own [slot], so its storage is apart from the others'.
  */
-fun bundledSiteHost(id: String) = "$id.bundled.haven-android.invalid"
+fun bundledSiteHost(id: String, slot: Int = 0) = id + (if (slot == 0) "" else ".a$slot") + ".bundled.haven-android.invalid"

@@ -14,6 +14,12 @@ plugins {
 
 android {
     namespace = "io.element.android.features.widgets.impl"
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 setupDependencyInjection()
@@ -35,6 +41,7 @@ if (ruffleSpec.isNotEmpty()) {
 dependencies {
     api(projects.features.widgets.api)
     implementation(projects.features.social.api)
+    implementation(projects.features.enterprise.api) // Haven: AppStartupHook
     implementation(projects.libraries.androidutils)
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)

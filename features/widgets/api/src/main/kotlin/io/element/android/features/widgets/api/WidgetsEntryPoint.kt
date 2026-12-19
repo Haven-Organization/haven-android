@@ -13,6 +13,7 @@ import io.element.android.libraries.architecture.FeatureEntryPoint
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.RoomIdOrAlias
+import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 
 /** Haven: room widgets (`im.vector.modular.widgets`), like Haven Desktop's Extensions and widget apps. */
@@ -50,5 +51,12 @@ interface WidgetsEntryPoint : FeatureEntryPoint {
                 (link.roomIdOrAlias as? RoomIdOrAlias.Id)?.let { navigateToRoom(it.roomId, link.eventId) }
             }
         }
+
+        /**
+         * Haven: a widget's `software.haven.create_profile` request: opens Social's Create Profile for [sessionId], see
+         * [io.element.android.features.social.api.HavenCreateProfileRequests]. False when it couldn't be opened.
+         */
+        fun openCreateProfile(sessionId: SessionId): Boolean =
+            io.element.android.features.social.api.HavenCreateProfileRequests.request(sessionId)
     }
 }

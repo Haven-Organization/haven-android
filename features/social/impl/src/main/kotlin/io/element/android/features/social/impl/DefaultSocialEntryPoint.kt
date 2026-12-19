@@ -20,7 +20,8 @@ class DefaultSocialEntryPoint : SocialEntryPoint {
         buildContext: BuildContext,
         callback: SocialEntryPoint.Callback,
         initialTarget: SocialEntryPoint.InitialTarget?,
+        createProfile: Boolean,
     ): Node {
-        return parentNode.createNode<SocialFlowNode>(buildContext, listOfNotNull(callback, initialTarget))
+        return parentNode.createNode<SocialFlowNode>(buildContext, listOfNotNull(callback, initialTarget, SocialEntryPoint.CreateProfile.takeIf { createProfile }))
     }
 }

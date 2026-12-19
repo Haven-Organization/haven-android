@@ -214,6 +214,10 @@ class LoggedInFlowNode(
             sessionEnterpriseService.init()
             activeLiveLocationShareManager.setup()
         }
+        // Haven: a widget's software.haven.create_profile opens Social's Create Profile, over the widget
+        io.element.android.features.social.api.HavenCreateProfileRequests.requested
+            .onEach { sessionId -> if (sessionId == matrixClient.sessionId) backstack.push(NavTarget.Social(createProfile = true)) }
+            .launchIn(lifecycleScope)
         lifecycle.subscribe(
             onCreate = {
                 analyticsRoomListStateWatcher.start()
@@ -320,6 +324,8 @@ class LoggedInFlowNode(
         @Parcelize
         data class Social(
             val initialTarget: io.element.android.features.social.api.SocialEntryPoint.InitialTarget? = null,
+            // At Create Profile, for a widget's software.haven.create_profile
+            val createProfile: Boolean = false,
         ) : NavTarget
 
         // Haven: a widget or game in Apps
@@ -670,6 +676,7 @@ class LoggedInFlowNode(
                     parentNode = this,
                     buildContext = buildContext,
                     initialTarget = navTarget.initialTarget,
+                    createProfile = navTarget.createProfile,
                     callback = object : io.element.android.features.social.api.SocialEntryPoint.Callback {
                         override fun navigateToRoomDetails(roomId: RoomId) {
                             backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Details))

@@ -185,7 +185,10 @@ class SocialFlowNode(
             } else {
                 NavTarget.RoomPage(target.roomId, target.via)
             }
-        } ?: NavTarget.Home,
+        }
+            // Haven: a widget's software.haven.create_profile, see HavenCreateProfileRequests
+            ?: NavTarget.CreateRoom(SocialRoomKind.Profile).takeIf { plugins.any { it is SocialEntryPoint.CreateProfile } }
+            ?: NavTarget.Home,
         savedStateMap = buildContext.savedStateMap,
     ),
     // Shown over the screens: the post action sheet

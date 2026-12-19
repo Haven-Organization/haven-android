@@ -14,8 +14,11 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
@@ -60,13 +63,24 @@ class HavenHttp(
     }
 
     suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+        send(method, path, body?.toString()?.toRequestBody(JSON))
+    }
+
+    /** Uploads a file to the user's homeserver. Its mxc:// URI. */
+    suspend fun upload(file: File, name: String?, mimeType: String?): String = withContext(Dispatchers.IO) {
+        val path = "/_matrix/media/v3/upload" + (name?.let { "?filename=" + Uri.encode(it) } ?: "")
+        val type = mimeType?.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
+        send("POST", path, file.asRequestBody(type)).optString("content_uri").ifEmpty { throw IOException("The server gave no address for the file") }
+    }
+
+    private suspend fun send(method: String, path: String, body: RequestBody?): JSONObject {
         val credentials = matrixClient.havenRawCredentials().getOrThrow()
         val request = Request.Builder()
             .url(credentials.homeserverUrl.trimEnd('/') + path)
             .header("Authorization", "Bearer ${credentials.accessToken}")
-            .method(method, body?.toString()?.toRequestBody(JSON))
+            .method(method, body)
             .build()
-        http.newCall(request).execute().use { response ->
+        return http.newCall(request).execute().use { response ->
             val json = runCatching { JSONObject(response.body.string()) }.getOrDefault(JSONObject())
             if (!response.isSuccessful) {
                 throw HavenHttpException(

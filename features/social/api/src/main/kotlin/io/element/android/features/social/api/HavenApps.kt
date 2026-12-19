@@ -101,6 +101,9 @@ interface HavenAppsService {
     /** Widgets: bundled ones, then those the user added, in the order they were added. */
     val widgetApps: StateFlow<List<HavenAppItem.Widget>>
 
+    /** The bundled widget that's Haven's own copy of the page at [url], such as a bridge's widget in a room, if there is one. */
+    fun bundledCopyOf(url: String): HavenAppItem.Widget?
+
     /** Games: bundled ones, then those the user added, in the order they were added. */
     val gameApps: StateFlow<List<HavenAppItem.Game>>
 
