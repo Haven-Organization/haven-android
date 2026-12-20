@@ -11,6 +11,11 @@ import io.element.android.features.social.impl.msc.SocialPostParser
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.test.FakeMatrixClient
+import io.element.android.libraries.matrix.test.room.FakeBaseRoom
+import io.element.android.libraries.matrix.test.room.aRoomInfo
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Test
@@ -205,5 +210,86 @@ class PostCountsTest {
         assertThat(compactCount(4000)).isEqualTo("4K")
         assertThat(compactCount(12500)).isEqualTo("12K")
         assertThat(compactCount(1_250_000)).isEqualTo("1.2M")
+    }
+
+    private val roomId = RoomId("!room:example.org")
+    private val bridgeState = JSONObject().put("type", "m.bridge").put("state_key", "x")
+        .put("content", JSONObject().put("bridgebot", "@bluesky:example.org"))
+
+    private fun sendersState(vararg senders: Any?) = JSONObject().put("type", PostCountsEvents.SENDERS_TYPE).put("state_key", "")
+        .put("event_id", "\$list").put("sender", "@bluesky:example.org")
+        .put("content", JSONObject().put("senders", JSONArray(senders.toList())))
+
+    private fun countsFrom(sender: String, likes: Int, at: Long) =
+        countsEvent(JSONObject().put("likes", likes)).put("sender", sender).put("origin_server_ts", at)
+
+    private class StoreSetup(roomId: RoomId, var state: () -> Result<List<String>>) {
+        var reads = 0
+        private val room = FakeBaseRoom().apply {
+            fetchFullRoomStateResult = {
+                reads++
+                state()
+            }
+        }
+        private val client = FakeMatrixClient().apply {
+            getRoomInfoLambda = { Result.success(aRoomInfo()) }
+            givenGetRoomResult(roomId, room)
+        }
+        val store = PostCountsStore(client, SocialHttpApi(client, OkHttpClient()))
+    }
+
+    @Test
+    fun `the room's list says whose counts to believe, else its bridge state`() {
+        val bridge = bridgeState.toString()
+        assertThat(PostCountsEvents.trustedSenders(listOf(bridge))).containsExactly("@bluesky:example.org")
+        assertThat(PostCountsEvents.trustedSenders(listOf(bridge, sendersState("@fediverse:example.org", 3, null, "@nostr:example.org").toString())))
+            .containsExactly("@fediverse:example.org", "@nostr:example.org")
+        // An empty or broken list is still the room's: no one's are believed
+        assertThat(PostCountsEvents.trustedSenders(listOf(bridge, sendersState().toString()))).isEmpty()
+        assertThat(PostCountsEvents.trustedSenders(listOf(bridge, sendersState().put("content", JSONObject()).toString()))).isEmpty()
+        assertThat(PostCountsEvents.trustedSenders(emptyList())).isEmpty()
+    }
+
+    @Test
+    fun `newer counts from someone not listed don't hide the bridge's`() = runTest {
+        val setup = StoreSetup(roomId) { Result.success(listOf(sendersState("@bluesky:example.org", "@fediverse:example.org").toString())) }
+        setup.store.accept(roomId, countsFrom("@bluesky:example.org", 5, at = 1000))
+        setup.store.accept(roomId, countsFrom("@mallory:example.org", 999, at = 5000))
+        assertThat(setup.store.countsOf(roomId, "\$post")?.likes).isEqualTo(5)
+        // The newest of those listed
+        setup.store.accept(roomId, countsFrom("@fediverse:example.org", 7, at = 2000))
+        assertThat(setup.store.countsOf(roomId, "\$post")?.likes).isEqualTo(7)
+        // Read again once for the stranger, not each time
+        assertThat(setup.reads).isEqualTo(2)
+    }
+
+    @Test
+    fun `a bridge added to the list later is believed`() = runTest {
+        val setup = StoreSetup(roomId) { Result.success(listOf(sendersState("@bluesky:example.org").toString())) }
+        setup.store.accept(roomId, countsFrom("@bluesky:example.org", 5, at = 1000))
+        assertThat(setup.store.countsOf(roomId, "\$post")?.likes).isEqualTo(5)
+        setup.state = { Result.success(listOf(sendersState("@bluesky:example.org", "@nostr:example.org").toString())) }
+        setup.store.accept(roomId, countsFrom("@nostr:example.org", 8, at = 2000))
+        assertThat(setup.store.countsOf(roomId, "\$post")?.likes).isEqualTo(8)
+    }
+
+    @Test
+    fun `a change to the list coming in is taken up`() = runTest {
+        val setup = StoreSetup(roomId) { Result.success(listOf(bridgeState.toString())) }
+        setup.store.accept(roomId, countsFrom("@bluesky:example.org", 5, at = 1000))
+        assertThat(setup.store.countsOf(roomId, "\$post")?.likes).isEqualTo(5)
+        val list = sendersState("@fediverse:example.org")
+        setup.state = { Result.success(listOf(bridgeState.toString(), list.toString())) }
+        setup.store.accept(roomId, list)
+        assertThat(setup.store.countsOf(roomId, "\$post")).isNull()
+    }
+
+    @Test
+    fun `no counts are believed when the room's state can't be read`() = runTest {
+        val setup = StoreSetup(roomId) { Result.failure(IllegalStateException("offline")) }
+        setup.store.accept(roomId, countsFrom("@bluesky:example.org", 5, at = 1000))
+        assertThat(setup.store.countsOf(roomId, "\$post")).isNull()
+        assertThat(setup.store.countsOf(roomId, "\$post")).isNull()
+        assertThat(setup.reads).isEqualTo(1)
     }
 }

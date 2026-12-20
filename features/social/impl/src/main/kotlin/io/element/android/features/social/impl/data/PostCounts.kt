@@ -11,7 +11,6 @@ import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
-import io.element.android.libraries.matrix.api.room.havenStateEventsRaw
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +56,26 @@ object PostCountsEvents {
 
     /** The bridge state events naming their bridge bot (`bridgebot`): MSC2346's, and its older unstable type. */
     val BRIDGE_STATE_TYPES = listOf("m.bridge", "uk.half-shot.bridge")
+
+    /** The room state event (empty state key) listing whose counts events to believe, in its `senders`. */
+    const val SENDERS_TYPE = "software.haven.post_counts.senders"
+
+    /**
+     * Whose counts events to believe in a room, from its [state] (raw JSON of whole events): the `senders` of its
+     * [SENDERS_TYPE] event when it has one, whatever that holds, else its bridge bots (the `bridgebot` of its bridge state).
+     */
+    fun trustedSenders(state: List<String>): Set<String> {
+        val events = state.mapNotNull { json -> runCatching { JSONObject(json) }.getOrNull() }
+        val listed = events.firstOrNull { it.optString("type") == SENDERS_TYPE && it.opt("state_key") == "" }
+        if (listed != null) {
+            val senders = listed.optJSONObject("content")?.optJSONArray("senders") ?: return emptySet()
+            return (0 until senders.length()).mapNotNull { (senders.opt(it) as? String)?.takeIf(String::isNotEmpty) }.toSet()
+        }
+        return events
+            .filter { it.optString("type") in BRIDGE_STATE_TYPES }
+            .mapNotNull { event -> (event.optJSONObject("content")?.opt("bridgebot") as? String)?.takeIf { it.startsWith("@") } }
+            .toSet()
+    }
 
     /** The post [event] (a post counts event) is about, its sender, when it was sent, and its counts; null if it isn't one. */
     fun parse(event: JSONObject): Parsed? {
@@ -199,8 +218,9 @@ private fun trimmed(value: Double): String {
 
 /**
  * Haven: bridged posts' counts on their own networks ([ExternalCounts]), as the bridges' post counts events come in with
- * the rest of a room's events (the feed's sync, room timelines, peeked pages): the newest per post. Only a room's own
- * bridge bot's are believed (the `bridgebot` of its bridge state): anyone in the room could send one.
+ * the rest of a room's events (the feed's sync, room timelines, peeked pages): the newest per post. Only those of the
+ * senders the room lists are believed, or without a list its bridge bots' (see [PostCountsEvents.trustedSenders]): anyone
+ * in the room could send one.
  */
 @SingleIn(SessionScope::class)
 @Inject
@@ -208,11 +228,22 @@ class PostCountsStore(
     private val matrixClient: MatrixClient,
     private val httpApi: SocialHttpApi,
 ) {
-    private class Entry(val sender: String, val timestamp: Long, val counts: ExternalCounts)
+    private class Entry(val timestamp: Long, val counts: ExternalCounts)
 
-    private val entries = ConcurrentHashMap<Pair<RoomId, String>, Entry>()
-    private val bridgeBots = ConcurrentHashMap<RoomId, Set<String>>()
-    private val bridgeBotsLock = Mutex()
+    // Per post, each sender's newest: one who isn't believed mustn't hide the bridge's
+    private val entries = ConcurrentHashMap<Pair<RoomId, String>, ConcurrentHashMap<String, Entry>>()
+    private val trusted = ConcurrentHashMap<RoomId, Set<String>>()
+    private val trustedLock = Mutex()
+
+    // When a room's senders couldn't be read, to not ask again for every post
+    private val trustedFailedAt = ConcurrentHashMap<RoomId, Long>()
+
+    // Goes up when a room's list changes, so one being read meanwhile isn't kept
+    private val trustedGeneration = ConcurrentHashMap<RoomId, Int>()
+    private val seenSendersEvents = ConcurrentHashMap.newKeySet<Pair<RoomId, String>>()
+
+    // Senders not believed whose room's list was read again since (see [countsOf])
+    private val recheckedSenders = ConcurrentHashMap.newKeySet<Pair<RoomId, String>>()
     private val fetched = ConcurrentHashMap.newKeySet<Pair<RoomId, String>>()
 
     private val _updates = MutableStateFlow(0)
@@ -245,14 +276,23 @@ class PostCountsStore(
     /** Who has quoted [postId] in [roomId], as far as seen. */
     fun quotersOf(roomId: RoomId, postId: String): Set<String> = quotes[roomId to postId]?.values?.toSet().orEmpty()
 
-    /** Takes [event] if it's a post counts event (cheap for any other event). */
+    /** Takes [event] if it's a post counts event, or the list of who sends them (cheap for any other event). */
     fun accept(roomId: RoomId, event: JSONObject) {
-        if (event.optString("type") != PostCountsEvents.TYPE) return
+        val type = event.optString("type")
+        if (type == PostCountsEvents.SENDERS_TYPE && event.has("state_key")) {
+            // Read again from the room's current state: this one may be from an older page
+            if (seenSendersEvents.add(roomId to event.optString("event_id"))) {
+                forgetTrusted(roomId)
+                _updates.update { it + 1 }
+            }
+            return
+        }
+        if (type != PostCountsEvents.TYPE) return
         val parsed = PostCountsEvents.parse(event) ?: return
-        val key = roomId to parsed.postId
-        val previous = entries[key]
+        val bySender = entries.getOrPut(roomId to parsed.postId) { ConcurrentHashMap() }
+        val previous = bySender[parsed.sender]
         if (previous != null && previous.timestamp > parsed.timestamp) return
-        entries[key] = Entry(parsed.sender, parsed.timestamp, parsed.counts)
+        bySender[parsed.sender] = Entry(parsed.timestamp, parsed.counts)
         _updates.update { it + 1 }
     }
 
@@ -262,10 +302,21 @@ class PostCountsStore(
         runCatching { JSONObject(eventJson) }.getOrNull()?.let { accept(roomId, it) }
     }
 
-    /** The counts of [postId] in [roomId] that its room's bridge sent; null when there are none (or not from the bridge). */
+    /** The newest counts of [postId] in [roomId] from a sender its room believes; null when there are none. */
     suspend fun countsOf(roomId: RoomId, postId: String): ExternalCounts? {
-        val entry = entries[roomId to postId] ?: return null
-        return entry.counts.takeIf { entry.sender in bridgeBotsOf(roomId) }
+        val bySender = entries[roomId to postId] ?: return null
+        var senders = trustedSendersOf(roomId) ?: return null
+        // A bridge lists itself before it sends counts, so a list read before then is out of date: read once more for
+        // each new sender
+        val unknown = bySender.keys.filter { it !in senders && recheckedSenders.add(roomId to it) }
+        if (unknown.isNotEmpty()) {
+            forgetTrusted(roomId)
+            senders = trustedSendersOf(roomId) ?: run {
+                recheckedSenders.removeAll(unknown.map { roomId to it }.toSet())
+                return null
+            }
+        }
+        return bySender.entries.filter { it.key in senders }.maxByOrNull { it.value.timestamp }?.value?.counts
     }
 
     /**
@@ -273,35 +324,53 @@ class PostCountsStore(
      * a thread opened from a link), where they may not have come in.
      */
     suspend fun fetch(roomId: RoomId, postId: String) {
-        if (entries.containsKey(roomId to postId) || !fetched.add(roomId to postId)) return
-        if (bridgeBotsOf(roomId).isEmpty()) return
-        httpApi.relationsOfType(roomId.value, postId, "m.reference", PostCountsEvents.TYPE, limit = 1)
+        if (countsOf(roomId, postId) != null) return
+        if (trustedSendersOf(roomId).isNullOrEmpty()) return
+        if (!fetched.add(roomId to postId)) return
+        // More than one: the newest may be from someone who isn't believed
+        httpApi.relationsOfType(roomId.value, postId, "m.reference", PostCountsEvents.TYPE, limit = FETCH_LIMIT)
             .onFailure { Timber.tag(SocialRepository.LOG_TAG).d(it, "No post counts for %s", postId) }
             .getOrNull()
             ?.optJSONArray("chunk")
-            ?.optJSONObject(0)
-            ?.let { accept(roomId, it) }
+            ?.let { chunk -> (0 until chunk.length()).mapNotNull { chunk.optJSONObject(it) } }
+            ?.forEach { accept(roomId, it) }
     }
 
-    private suspend fun bridgeBotsOf(roomId: RoomId): Set<String> {
-        bridgeBots[roomId]?.let { return it }
-        return bridgeBotsLock.withLock {
-            bridgeBots[roomId]?.let { return@withLock it }
-            val bots = readBridgeBots(roomId)
+    private fun forgetTrusted(roomId: RoomId) {
+        trustedGeneration.merge(roomId, 1, Int::plus)
+        trusted.remove(roomId)
+    }
+
+    /** Whose counts [roomId] believes, or null when that couldn't be read (then no one's are, rather than guessing). */
+    private suspend fun trustedSendersOf(roomId: RoomId): Set<String>? {
+        trusted[roomId]?.let { return it }
+        return trustedLock.withLock {
+            trusted[roomId]?.let { return@withLock it }
+            val failedAt = trustedFailedAt[roomId]
+            if (failedAt != null && System.nanoTime() - failedAt < RETRY_AFTER_NANOS) return@withLock null
+            val generation = trustedGeneration[roomId]
             // Only remembered once read: a room not synced yet is tried again next time
-            bots?.also { bridgeBots[roomId] = it }.orEmpty()
+            readTrustedSenders(roomId)?.also { if (trustedGeneration[roomId] == generation) trusted[roomId] = it }
         }
     }
 
-    private suspend fun readBridgeBots(roomId: RoomId): Set<String>? {
+    private suspend fun readTrustedSenders(roomId: RoomId): Set<String>? {
         // Only rooms the SDK has (getRoom can wait indefinitely for any other)
         if (matrixClient.getRoomInfo(roomId).getOrNull() == null) return null
         val room = matrixClient.getRoom(roomId) ?: return null
-        return room.use {
-            PostCountsEvents.BRIDGE_STATE_TYPES.flatMap { type -> it.havenStateEventsRaw(type) }
-                .mapNotNull { json -> runCatching { JSONObject(json).optJSONObject("content")?.optString("bridgebot") }.getOrNull() }
-                .filter { it.startsWith("@") }
-                .toSet()
-        }
+        // From the server: sliding sync doesn't keep these up to date in the local store
+        val state = room.use {
+            it.havenFetchState(listOf(PostCountsEvents.SENDERS_TYPE to "") + PostCountsEvents.BRIDGE_STATE_TYPES.map { type -> type to "*" })
+        }.onFailure {
+            Timber.tag(SocialRepository.LOG_TAG).d(it, "Couldn't read who sends post counts in %s", roomId)
+            trustedFailedAt[roomId] = System.nanoTime()
+        }.getOrNull() ?: return null
+        trustedFailedAt.remove(roomId)
+        return PostCountsEvents.trustedSenders(state)
+    }
+
+    private companion object {
+        const val FETCH_LIMIT = 20
+        const val RETRY_AFTER_NANOS = 30_000_000_000L
     }
 }
