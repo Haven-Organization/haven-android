@@ -61,21 +61,14 @@ import timber.log.Timber
 import java.lang.ref.WeakReference
 
 /**
- * Haven: plays a video in Android's Picture-in-Picture window, the one Element Call uses too. It starts in a corner,
+ * Haven: plays a video in Android's Picture-in-Picture window, the one Element Call uses too. It starts in the corner Android picks,
  * can be dragged around and pinched to resize, and dragging it onto the ⊗ at the bottom of the screen closes it and stops
  * the video. It closes by itself when the video ends. Its Fullscreen button opens the video back up in the media viewer, where it was up to.
  *
  * It's its own task, so the rest of the app (and other apps) can be used while it plays.
  */
 @RequiresApi(Build.VERSION_CODES.O)
-open class HavenVideoPipActivity : ComponentActivity() {
-    /**
-     * The same window under another name. Android opens a Picture-in-Picture window where the last one of the same name was,
-     * even one dragged onto the ⊗ to close it: after that, the next window takes the other name, so it starts in Android's
-     * default corner instead.
-     */
-    class Fresh : HavenVideoPipActivity()
-
+class HavenVideoPipActivity : ComponentActivity() {
     /** What to play, handed over in memory: a video's stream URL is only usable with the token kept in this process. */
     data class Session(
         val video: HavenVideoPip.Video,
@@ -268,8 +261,7 @@ open class HavenVideoPipActivity : ComponentActivity() {
         // Already closing (the video ended, say): not its Fullscreen button
         if (isInPictureInPictureMode || isFinishing) return
         if (lifecycle.currentState == Lifecycle.State.CREATED) {
-            // Closed: dragged onto the ⊗, or its close button. The next window isn't to open down there.
-            useFresh = this !is Fresh
+            // Closed: dragged onto the ⊗, or its close button
             player.stop()
             finishAndRemoveTask()
         } else {
@@ -325,9 +317,6 @@ open class HavenVideoPipActivity : ComponentActivity() {
 
         @Volatile
         private var pending: Session? = null
-
-        /** Whether the next window opens as [Fresh], see there. */
-        private var useFresh = false
 
         /** The window that's open, if any. */
         private var open: WeakReference<HavenVideoPipActivity>? = null
@@ -396,8 +385,7 @@ open class HavenVideoPipActivity : ComponentActivity() {
 
         @SuppressLint("NewApi")
         private fun launch(context: Context, session: Session) {
-            val window = if (useFresh) Fresh::class.java else HavenVideoPipActivity::class.java
-            val intent = Intent(context, window).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val intent = Intent(context, HavenVideoPipActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val params = PictureInPictureParams.Builder()
                     .apply { session.aspectRatio?.let { setAspectRatio(pipAspectRatio(it)) } }

@@ -25,18 +25,6 @@
             android:supportsPictureInPicture="true"
             android:taskAffinity="${applicationId}.videopip"
             android:theme="@style/Theme.Haven.VideoPip" />
-        <!-- Haven: the same, for a window that starts in Android's default corner (see HavenVideoPipActivity.Fresh) -->
-        <activity
-            android:name=".pip.HavenVideoPipActivity$Fresh"
-            android:autoRemoveFromRecents="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:resizeableActivity="true"
-            android:supportsPictureInPicture="true"
-            android:taskAffinity="${applicationId}.videopip"
-            android:theme="@style/Theme.Haven.VideoPip" />
 
         <!-- Haven: audio played in the background, with a media notification and lock screen controls -->
         <service
