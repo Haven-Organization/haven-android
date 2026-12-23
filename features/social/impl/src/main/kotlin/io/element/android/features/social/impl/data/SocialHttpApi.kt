@@ -103,6 +103,21 @@ class SocialHttpApi(
     suspend fun getStateEventContent(roomId: String, eventType: String, stateKey: String): Result<JSONObject> =
         call("GET", "/_matrix/client/v3/rooms/${enc(roomId)}/state/${enc(eventType)}/${enc(stateKey)}")
 
+    /**
+     * The room's current summary (MSC3266, Matrix 1.15): name, topic, avatar and so on, from the server, for a room the user
+     * isn't in. Unlike the SDK's copy of a room the user has left, which keeps the state from when they left. Falls back to
+     * the unstable endpoint for older servers.
+     */
+    suspend fun roomSummary(roomId: String, via: List<String>): Result<JSONObject> {
+        val query = via.joinToString("&") { "via=${enc(it)}" }.takeIf { it.isNotEmpty() }?.let { "?$it" }.orEmpty()
+        return call("GET", "/_matrix/client/v1/room_summary/${enc(roomId)}$query").recoverCatching { error ->
+            val unsupported = error is SocialHttpException &&
+                (error.errcode == "M_UNRECOGNIZED" || error.statusCode in setOf(404, 405) && error.errcode != "M_NOT_FOUND")
+            if (!unsupported) throw error
+            call("GET", "/_matrix/client/unstable/im.nheko.summary/rooms/${enc(roomId)}/summary$query").getOrThrow()
+        }
+    }
+
     /** Haven: the user's account data of [type] straight from the server; null when it has never been set. */
     suspend fun getAccountData(type: String): Result<JSONObject?> =
         call("GET", "/_matrix/client/v3/user/${enc(matrixClient.sessionId.value)}/account_data/${enc(type)}")

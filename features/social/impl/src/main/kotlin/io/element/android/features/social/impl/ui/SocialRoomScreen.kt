@@ -161,6 +161,14 @@ fun SocialRoomContent(
             }
         }
     }
+    // Haven: the room's current name, picture and bio from the server when the user isn't in it. The SDK keeps a room the
+    // user has left (or was removed from) as it was then, and the preview may come from that copy too.
+    val summary by produceState<RoomSummaryHeader?>(null, roomId, isJoined, roomInfo != null) {
+        value = null
+        if (!isJoined && roomInfo != null) {
+            value = deps.httpApi.roomSummary(roomId.value, via).getOrNull()?.let(::RoomSummaryHeader)
+        }
+    }
     val kind by produceState<SocialRoomKind?>(null, roomId, isJoined) { value = deps.repository.roomKind(roomId) }
     val owner by produceState<String?>(null, roomId, isJoined) { value = deps.repository.profileOwner(roomId) }
     val banners = LocalSocialBanners.current
@@ -183,9 +191,9 @@ fun SocialRoomContent(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val name = roomInfo?.name ?: preview?.name ?: roomId.value
-    val avatarUrl = roomInfo?.avatarUrl ?: preview?.avatarUrl
-    val topic = roomInfo?.topic ?: preview?.topic
+    val name = summary?.name ?: roomInfo?.name ?: preview?.name ?: roomId.value
+    val avatarUrl = if (summary != null) summary?.avatarUrl else roomInfo?.avatarUrl ?: preview?.avatarUrl
+    val topic = if (summary != null) summary?.topic else roomInfo?.topic ?: preview?.topic
     val joinRule = roomInfo?.joinRule ?: preview?.joinRule
     val memberCount = roomInfo?.joinedMembersCount ?: preview?.numberOfJoinedMembers ?: 0L
     // MSC4501 "Following": a profile's own owner isn't counted as following themself.
@@ -315,7 +323,7 @@ fun SocialRoomContent(
                         val openOwner = Modifier.clickable(enabled = ownerUserId != null) { ownerUserId?.let(navigator::openUserDetails) }
                         DisplayNameText(
                             name = name,
-                            formatted = roomFormatted ?: peekedFormatted ?: ownerFormatted,
+                            formatted = summary?.formattedName ?: roomFormatted ?: peekedFormatted ?: ownerFormatted,
                             style = ElementTheme.typography.fontHeadingMdBold,
                             color = ElementTheme.colors.textPrimary,
                             modifier = openOwner.onGloballyPositioned { coordinates ->
@@ -524,4 +532,14 @@ fun PaddingValues.withoutTop(enabled: Boolean): PaddingValues {
         end = calculateEndPadding(direction),
         bottom = calculateBottomPadding(),
     )
+}
+
+/** The header fields of a room summary (`/room_summary`); null when the server doesn't set them. */
+private class RoomSummaryHeader(json: org.json.JSONObject) {
+    val name: String? = json.optString("name").takeIf { json.has("name") && it.isNotBlank() }
+    val avatarUrl: String? = json.optString("avatar_url").takeIf { json.has("avatar_url") && it.isNotBlank() }
+    val topic: String? = json.optString("topic").takeIf { json.has("topic") && it.isNotBlank() }
+
+    /** The formatted name (MSC4591), if the server includes it in the summary. */
+    val formattedName: FormattedName? = parseFormattedDisplayName(rawFormattedRoomName(json), name)
 }
