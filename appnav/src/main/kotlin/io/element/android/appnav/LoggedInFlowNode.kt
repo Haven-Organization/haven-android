@@ -165,7 +165,7 @@ class LoggedInFlowNode(
     loggedInEventProcessorFactory: LoggedInEventProcessor.Factory,
     // Haven: MSC4589 formatted display names
     private val formattedDisplayNames: io.element.android.libraries.matrix.ui.formattedname.FormattedDisplayNames,
-    // Haven: users' handles on other networks (MSC4503)
+    // Haven: users' handles on other networks (MSC4607, MSC4503)
     private val externalHandleStore: io.element.android.libraries.matrix.ui.externalhandle.ExternalHandleStore,
     // Haven: user and member pages' View Profile button
     socialProfileLinks: io.element.android.features.social.api.SocialProfileLinks,

@@ -342,7 +342,7 @@ fun SocialRoomContent(
                                 modifier = openOwner,
                             )
                         }
-                        // Haven: the owner's handle on another network, under their Matrix ID (MSC4503)
+                        // Haven: the owner's handle on another network, under their Matrix ID (MSC4607, MSC4503)
                         ownerUserId?.let { rememberExternalHandle(it) }?.let { handle ->
                             ExternalHandleBadge(handle, Modifier.padding(top = 2.dp))
                         }

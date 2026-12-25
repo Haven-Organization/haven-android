@@ -239,7 +239,8 @@ object ScPrefs {
     )
 
     /**
-     * Haven: MSC4503 external handles, like Haven Desktop's `feature_msc4503_external_handles` lab.
+     * Haven: MSC4503 external handles, like Haven Desktop's `feature_msc4503_external_handles` lab. MSC4607 profile
+     * connections, which replace them, are always read.
      */
     val HAVEN_MSC4503_EXTERNAL_HANDLES = ScBoolPref(
         "HAVEN_MSC4503_EXTERNAL_HANDLES",

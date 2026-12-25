@@ -236,7 +236,7 @@ private fun PeopleResults(deps: SocialDeps, navigator: SocialNavigator, query: S
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // Haven: their network's icon after the Matrix ID, like Haven Desktop's People rows (MSC4503)
+                // Haven: their network's icon after the Matrix ID, like Haven Desktop's People rows (MSC4607, MSC4503)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         user.userId.value,

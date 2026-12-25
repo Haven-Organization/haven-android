@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.UriHandler
 import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
 import io.element.android.libraries.matrix.ui.externalhandle.ExternalHandleIcon
 import io.element.android.libraries.matrix.ui.externalhandle.rememberExternalHandle
+import io.element.android.libraries.matrix.ui.externalhandle.rememberVerifiedExternalHandle
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -353,11 +354,13 @@ private fun PostHeader(
                     )
                 }
             }
-            // Haven: their network's icon after the Matrix ID, a link to their profile there, like Haven Desktop (MSC4503)
+            // Haven: their handle on another network in place of the Matrix ID when the bridge vouched for it, like Haven
+            // Desktop, and that network's icon after it, a link to their profile there (MSC4607, MSC4503).
             val externalHandle = rememberExternalHandle(post.sender)
+            val verifiedHandle = rememberVerifiedExternalHandle(post.sender)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = post.sender.value,
+                    text = verifiedHandle ?: post.sender.value,
                     style = ElementTheme.typography.fontBodySmRegular,
                     color = ElementTheme.colors.textSecondary,
                     maxLines = 1,
@@ -368,7 +371,7 @@ private fun PostHeader(
                 )
                 if (externalHandle != null) {
                     Spacer(Modifier.width(4.dp))
-                    ExternalHandleIcon(externalHandle, linked = true)
+                    ExternalHandleIcon(externalHandle, linked = true, handleShown = verifiedHandle != null)
                 }
             }
         }
@@ -716,7 +719,7 @@ private fun EmbeddedPost(post: FeedPost, relation: PostRelation, deps: SocialDep
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            // Haven: the author's network icon, like Haven Desktop's repost card (MSC4503)
+            // Haven: the author's network icon, like Haven Desktop's repost card (MSC4607, MSC4503)
             if (perMessage == null && relation.sender.startsWith("@")) {
                 val authorHandle = runCatching { UserId(relation.sender) }.getOrNull()?.let { rememberExternalHandle(it) }
                 if (authorHandle != null) {

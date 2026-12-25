@@ -19,6 +19,7 @@ import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,8 +39,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Haven: users' [ExternalHandle]s, from their global profiles. Looked up on first use and kept for the session;
- * [updates] changes whenever something new has come in.
+ * Haven: users' [ExternalHandle]s, from their global profiles, and whether a bridge vouched for them (from the local copy
+ * of their profile room, like Haven Desktop: nothing is fetched for that). Looked up on first use and kept for the
+ * session; [updates] changes whenever something new has come in.
  */
 @SingleIn(SessionScope::class)
 @Inject
@@ -57,12 +59,14 @@ class ExternalHandleStore(
     /** Each user's global profile, as fetched. */
     private val profiles = ConcurrentHashMap<UserId, JSONObject>()
 
+    /** Whether the bridge vouched for a user's handle, by user and handle. */
+    private val vouched = ConcurrentHashMap<Pair<UserId, ExternalHandle>, Boolean>()
     private val requested = ConcurrentHashMap.newKeySet<Any>()
     private val lookups = Semaphore(MAX_LOOKUPS)
 
     private val _updates = MutableStateFlow(0)
 
-    /** Changes whenever a profile has come in. */
+    /** Changes whenever a profile or a profile room's state has come in. */
     val updates: StateFlow<Int> = _updates.asStateFlow()
 
     /** [userId]'s handle, when they have one; with [msc4503Enabled] (the lab), also from MSC4503. */
@@ -75,6 +79,18 @@ class ExternalHandleStore(
         return ExternalHandles.ofProfile(profile, msc4503Enabled)
     }
 
+    /** [userId]'s handle text, when the bridge vouched for it (see [ExternalHandles.verifiedHandle]). */
+    fun verifiedHandleOf(userId: UserId, msc4503Enabled: Boolean): String? {
+        val handle = handleOf(userId, msc4503Enabled)?.takeIf { it.source == ExternalHandle.Source.MSC4607 } ?: return null
+        val key = userId to handle
+        val isVouched = vouched[key]
+        if (isVouched == null) {
+            lookUpVouching(userId, handle)
+            return null
+        }
+        return handle.handle.takeIf { isVouched }
+    }
+
     private fun lookUpProfile(userId: UserId) {
         if (!requested.add(userId)) return
         sessionScope.launch {
@@ -82,6 +98,25 @@ class ExternalHandleStore(
                 .onFailure { Timber.w(it, "Couldn't look up the profile of %s for its external handle", userId) }
                 .getOrNull() ?: return@launch
             profiles[userId] = profile
+            _updates.update { it + 1 }
+        }
+    }
+
+    private fun lookUpVouching(userId: UserId, handle: ExternalHandle) {
+        val key = userId to handle
+        if (!requested.add(key)) return
+        sessionScope.launch {
+            val roomId = profiles[userId]?.let(ExternalHandles::profileRoomId)?.let { runCatching { RoomId(it) }.getOrNull() }
+            val result = roomId?.let { id ->
+                lookups.withPermit {
+                    matrixClient.getRoom(id)?.use { room ->
+                        val event = room.getRawState(ExternalHandles.VERIFIED_CONNECTION_EVENT, handle.platform).getOrNull()
+                        val bridges = ExternalHandles.BRIDGE_EVENTS.flatMap { type -> room.getRawState(type).getOrNull().orEmpty() }
+                        ExternalHandles.verifiedHandle(userId.value, handle, event, bridges) != null
+                    }
+                }
+            } ?: false
+            vouched[key] = result
             _updates.update { it + 1 }
         }
     }
@@ -121,3 +156,11 @@ fun rememberExternalHandle(userId: UserId): ExternalHandle? {
     return remember(userId, msc4503, updates) { store.handleOf(userId, msc4503) }
 }
 
+/** [userId]'s handle on another network, when the bridge vouched for it (and so it can stand in for their Matrix ID). */
+@Composable
+fun rememberVerifiedExternalHandle(userId: UserId): String? {
+    val store = LocalExternalHandleStore.current ?: return null
+    val msc4503 = msc4503ExternalHandlesEnabled()
+    val updates by store.updates.collectAsState()
+    return remember(userId, msc4503, updates) { store.verifiedHandleOf(userId, msc4503) }
+}

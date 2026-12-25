@@ -125,7 +125,7 @@ fun UserProfileHeaderSection(
             color = ElementTheme.colors.textSecondary,
             textAlign = TextAlign.Center,
         )
-        // Haven: their handle on another network, under their Matrix ID, like Haven Desktop's user card (MSC4503)
+        // Haven: their handle on another network, under their Matrix ID, like Haven Desktop's user card (MSC4607, MSC4503)
         rememberExternalHandle(userId)?.let { handle ->
             Spacer(modifier = Modifier.height(4.dp))
             ExternalHandleBadge(handle)

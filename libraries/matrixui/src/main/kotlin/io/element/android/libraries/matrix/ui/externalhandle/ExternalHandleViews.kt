@@ -6,6 +6,7 @@
 
 package io.element.android.libraries.matrix.ui.externalhandle
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,7 +43,8 @@ private val ICON_SIZE = 16.dp
 private const val ICON_THUMBNAIL_SIZE = 32L
 
 /**
- * Haven: the network's icon for [handle], the one the profile gives; nothing when there's none. With [linked] and a link, tapping it opens their profile on that network, after asking (the
+ * Haven: the network's icon for [handle]: Haven's own logo for a network it knows, else the one the profile gives; nothing
+ * when there's neither. With [linked] and a link, tapping it opens their profile on that network, after asking (the
  * question also names the handle, unless [handleShown] says it's already beside the icon).
  */
 @Composable
@@ -52,7 +55,7 @@ fun ExternalHandleIcon(
     handleShown: Boolean = false,
     size: Dp = ICON_SIZE,
 ) {
-    if (handle == null || handle.iconMxc == null) return
+    if (handle == null || (handle.builtInIcon == null && handle.iconMxc == null)) return
     var confirming by remember { mutableStateOf(false) }
     val url = handle.url?.takeIf { linked }
     val description = stringResource(R.string.haven_external_handle_on, handle.handle, handle.platformName ?: handle.platform)
@@ -85,7 +88,7 @@ fun ExternalHandleBadge(handle: ExternalHandle, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        if (handle.iconMxc != null) {
+        if (handle.builtInIcon != null || handle.iconMxc != null) {
             Spacer(Modifier.width(6.dp))
             NetworkIcon(
                 handle = handle,
@@ -111,7 +114,10 @@ fun ExternalHandleBadge(handle: ExternalHandle, modifier: Modifier = Modifier) {
 
 @Composable
 private fun NetworkIcon(handle: ExternalHandle, description: String, modifier: Modifier) {
-    if (handle.iconMxc != null) {
+    val builtIn = handle.builtInIcon
+    if (builtIn != null) {
+        Image(painter = painterResource(builtIn), contentDescription = description, contentScale = ContentScale.Fit, modifier = modifier)
+    } else if (handle.iconMxc != null) {
         AsyncImage(
             model = MediaRequestData(MediaSource(handle.iconMxc), MediaRequestData.Kind.Thumbnail(ICON_THUMBNAIL_SIZE)),
             contentDescription = description,
