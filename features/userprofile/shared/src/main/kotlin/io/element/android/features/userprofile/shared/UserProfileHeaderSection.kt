@@ -8,6 +8,8 @@
 
 package io.element.android.features.userprofile.shared
 
+import io.element.android.libraries.matrix.ui.externalhandle.ExternalHandleBadge
+import io.element.android.libraries.matrix.ui.externalhandle.rememberExternalHandle
 import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
 import io.element.android.libraries.matrix.ui.formattedname.rememberUserFormattedName
 import androidx.compose.foundation.clickable
@@ -123,6 +125,11 @@ fun UserProfileHeaderSection(
             color = ElementTheme.colors.textSecondary,
             textAlign = TextAlign.Center,
         )
+        // Haven: their handle on another network, under their Matrix ID, like Haven Desktop's user card (MSC4503)
+        rememberExternalHandle(userId)?.let { handle ->
+            Spacer(modifier = Modifier.height(4.dp))
+            ExternalHandleBadge(handle)
+        }
         Spacer(modifier = Modifier.height(12.dp))
         when (verificationState) {
             UserProfileVerificationState.UNKNOWN, UserProfileVerificationState.UNVERIFIED -> Unit

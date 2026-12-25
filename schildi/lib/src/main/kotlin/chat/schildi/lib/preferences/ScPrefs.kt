@@ -238,6 +238,17 @@ object ScPrefs {
         upstreamChoice = false,
     )
 
+    /**
+     * Haven: MSC4503 external handles, like Haven Desktop's `feature_msc4503_external_handles` lab.
+     */
+    val HAVEN_MSC4503_EXTERNAL_HANDLES = ScBoolPref(
+        "HAVEN_MSC4503_EXTERNAL_HANDLES",
+        false,
+        R.string.haven_msc4503_external_handles_title,
+        R.string.haven_msc4503_external_handles_summary,
+        upstreamChoice = false,
+    )
+
     // Haven: the Apps framework (Apps button, pinned apps, Social, widget apps) can be turned off entirely
     // Haven: Settings > Apps (like Haven Desktop's Apps tab): turning apps off, each app, and their settings; kept in
     // account data, shared with Haven Desktop
@@ -436,6 +447,7 @@ object ScPrefs {
             HAVEN_ELEMENT_LABS,
             ScPrefCategory(R.string.haven_pref_category_profiles, null, listOf(
                 HAVEN_FORMATTED_DISPLAY_NAMES,
+                HAVEN_MSC4503_EXTERNAL_HANDLES,
             )),
             ScPrefCategory(R.string.sc_pref_category_unread_counts, null, listOf(
                 INDICATE_UNREAD_COUNT_UNDERESTIMATES,

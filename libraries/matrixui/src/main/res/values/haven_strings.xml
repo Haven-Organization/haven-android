@@ -10,4 +10,9 @@
     <string name="haven_new_dm_encryption_disabled">Your account provider has disabled end-to-end encryption by default in private rooms &amp; Direct Messages.</string>
     <string name="haven_new_dm_only_owner">Make me the only owner</string>
     <string name="haven_new_dm_only_owner_help">When off, you both get full control of the conversation. When on, they join as a regular member and only you can change its settings.</string>
+    <string name="haven_external_handle_on">%1$s on %2$s</string>
+    <string name="haven_external_handle_open_title">Open their profile?</string>
+    <string name="haven_external_handle_open_message">This opens %1$s in your browser.</string>
+    <string name="haven_external_handle_open_message_with_handle">%1$s\n\nThis opens %2$s in your browser.</string>
+    <string name="haven_external_handle_open">Open</string>
 </resources>

@@ -7,6 +7,8 @@
 package io.element.android.features.social.impl.ui
 
 import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
+import io.element.android.libraries.matrix.ui.externalhandle.ExternalHandleBadge
+import io.element.android.libraries.matrix.ui.externalhandle.rememberExternalHandle
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.ui.formattedname.rememberProfileFormattedName
 import io.element.android.libraries.matrix.ui.formattedname.FormattedName
@@ -339,6 +341,10 @@ fun SocialRoomContent(
                                 color = ElementTheme.colors.textSecondary,
                                 modifier = openOwner,
                             )
+                        }
+                        // Haven: the owner's handle on another network, under their Matrix ID (MSC4503)
+                        ownerUserId?.let { rememberExternalHandle(it) }?.let { handle ->
+                            ExternalHandleBadge(handle, Modifier.padding(top = 2.dp))
                         }
                         topic?.takeIf { it.isNotBlank() }?.let {
                             CollapsibleSocialTopicText(topic = it, deps = deps)

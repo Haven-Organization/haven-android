@@ -62,6 +62,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
 import io.element.android.libraries.matrix.ui.formattedname.rememberProfileFormattedName
 import io.element.android.libraries.matrix.ui.formattedname.DisplayNameText
+import io.element.android.libraries.matrix.ui.externalhandle.ExternalHandleIcon
+import io.element.android.libraries.matrix.ui.externalhandle.rememberExternalHandle
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.features.social.impl.data.SocialRoomKind
 import io.element.android.libraries.matrix.api.room.RoomMembershipState
@@ -234,7 +236,21 @@ private fun PeopleResults(deps: SocialDeps, navigator: SocialNavigator, query: S
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(user.userId.value, style = ElementTheme.typography.fontBodySmRegular, color = ElementTheme.colors.textSecondary, maxLines = 1)
+                // Haven: their network's icon after the Matrix ID, like Haven Desktop's People rows (MSC4503)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        user.userId.value,
+                        style = ElementTheme.typography.fontBodySmRegular,
+                        color = ElementTheme.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    rememberExternalHandle(user.userId)?.let { handle ->
+                        Spacer(Modifier.width(4.dp))
+                        ExternalHandleIcon(handle)
+                    }
+                }
             }
         }
     }

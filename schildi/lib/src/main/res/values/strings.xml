@@ -20,6 +20,8 @@
     <string name="haven_pref_category_profiles">Names</string>
     <string name="haven_formatted_display_names_title">Formatted names</string>
     <string name="haven_formatted_display_names_summary">Show display names and room names with bold, italics and custom emoji when they have them (MSC4589, MSC4591).</string>
+    <string name="haven_msc4503_external_handles_title">External handles (MSC4503)</string>
+    <string name="haven_msc4503_external_handles_summary">Show the handle a bridged user has on another network, such as the Fediverse, next to their name. MSC4503 is being replaced by MSC4607 profile connections.</string>
     <string name="haven_pref_notification_alerts_title">Notification alerts</string>
     <string name="haven_pref_apps_title">Apps</string>
     <string name="haven_pref_apps_summary">Turn apps on or off, show or hide each one, and their settings</string>
