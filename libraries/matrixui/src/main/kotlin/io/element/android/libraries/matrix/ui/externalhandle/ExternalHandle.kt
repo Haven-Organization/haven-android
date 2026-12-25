@@ -117,16 +117,21 @@ object ExternalHandles {
         return (profile.opt(PROFILE_ROOM_ID_LEGACY_KEY) as? String)?.takeIf(String::isNotEmpty)
     }
 
+    /** A bridge bot's word for a user's handle on [platform]: their profile room says [bot] vouched for [handle]. */
+    data class Vouch(val handle: String, val platform: String, val bot: String)
+
     /**
-     * [handle]'s text, when it's from MSC4607 and the bridge vouched for it in [userId]'s profile room, whose state is
-     * [verifiedEvent] (the [VERIFIED_CONNECTION_EVENT] with the handle's platform as state key) and [bridgeEvents] (its
-     * bridge state), as whole events' raw JSON. Vouched only when the event is for [userId], sent by the bot the room's
-     * bridge state names as that platform's bridge bot, on the user's own server and not the user, and holds the same
-     * handle, platform and link.
+     * The vouch for [handle], when it's from MSC4607 and the bridge vouched for it in [userId]'s profile room, whose state
+     * is [verifiedEvent] (the [VERIFIED_CONNECTION_EVENT] with the handle's platform as state key) and [bridgeEvents] (its
+     * bridge state), as whole events' raw JSON. Only when the event is for [userId], sent by the bot the room's bridge
+     * state names as that platform's bridge bot, on the user's own server and not the user, and holds the same handle,
+     * platform and link.
      *
      * Power level alone doesn't count: a local user is admin of their own profile room, and could vouch for any handle.
+     * Neither does this alone, as the room's bridge state is theirs to set too: the user's homeserver must also name the
+     * bot (see [bridgeBotOf]).
      */
-    fun verifiedHandle(userId: String, handle: ExternalHandle?, verifiedEvent: String?, bridgeEvents: List<String>): String? {
+    fun vouchOf(userId: String, handle: ExternalHandle?, verifiedEvent: String?, bridgeEvents: List<String>): Vouch? {
         if (handle == null || handle.source != ExternalHandle.Source.MSC4607 || verifiedEvent == null) return null
         val event = runCatching { JSONObject(verifiedEvent) }.getOrNull() ?: return null
         if (event.optString("type") != VERIFIED_CONNECTION_EVENT || event.opt("state_key") != handle.platform) return null
@@ -144,10 +149,27 @@ object ExternalHandles {
         if (!isPlatformBot) return null
         val vouched = handleOfConnection(content) ?: return null
         val same = vouched.handle == handle.handle && vouched.platform == handle.platform && vouched.url == handle.url
-        return if (same) handle.handle else null
+        return if (same) Vouch(handle.handle, handle.platform, sender) else null
     }
 
-    private fun serverOf(userId: String) = userId.substringAfter(':', "")
+    /** Where a homeserver names its bridge bots, in its client well-known: `{ "<platform>": "<bot's Matrix ID>" }`. */
+    const val WELL_KNOWN_BRIDGE_BOTS_KEY = "software.haven.bridge_bots"
+
+    /** The client well-known of [server] (a server name, its port left out), where it names its bridge bots. */
+    fun wellKnownUrl(server: String) = "https://" + server.replace(Regex(":\\d+$"), "") + "/.well-known/matrix/client"
+
+    /**
+     * The bridge bot [server] names for [platform] in its client [wellKnown], under [WELL_KNOWN_BRIDGE_BOTS_KEY]; only an
+     * account on that server, as it can't speak for anyone else's. Only the server's admin can change it, so a user can't
+     * name a bot of their own.
+     */
+    fun bridgeBotOf(wellKnown: JSONObject?, server: String, platform: String): String? {
+        val bot = wellKnown?.optJSONObject(WELL_KNOWN_BRIDGE_BOTS_KEY)?.opt(platform) as? String ?: return null
+        return bot.takeIf { it.startsWith("@") && serverOf(it) == server }
+    }
+
+    /** The server name of a Matrix ID. */
+    fun serverOf(userId: String) = userId.substringAfter(':', "")
 
     /** One of MSC4607's fields in a connection: the stable name, or the unstable one. */
     private fun JSONObject.field(name: String): String? = string(name) ?: string("org.matrix.msc4607.$name")

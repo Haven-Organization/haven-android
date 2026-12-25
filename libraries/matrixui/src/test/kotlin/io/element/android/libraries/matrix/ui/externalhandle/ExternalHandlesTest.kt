@@ -107,31 +107,49 @@ class ExternalHandlesTest {
 
     @Test
     fun `a handle the platform's bridge bot vouched for`() {
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(), listOf(bridge()))).isEqualTo("@alice@example.social")
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(), listOf(bridge(type = "uk.half-shot.bridge")))).isEqualTo("@alice@example.social")
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(), listOf(bridge())))
+            .isEqualTo(ExternalHandles.Vouch("@alice@example.social", "activitypub", bot))
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(), listOf(bridge(type = "uk.half-shot.bridge")))?.handle).isEqualTo("@alice@example.social")
     }
 
     @Test
     fun `not vouched for`() {
         val bridges = listOf(bridge())
         // No event, or an empty one
-        assertThat(ExternalHandles.verifiedHandle(user, handle, null, bridges)).isNull()
-        assertThat(ExternalHandles.verifiedHandle(user, handle, JSONObject().put("type", ExternalHandles.VERIFIED_CONNECTION_EVENT)
+        assertThat(ExternalHandles.vouchOf(user, handle, null, bridges)).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle, JSONObject().put("type", ExternalHandles.VERIFIED_CONNECTION_EVENT)
             .put("state_key", "activitypub").put("sender", bot).put("content", JSONObject()).toString(), bridges)).isNull()
         // For someone else
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(userId = "@bob:example.org"), bridges)).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(userId = "@bob:example.org"), bridges)).isNull()
         // Sent by the user, someone who isn't the bridge bot, or a bot on another server
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(sender = user), bridges + bridge(bot = user))).isNull()
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(sender = "@admin:example.org"), bridges)).isNull()
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(sender = "@fediverse:other.org"), listOf(bridge(bot = "@fediverse:other.org"))))
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(sender = user), bridges + bridge(bot = user))).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(sender = "@admin:example.org"), bridges)).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(sender = "@fediverse:other.org"), listOf(bridge(bot = "@fediverse:other.org"))))
             .isNull()
         // The bot bridges another platform
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(), listOf(bridge(protocol = "atproto")))).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(), listOf(bridge(protocol = "atproto")))).isNull()
         // A different handle, link or platform
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(content = connection(value = "@eve@example.social")), bridges)).isNull()
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(content = connection(uri = "https://evil.example/@alice")), bridges)).isNull()
-        assertThat(ExternalHandles.verifiedHandle(user, handle, verified(content = connection(platform = "atproto")), bridges)).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(content = connection(value = "@eve@example.social")), bridges)).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(content = connection(uri = "https://evil.example/@alice")), bridges)).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle, verified(content = connection(platform = "atproto")), bridges)).isNull()
         // MSC4503 handles are never vouched for
-        assertThat(ExternalHandles.verifiedHandle(user, handle!!.copy(source = ExternalHandle.Source.MSC4503), verified(), bridges)).isNull()
+        assertThat(ExternalHandles.vouchOf(user, handle!!.copy(source = ExternalHandle.Source.MSC4503), verified(), bridges)).isNull()
+    }
+
+    @Test
+    fun `the bridge bot a server names in its well-known`() {
+        val wellKnown = JSONObject().put(
+            ExternalHandles.WELL_KNOWN_BRIDGE_BOTS_KEY,
+            JSONObject().put("activitypub", bot).put("atproto", "@bluesky:other.org").put("nostr", 5),
+        )
+        assertThat(ExternalHandles.bridgeBotOf(wellKnown, "example.org", "activitypub")).isEqualTo(bot)
+        // On another server, not a string, not named, or no well-known
+        assertThat(ExternalHandles.bridgeBotOf(wellKnown, "example.org", "atproto")).isNull()
+        assertThat(ExternalHandles.bridgeBotOf(wellKnown, "example.org", "nostr")).isNull()
+        assertThat(ExternalHandles.bridgeBotOf(wellKnown, "example.org", "matrix")).isNull()
+        assertThat(ExternalHandles.bridgeBotOf(JSONObject(), "example.org", "activitypub")).isNull()
+        assertThat(ExternalHandles.bridgeBotOf(null, "example.org", "activitypub")).isNull()
+        assertThat(ExternalHandles.wellKnownUrl("example.org:8448")).isEqualTo("https://example.org/.well-known/matrix/client")
+        assertThat(ExternalHandles.wellKnownUrl("example.org")).isEqualTo("https://example.org/.well-known/matrix/client")
     }
 }

@@ -35,12 +35,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import timber.log.Timber
+import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
  * Haven: users' [ExternalHandle]s, from their global profiles, and whether a bridge vouched for them (from the local copy
- * of their profile room, like Haven Desktop: nothing is fetched for that). Looked up on first use and kept for the
+ * of their profile room, like Haven Desktop: nothing is fetched for that), with a bot their homeserver names as that
+ * platform's bridge bot in its client well-known. Looked up on first use and kept for the
  * session; [updates] changes whenever something new has come in.
  */
 @SingleIn(SessionScope::class)
@@ -59,8 +61,14 @@ class ExternalHandleStore(
     /** Each user's global profile, as fetched. */
     private val profiles = ConcurrentHashMap<UserId, JSONObject>()
 
-    /** Whether the bridge vouched for a user's handle, by user and handle. */
-    private val vouched = ConcurrentHashMap<Pair<UserId, ExternalHandle>, Boolean>()
+    /** The bridge's vouch for a user's handle, if any, by user and handle. */
+    private val vouches = ConcurrentHashMap<Pair<UserId, ExternalHandle>, Optional<ExternalHandles.Vouch>>()
+
+    /** The bridge bot each server names for each platform (null for none), and until when to keep a missing one. */
+    private val bridgeBots = ConcurrentHashMap<Pair<String, String>, BridgeBot>()
+    private val bridgeBotLookups = ConcurrentHashMap.newKeySet<Pair<String, String>>()
+
+    private data class BridgeBot(val bot: String?, val until: Long)
     private val requested = ConcurrentHashMap.newKeySet<Any>()
     private val lookups = Semaphore(MAX_LOOKUPS)
 
@@ -79,16 +87,42 @@ class ExternalHandleStore(
         return ExternalHandles.ofProfile(profile, msc4503Enabled)
     }
 
-    /** [userId]'s handle text, when the bridge vouched for it (see [ExternalHandles.verifiedHandle]). */
+    /**
+     * [userId]'s handle text, when the bridge vouched for it (see [ExternalHandles.vouchOf]) and their homeserver names
+     * the vouching bot as that platform's bridge bot (see [ExternalHandles.bridgeBotOf]).
+     */
     fun verifiedHandleOf(userId: UserId, msc4503Enabled: Boolean): String? {
         val handle = handleOf(userId, msc4503Enabled)?.takeIf { it.source == ExternalHandle.Source.MSC4607 } ?: return null
         val key = userId to handle
-        val isVouched = vouched[key]
-        if (isVouched == null) {
+        val vouch = vouches[key]
+        if (vouch == null) {
             lookUpVouching(userId, handle)
             return null
         }
-        return handle.handle.takeIf { isVouched }
+        val bot = vouch.orElse(null)?.bot ?: return null
+        return handle.handle.takeIf { bridgeBotOf(ExternalHandles.serverOf(bot), handle.platform) == bot }
+    }
+
+    /** The bridge bot [server] names for [platform], looking it up (again, after a while, when it named none). */
+    private fun bridgeBotOf(server: String, platform: String): String? {
+        val key = server to platform
+        val known = bridgeBots[key]
+        if (known == null || (known.bot == null && System.currentTimeMillis() >= known.until)) lookUpBridgeBot(server, platform)
+        return known?.bot
+    }
+
+    private fun lookUpBridgeBot(server: String, platform: String) {
+        val key = server to platform
+        if (!bridgeBotLookups.add(key)) return
+        sessionScope.launch {
+            val wellKnown = lookups.withPermit { fetchWellKnown(server) }
+                .onFailure { Timber.w(it, "Couldn't read the client well-known of %s for its bridge bots", server) }
+                .getOrNull()
+            val bot = ExternalHandles.bridgeBotOf(wellKnown, server, platform)
+            bridgeBots[key] = BridgeBot(bot, if (bot != null) Long.MAX_VALUE else System.currentTimeMillis() + BRIDGE_BOT_RETRY_MS)
+            bridgeBotLookups.remove(key)
+            _updates.update { it + 1 }
+        }
     }
 
     private fun lookUpProfile(userId: UserId) {
@@ -107,16 +141,16 @@ class ExternalHandleStore(
         if (!requested.add(key)) return
         sessionScope.launch {
             val roomId = profiles[userId]?.let(ExternalHandles::profileRoomId)?.let { runCatching { RoomId(it) }.getOrNull() }
-            val result = roomId?.let { id ->
+            val vouch = roomId?.let { id ->
                 lookups.withPermit {
                     matrixClient.getRoom(id)?.use { room ->
                         val event = room.getRawState(ExternalHandles.VERIFIED_CONNECTION_EVENT, handle.platform).getOrNull()
                         val bridges = ExternalHandles.BRIDGE_EVENTS.flatMap { type -> room.getRawState(type).getOrNull().orEmpty() }
-                        ExternalHandles.verifiedHandle(userId.value, handle, event, bridges) != null
+                        ExternalHandles.vouchOf(userId.value, handle, event, bridges)
                     }
                 }
-            } ?: false
-            vouched[key] = result
+            }
+            vouches[key] = Optional.ofNullable(vouch)
             _updates.update { it + 1 }
         }
     }
@@ -135,8 +169,22 @@ class ExternalHandleStore(
         }
     }
 
+    /** The server's client well-known, read without the user's credentials (it's public). */
+    private suspend fun fetchWellKnown(server: String): Result<JSONObject> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder().url(ExternalHandles.wellKnownUrl(server)).build()
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("HTTP ${response.code}")
+                JSONObject(response.body.string())
+            }
+        }
+    }
+
     private companion object {
         const val MAX_LOOKUPS = 4
+
+        /** How long a server that names no bridge bot (or couldn't be asked) is believed before asking again. */
+        const val BRIDGE_BOT_RETRY_MS = 10 * 60 * 1000L
     }
 }
 
