@@ -21,6 +21,7 @@ import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.room.BaseRoom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,13 +36,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import timber.log.Timber
-import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Haven: users' [ExternalHandle]s, from their global profiles, and whether a bridge vouched for them (from the local copy
- * of their profile room, like Haven Desktop: nothing is fetched for that), with a bot their homeserver names as that
+ * Haven: users' [ExternalHandle]s, from their global profiles, and whether a bridge vouched for them (in their profile
+ * room, only when it's one of yours, like Haven Desktop), with a bot their homeserver names as that
  * platform's bridge bot in its client well-known. Looked up on first use and kept for the
  * session; [updates] changes whenever something new has come in.
  */
@@ -61,8 +61,11 @@ class ExternalHandleStore(
     /** Each user's global profile, as fetched. */
     private val profiles = ConcurrentHashMap<UserId, JSONObject>()
 
-    /** The bridge's vouch for a user's handle, if any, by user and handle. */
-    private val vouches = ConcurrentHashMap<Pair<UserId, ExternalHandle>, Optional<ExternalHandles.Vouch>>()
+    /** The bridge's vouch for a user's handle (null for none), by user and handle, and until when to keep a missing one. */
+    private val vouches = ConcurrentHashMap<Pair<UserId, ExternalHandle>, Vouch>()
+    private val vouchLookups = ConcurrentHashMap.newKeySet<Pair<UserId, ExternalHandle>>()
+
+    private data class Vouch(val vouch: ExternalHandles.Vouch?, val until: Long)
 
     /** The bridge bot each server names for each platform (null for none), and until when to keep a missing one. */
     private val bridgeBots = ConcurrentHashMap<Pair<String, String>, BridgeBot>()
@@ -94,12 +97,9 @@ class ExternalHandleStore(
     fun verifiedHandleOf(userId: UserId, msc4503Enabled: Boolean): String? {
         val handle = handleOf(userId, msc4503Enabled)?.takeIf { it.source == ExternalHandle.Source.MSC4607 } ?: return null
         val key = userId to handle
-        val vouch = vouches[key]
-        if (vouch == null) {
-            lookUpVouching(userId, handle)
-            return null
-        }
-        val bot = vouch.orElse(null)?.bot ?: return null
+        val known = vouches[key]
+        if (known == null || (known.vouch == null && System.currentTimeMillis() >= known.until)) lookUpVouching(userId, handle)
+        val bot = known?.vouch?.bot ?: return null
         return handle.handle.takeIf { bridgeBotOf(ExternalHandles.serverOf(bot), handle.platform) == bot }
     }
 
@@ -119,7 +119,7 @@ class ExternalHandleStore(
                 .onFailure { Timber.w(it, "Couldn't read the client well-known of %s for its bridge bots", server) }
                 .getOrNull()
             val bot = ExternalHandles.bridgeBotOf(wellKnown, server, platform)
-            bridgeBots[key] = BridgeBot(bot, if (bot != null) Long.MAX_VALUE else System.currentTimeMillis() + BRIDGE_BOT_RETRY_MS)
+            bridgeBots[key] = BridgeBot(bot, if (bot != null) Long.MAX_VALUE else System.currentTimeMillis() + RETRY_MS)
             bridgeBotLookups.remove(key)
             _updates.update { it + 1 }
         }
@@ -138,20 +138,44 @@ class ExternalHandleStore(
 
     private fun lookUpVouching(userId: UserId, handle: ExternalHandle) {
         val key = userId to handle
-        if (!requested.add(key)) return
+        if (!vouchLookups.add(key)) return
         sessionScope.launch {
             val roomId = profiles[userId]?.let(ExternalHandles::profileRoomId)?.let { runCatching { RoomId(it) }.getOrNull() }
-            val vouch = roomId?.let { id ->
+            val vouch = if (roomId == null) {
+                Result.success(null)
+            } else {
                 lookups.withPermit {
-                    matrixClient.getRoom(id)?.use { room ->
-                        val event = room.getRawState(ExternalHandles.VERIFIED_CONNECTION_EVENT, handle.platform).getOrNull()
-                        val bridges = ExternalHandles.BRIDGE_EVENTS.flatMap { type -> room.getRawState(type).getOrNull().orEmpty() }
-                        ExternalHandles.vouchOf(userId.value, handle, event, bridges)
-                    }
+                    matrixClient.getRoom(roomId)?.use { room -> readVouch(room, userId, handle) } ?: Result.success(null)
                 }
             }
-            vouches[key] = Optional.ofNullable(vouch)
+            vouch
+                .onSuccess { vouches[key] = Vouch(it, if (it != null) Long.MAX_VALUE else System.currentTimeMillis() + RETRY_MS) }
+                .onFailure { error ->
+                    Timber.w(error, "Couldn't read the profile room of %s for its bridge's vouch", userId)
+                    vouches[key] = Vouch(null, System.currentTimeMillis() + RETRY_MS)
+                }
+            vouchLookups.remove(key)
             _updates.update { it + 1 }
+        }
+    }
+
+    /**
+     * The bridge's vouch for [handle] in [room], [userId]'s profile room. Sliding sync doesn't keep these state events on
+     * the device, so when they aren't stored they're fetched from the server, those alone.
+     */
+    private suspend fun readVouch(room: BaseRoom, userId: UserId, handle: ExternalHandle): Result<ExternalHandles.Vouch?> {
+        val verifiedType = ExternalHandles.VERIFIED_CONNECTION_EVENT
+        val storedEvent = room.getRawState(verifiedType, handle.platform).getOrNull()
+        val storedBridges = ExternalHandles.BRIDGE_EVENTS.flatMap { type -> room.getRawState(type).getOrNull().orEmpty() }
+        if (storedEvent != null && storedBridges.isNotEmpty()) {
+            ExternalHandles.vouchOf(userId.value, handle, storedEvent, storedBridges)?.let { return Result.success(it) }
+        }
+        val wanted = listOf(verifiedType to handle.platform) + ExternalHandles.BRIDGE_EVENTS.map { it to "*" }
+        return room.havenFetchState(wanted).map { events ->
+            val typed = events.map { json -> json to runCatching { JSONObject(json) }.getOrNull() }
+            val event = typed.firstOrNull { (_, e) -> e?.optString("type") == verifiedType && e.optString("state_key") == handle.platform }?.first
+            val bridges = typed.filter { (_, e) -> e?.optString("type") in ExternalHandles.BRIDGE_EVENTS }.map { it.first }
+            ExternalHandles.vouchOf(userId.value, handle, event, bridges)
         }
     }
 
@@ -183,8 +207,11 @@ class ExternalHandleStore(
     private companion object {
         const val MAX_LOOKUPS = 4
 
-        /** How long a server that names no bridge bot (or couldn't be asked) is believed before asking again. */
-        const val BRIDGE_BOT_RETRY_MS = 10 * 60 * 1000L
+        /**
+         * How long a server that names no bridge bot, or a profile room without a vouch, is believed (or one that couldn't
+         * be asked waited for) before asking again.
+         */
+        const val RETRY_MS = 10 * 60 * 1000L
     }
 }
 
