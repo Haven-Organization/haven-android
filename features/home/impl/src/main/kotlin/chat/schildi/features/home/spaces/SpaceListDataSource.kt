@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RemoveRedEye
 import androidx.compose.material.icons.filled.Rocket
 import androidx.compose.material.icons.filled.Star
@@ -40,6 +41,7 @@ import io.element.android.libraries.matrix.api.roomlist.RoomSummary
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.collections.immutable.toPersistentList
@@ -48,6 +50,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -72,6 +77,7 @@ class SpaceListDataSource(
     private val scPreferencesStore: ScPreferencesStore,
     @ApplicationContext
     private val context: Context,
+    private val socialRoomIndex: io.element.android.features.social.api.SocialRoomIndex, // Haven
 ) {
     private val _allSpaces = MutableStateFlow<ImmutableList<AbstractSpaceHierarchyItem>?>(null)
     private val _forceRebuildFlow = MutableStateFlow(System.currentTimeMillis())
@@ -82,10 +88,18 @@ class SpaceListDataSource(
         old?.roomId == new?.roomId
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun launchIn(coroutineScope: CoroutineScope) {
         combine(
             roomListService.allSpaces.summaries,
-            scPreferencesStore.pseudoSpaceSettingsFlow(),
+            // Haven: with the Social space on, the Social rooms it lists
+            scPreferencesStore.pseudoSpaceSettingsFlow().flatMapLatest { settings ->
+                if (settings.social) {
+                    socialRoomIndex.socialRoomIds.map { settings.copy(socialRooms = it.mapTo(HashSet()) { id -> id.value }.toImmutableSet()) }
+                } else {
+                    flowOf(settings)
+                }
+            },
             _forceRebuildFlow,
         ) { roomSummaries, pseudoSpaces, _ ->
             Timber.v("Rebuild space list with ${roomSummaries.size}/${roomListService.allSpaces.loadingState.value} spaces")
@@ -139,6 +153,11 @@ class SpaceListDataSource(
         if (pseudoSpaceSettings.groups) {
             pseudoSpaces.add(
                 GroupsPseudoSpaceItem(context.getString(chat.schildi.lib.R.string.sc_pseudo_space_groups))
+            )
+        }
+        if (pseudoSpaceSettings.social) {
+            pseudoSpaces.add(
+                SocialPseudoSpaceItem(context.getString(chat.schildi.lib.R.string.haven_pseudo_space_social), pseudoSpaceSettings.socialRooms)
             )
         }
         if (pseudoSpaceSettings.spaceless || pseudoSpaceSettings.spacelessGroups) {
@@ -390,6 +409,23 @@ class SpaceListDataSource(
             rooms.filter { !it.isDirect }.toImmutableList()
     }
 
+    /** Haven: the joined Social profiles and groups ([socialRooms]), like Haven Desktop's Social meta space. */
+    @Immutable
+    data class SocialPseudoSpaceItem(
+        override val name: String,
+        val socialRooms: ImmutableSet<String>,
+        override val unreadCounts: SpaceUnreadCountsDataSource.SpaceUnreadCounts? = null,
+    ) : PseudoSpaceItem(
+        "social",
+        Icons.Default.Public,
+    ) {
+        override fun enrich(getUnreadCounts: (AbstractSpaceHierarchyItem) -> SpaceUnreadCountsDataSource.SpaceUnreadCounts?) = copy(
+            unreadCounts = getUnreadCounts(this)
+        )
+        override fun applyFilter(rooms: List<RoomListRoomSummary>, seenRoomInvites: Set<RoomId>) =
+            rooms.filter { socialRooms.contains(it.roomId.value) }.toImmutableList()
+    }
+
     @Immutable
     data class SpacelessGroupsPseudoSpaceItem(
         override val name: String,
@@ -522,8 +558,10 @@ class SpaceListDataSource(
         val invites: Boolean,
         val clientUnreadCounts: Boolean,
         val upstreamSpaceList: Boolean, // Element's space navigation
+        val social: Boolean = false, // Haven
+        val socialRooms: ImmutableSet<String> = persistentSetOf(),
     ) {
-        fun hasSpaceIndependentPseudoSpace() = favorites || dms || groups || notifications || unread || invites
+        fun hasSpaceIndependentPseudoSpace() = favorites || dms || groups || notifications || unread || invites || social
     }
 }
 
@@ -553,6 +591,7 @@ fun ScPreferencesStore.pseudoSpaceSettingsFlow(): Flow<SpaceListDataSource.Pseud
             invites = ScPrefs.PSEUDO_SPACE_INVITES.safeLookup(lookup),
             clientUnreadCounts = ScPrefs.CLIENT_GENERATED_UNREAD_COUNTS.safeLookup(lookup),
             upstreamSpaceList = true,
+            social = ScPrefs.HAVEN_PSEUDO_SPACE_SOCIAL.safeLookup(lookup),
         )
     }
 }

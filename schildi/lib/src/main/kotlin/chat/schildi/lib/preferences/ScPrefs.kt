@@ -271,6 +271,8 @@ object ScPrefs {
     val PSEUDO_SPACE_ALL_ROOMS = ScBoolPref("PSEUDO_SPACE_ALL_CHATS", false, R.string.sc_space_all_rooms_title, R.string.sc_space_all_rooms_summary, dependencies = SPACE_NAV.asDependencies()) // Haven: default false (SC: true)
     val PSEUDO_SPACE_FAVORITES = ScBoolPref("PSEUDO_SPACE_FAVORITES", false, R.string.sc_pseudo_space_favorites, null, dependencies = SPACE_NAV.asDependencies())
     val PSEUDO_SPACE_DMS = ScBoolPref("PSEUDO_SPACE_DMS", true, R.string.sc_pseudo_space_dms, null, dependencies = SPACE_NAV.asDependencies()) // Haven: default true (SC: false)
+    // Haven: the joined Social profiles and groups, like Haven Desktop's Social meta space
+    val HAVEN_PSEUDO_SPACE_SOCIAL = ScBoolPref("HAVEN_PSEUDO_SPACE_SOCIAL", false, R.string.haven_pseudo_space_social, null, dependencies = SPACE_NAV.asDependencies())
     val PSEUDO_SPACE_GROUPS = ScBoolPref("PSEUDO_SPACE_GROUPS", true, R.string.sc_pseudo_space_groups, null, dependencies = SPACE_NAV.asDependencies()) // Haven: default true (SC: false)
     val PSEUDO_SPACE_SPACELESS_GROUPS = ScBoolPref("PSEUDO_SPACE_SPACELESS_GROUPS", false, R.string.sc_pseudo_space_spaceless_groups, null, dependencies = SPACE_NAV.asDependencies())
     val PSEUDO_SPACE_SPACELESS = ScBoolPref("PSEUDO_SPACE_SPACELESS", false, R.string.sc_pseudo_space_spaceless, null, dependencies = SPACE_NAV.asDependencies())
@@ -392,6 +394,7 @@ object ScPrefs {
                     PSEUDO_SPACE_FAVORITES,
                     PSEUDO_SPACE_DMS,
                     PSEUDO_SPACE_GROUPS,
+                    HAVEN_PSEUDO_SPACE_SOCIAL,
                     PSEUDO_SPACE_SPACELESS_GROUPS,
                     PSEUDO_SPACE_SPACELESS,
                     PSEUDO_SPACE_NOTIFICATIONS,
@@ -528,6 +531,7 @@ object ScPrefs {
                 PSEUDO_SPACE_FAVORITES,
                 PSEUDO_SPACE_DMS,
                 PSEUDO_SPACE_GROUPS,
+                HAVEN_PSEUDO_SPACE_SOCIAL,
                 PSEUDO_SPACE_SPACELESS_GROUPS.copy(titleRes = R.string.sc_pseudo_space_spaceless_groups_short),
                 PSEUDO_SPACE_SPACELESS.copy(titleRes = R.string.sc_pseudo_space_spaceless_short),
                 PSEUDO_SPACE_NOTIFICATIONS.copy(titleRes = R.string.sc_pseudo_space_notifications_short),

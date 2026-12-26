@@ -24,4 +24,8 @@ fun TestScope.aSpaceListDataSource(
     coroutineDispatchers = testCoroutineDispatchers(),
     scPreferencesStore = scPreferencesStore,
     context = context,
+    socialRoomIndex = object : io.element.android.features.social.api.SocialRoomIndex {
+        override val socialRoomIds = kotlinx.coroutines.flow.flowOf(emptySet<io.element.android.libraries.matrix.api.core.RoomId>())
+        override suspend fun isJoinedSocialRoom(roomId: io.element.android.libraries.matrix.api.core.RoomId) = false
+    },
 )
