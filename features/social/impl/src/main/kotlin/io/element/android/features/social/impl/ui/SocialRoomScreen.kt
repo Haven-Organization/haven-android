@@ -106,7 +106,11 @@ fun SocialRoomScreen(
                 page = page,
                 title = stringResource(if (kind == SocialRoomKind.Group) R.string.social_group else R.string.social_profile),
                 navigationIcon = { BackButton(onClick = navigator::back) },
-                actions = { SocialPageChatButton(deps, navigator, roomId) },
+                actions = {
+                    // Haven: Notifications, left of the chat button, like Haven Desktop's page bar
+                    io.element.android.libraries.matrix.ui.notifications.NotificationsButton(onClick = navigator::openNotifications)
+                    SocialPageChatButton(deps, navigator, roomId)
+                },
             )
         },
     ) { padding ->

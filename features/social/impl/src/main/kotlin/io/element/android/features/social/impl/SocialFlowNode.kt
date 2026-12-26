@@ -155,6 +155,9 @@ interface SocialNavigator {
     /** The stock user profile screen. */
     fun openUserDetails(userId: UserId)
 
+    /** Haven: the Notifications page, like Haven Desktop's notifications panel. */
+    fun openNotifications()
+
     /** An image by its mxc:// URL (a profile picture or banner) in the stock viewer, named [name]. */
     /** Opens the image at [url] (not an event's: a picture or banner), on the page of [roomId] when it's from one. */
     fun openImage(name: String, url: String, roomId: RoomId? = null)
@@ -204,6 +207,20 @@ class SocialFlowNode(
     /** The open post action sheet's post, as its room's open timeline has it, if it does (the sheet then shows at once). */
     private var postActionItem: io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem.Event? = null
 
+    /**
+     * Haven: an event picked from Notifications: at that post when its room is a profile or group, like Haven Desktop;
+     * any other room opens at the event in the stock timeline.
+     */
+    private fun openNotificationEvent(roomId: RoomId, eventId: io.element.android.libraries.matrix.api.core.EventId) {
+        lifecycleScope.launch {
+            if (deps.repository.roomKind(roomId) != null) {
+                navigator.openThread(roomId, eventId.value)
+            } else {
+                callback.navigateToRoomEvent(roomId, eventId)
+            }
+        }
+    }
+
     override fun onBuilt() {
         super.onBuilt()
         // The rooms' timelines stay open while Social is, and are closed once it's left (see SocialTimelineStore.release).
@@ -222,6 +239,7 @@ class SocialFlowNode(
         override fun openThread(roomId: RoomId, eventId: String, via: List<String>) = backstack.push(NavTarget.Thread(roomId, eventId, via))
 
         override fun openSource(roomId: RoomId, eventId: String) = backstack.push(NavTarget.Source(roomId, eventId))
+        override fun openNotifications() = backstack.push(NavTarget.Notifications)
 
         override fun openPostActions(post: io.element.android.features.social.impl.data.FeedPost, handlers: PostActionHandlers) {
             val eventId = post.eventId ?: return
@@ -395,6 +413,13 @@ class SocialFlowNode(
             SocialUserScreen(deps = deps, navigator = navigator, userId = navTarget.userId, modifier = modifier)
         }
         is NavTarget.Compose -> composerNode(navTarget, buildContext)
+        NavTarget.Notifications -> node(buildContext) { modifier ->
+            io.element.android.libraries.matrix.ui.notifications.NotificationsView(
+                onBack = navigator::back,
+                onOpen = ::openNotificationEvent,
+                modifier = modifier,
+            )
+        }
         is NavTarget.Source -> node(buildContext) { modifier ->
             io.element.android.features.social.impl.ui.PostSourceScreen(
                 deps = deps,
@@ -507,6 +532,10 @@ class SocialFlowNode(
         /** The post composer: [roomId] is the default room for a new post, else the replied-to / quoted post's room. */
         @Parcelize
         data class Source(val roomId: RoomId, val eventId: String) : NavTarget
+
+        /** Haven: the user's notifications. */
+        @Parcelize
+        data object Notifications : NavTarget
 
         /**
          * The post composer, sending to [roomId]; [targetRoomId] / [targetEventId]: the post replied to or quoted.

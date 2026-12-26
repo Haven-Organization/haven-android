@@ -41,5 +41,8 @@ interface HomeEntryPoint : FeatureEntryPoint {
 
         /** Haven: Settings → Apps, at [appId]'s settings. */
         fun navigateToHavenAppSettings(appId: String) {}
+
+        /** Haven: an event picked from Notifications (in Social, for a profile or group room). */
+        fun navigateToNotificationEvent(roomId: RoomId, eventId: EventId) = navigateToRoom(roomId, eventId, null)
     }
 }

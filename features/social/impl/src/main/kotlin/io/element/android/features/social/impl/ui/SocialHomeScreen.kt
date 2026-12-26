@@ -104,6 +104,10 @@ fun SocialHomeScreen(
                 actions = {
                     // Haven: your profile's chat, as on any profile's page
                     val ownProfileRoom = (ownProfile as? OwnProfileState.Linked)?.link?.roomId
+                    // Haven: Notifications, left of Feed's filter and of your profile's chat button, like Haven Desktop
+                    if (section == SocialSection.Feed || section == SocialSection.Profile && ownProfileRoom != null) {
+                        io.element.android.libraries.matrix.ui.notifications.NotificationsButton(onClick = navigator::openNotifications)
+                    }
                     if (section == SocialSection.Profile && ownProfileRoom != null) {
                         SocialChatButton(deps = deps, roomId = ownProfileRoom, onClick = { navigator.openRoomChat(ownProfileRoom) })
                     }

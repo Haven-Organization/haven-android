@@ -98,6 +98,7 @@ import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import io.element.android.libraries.matrix.ui.notifications.NotificationsButton
 import kotlinx.coroutines.flow.filter
 
 @Composable
@@ -121,6 +122,8 @@ fun HomeTopBar(
     filtersState: RoomListFiltersState,
     spaceFiltersState: SpaceFiltersState,
     modifier: Modifier = Modifier,
+    // Haven: the Notifications page; no bell without it
+    onOpenNotifications: (() -> Unit)? = null,
 ) {
     val contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
     Column(modifier) {
@@ -182,6 +185,7 @@ fun HomeTopBar(
                         onStartChatClick = onStartChatClick, // SC
                         onCreateSpaceClick = onCreateSpaceClick, // SC
                         onToggleSearch = onToggleSearch,
+                        onOpenNotifications = onOpenNotifications,
                         onMenuActionClick = onMenuActionClick,
                         canReportBug = canReportBug,
                         spaceFiltersState = spaceFiltersState,
@@ -212,6 +216,7 @@ private fun RowScope.RoomListMenuItems(
     onStartChatClick: () -> Unit, // SC
     onCreateSpaceClick: (() -> Unit)?, // SC
     onToggleSearch: () -> Unit,
+    onOpenNotifications: (() -> Unit)?,
     onMenuActionClick: (RoomListMenuAction) -> Unit,
     canReportBug: Boolean,
     spaceFiltersState: SpaceFiltersState,
@@ -224,6 +229,8 @@ private fun RowScope.RoomListMenuItems(
             contentDescription = stringResource(CommonStrings.action_search),
         )
     }
+    // Haven: Notifications, between Search and the menu
+    onOpenNotifications?.let { NotificationsButton(onClick = it) }
     SpaceFilterButton(spaceFiltersState = spaceFiltersState)
     if (RoomListConfig.HAS_DROP_DOWN_MENU) {
         var showMenu by remember { mutableStateOf(false) }

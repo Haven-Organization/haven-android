@@ -167,6 +167,7 @@ class LoggedInFlowNode(
     private val formattedDisplayNames: io.element.android.libraries.matrix.ui.formattedname.FormattedDisplayNames,
     // Haven: users' handles on other networks (MSC4607, MSC4503)
     private val externalHandleStore: io.element.android.libraries.matrix.ui.externalhandle.ExternalHandleStore,
+    private val havenNotificationsStore: io.element.android.libraries.matrix.ui.notifications.HavenNotificationsStore, // Haven
     // Haven: user and member pages' View Profile button
     socialProfileLinks: io.element.android.features.social.api.SocialProfileLinks,
     private val socialBanners: io.element.android.features.social.api.SocialBanners, // Haven
@@ -420,6 +421,10 @@ class LoggedInFlowNode(
 
                     override fun navigateToHavenAppSettings(appId: String) {
                         backstack.push(NavTarget.Settings(PreferencesEntryPoint.InitialTarget.HavenAppSettings(appId)))
+                    }
+
+                    override fun navigateToNotificationEvent(roomId: RoomId, eventId: EventId) {
+                        lifecycleScope.launch { openNotificationEvent(roomId, eventId) }
                     }
                 }
                 homeEntryPoint.createNode(
@@ -699,6 +704,10 @@ class LoggedInFlowNode(
                         override fun navigateToUser(userId: UserId) {
                             backstack.push(NavTarget.UserProfile(userId))
                         }
+
+                        override fun navigateToRoomEvent(roomId: RoomId, eventId: EventId) {
+                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Root(eventId = eventId)))
+                        }
                     },
                 )
             }
@@ -746,6 +755,21 @@ class LoggedInFlowNode(
     /** Haven: opens Social at a user's profile, from the View Profile button of user and member pages. */
     private val socialProfileOpener = io.element.android.features.social.api.SocialProfileOpener(socialProfileLinks) { target ->
         backstack.push(NavTarget.Social(target))
+    }
+
+    /**
+     * Haven: opens an event picked from Notifications. In a profile or group room, it opens in Social at that post, like
+     * Haven Desktop's notifications panel; any other room opens at the event.
+     */
+    private suspend fun openNotificationEvent(roomId: RoomId, eventId: EventId) {
+        val socialRoomId = socialPermalinkResolver.socialRoomId(roomId.toRoomIdOrAlias(), emptyList())
+        if (socialRoomId != null) {
+            backstack.push(
+                NavTarget.Social(io.element.android.features.social.api.SocialEntryPoint.InitialTarget(roomId = socialRoomId, eventId = eventId.value, via = emptyList()))
+            )
+        } else {
+            attachRoom(roomIdOrAlias = roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Root(eventId = eventId), clearBackstack = false)
+        }
     }
 
     /** Haven: Social at the link's profile/group page or post, when the link points into Social; else null. */
@@ -834,6 +858,7 @@ class LoggedInFlowNode(
                 LocalMapTilerConfig provides mapTilerConfig,
                 io.element.android.libraries.matrix.ui.formattedname.LocalFormattedDisplayNames provides formattedDisplayNames, // Haven
                 io.element.android.libraries.matrix.ui.externalhandle.LocalExternalHandleStore provides externalHandleStore, // Haven
+                io.element.android.libraries.matrix.ui.notifications.LocalHavenNotificationsStore provides havenNotificationsStore, // Haven
                 io.element.android.features.social.api.LocalSocialProfileOpener provides socialProfileOpener, // Haven
                 io.element.android.features.social.api.LocalSocialBanners provides socialBanners, // Haven
             ) {

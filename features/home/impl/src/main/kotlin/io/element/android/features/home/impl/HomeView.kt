@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -87,6 +88,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.matrix.ui.notifications.NotificationsView
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.coroutines.launch
 
@@ -108,9 +110,14 @@ fun HomeView(
     onDeclineInviteAndBlockUser: (roomSummary: RoomListRoomSummary) -> Unit,
     acceptDeclineInviteView: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    // Haven: an event picked from Notifications
+    onNotificationClick: (RoomId, EventId) -> Unit = { roomId, eventId -> onRoomClick(roomId, eventId) },
     leaveRoomView: @Composable () -> Unit,
 ) {
     val state: RoomListState = homeState.roomListState
+    // Haven: the Notifications page, over the room list (and under the space bar, which stays)
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
+    var spaceBarHeight by remember { mutableIntStateOf(0) }
     val coroutineScope = rememberCoroutineScope()
     val firstThrottler = remember { FirstThrottler(300, coroutineScope) }
     Box(modifier) {
@@ -153,6 +160,9 @@ fun HomeView(
             onCreateSpaceClick = { if (firstThrottler.canHandle()) onCreateSpaceClick() },
             onMenuActionClick = onMenuActionClick,
             onSwitchToAccount = onSwitchToAccount,
+            onOpenNotifications = { showNotifications = true },
+            spaceBarHeight = spaceBarHeight,
+            onSpaceBarHeight = { spaceBarHeight = it },
         )
 
         if (state.globalSearchState.isEnabled) {
@@ -176,6 +186,22 @@ fun HomeView(
             )
         }
 
+        if (showNotifications) {
+            // With the space bar shown (at the bottom), the page stops above it, so it stays as it was
+            val barHeight = with(LocalDensity.current) { spaceBarHeight.toDp() }
+            val keepsSpaceBar = ScPrefs.SPACE_NAV.value() && spaceBarHeight > 0
+            val navigationBar = lazyColumnContentPadding.calculateBottomPadding()
+            NotificationsView(
+                onBack = { showNotifications = false },
+                onOpen = { roomId, eventId -> if (firstThrottler.canHandle()) onNotificationClick(roomId, eventId) },
+                bottomPadding = PaddingValues(bottom = if (keepsSpaceBar) 0.dp else navigationBar),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = if (keepsSpaceBar) barHeight + navigationBar else 0.dp)
+                    .background(ElementTheme.colors.bgCanvasDefault),
+            )
+        }
+
         acceptDeclineInviteView()
     }
 }
@@ -191,6 +217,9 @@ private fun HomeScaffold(
     onCreateSpaceClick: () -> Unit,
     onMenuActionClick: (RoomListMenuAction) -> Unit,
     onSwitchToAccount: (SessionId) -> Unit,
+    onOpenNotifications: () -> Unit, // Haven
+    spaceBarHeight: Int, // SC (Haven: hoisted, for the Notifications page)
+    onSpaceBarHeight: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     fun onRoomClick(room: RoomListRoomSummary) {
@@ -216,9 +245,6 @@ private fun HomeScaffold(
     val roomsLazyListState = rememberLazyListState()
     val spacesLazyListState = rememberLazyListState()
 
-    // SC
-    var spaceBarHeight by remember { mutableIntStateOf(0) }
-
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -236,6 +262,7 @@ private fun HomeScaffold(
                 onStartChatClick = onStartChatClick,
                 onCreateSpaceClick = onCreateSpaceClick,
                 // SC end
+                onOpenNotifications = onOpenNotifications, // Haven
                 onToggleSearch = {
                     if (roomListState.globalSearchState.isEnabled) {
                         roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
@@ -332,7 +359,7 @@ private fun HomeScaffold(
                             onUpstreamSpaceClick = onRoomClick,
                             onCreateSpaceClick = onCreateSpaceClick,
                             onExploreSpaceClick = {}, // TODO use once upstream implements this
-                            onMeasureSpaceBarHeight = { spaceBarHeight = it },
+                            onMeasureSpaceBarHeight = onSpaceBarHeight,
                             // SC end
                             spaceFiltersState = roomListState.spaceFiltersState,
                             lazyListState = roomsLazyListState,

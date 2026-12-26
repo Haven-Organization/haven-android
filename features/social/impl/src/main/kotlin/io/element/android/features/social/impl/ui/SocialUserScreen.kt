@@ -82,6 +82,8 @@ fun SocialUserScreen(
                 title = stringResource(R.string.social_profile),
                 navigationIcon = { BackButton(onClick = navigator::back) },
                 actions = {
+                    // Haven: Notifications, left of the chat button, like Haven Desktop's page bar
+                    io.element.android.libraries.matrix.ui.notifications.NotificationsButton(onClick = navigator::openNotifications)
                     // Haven: the profile's chat, as on any profile's page
                     (state as? UserProfileState.Linked)?.let { SocialPageChatButton(deps, navigator, it.link.roomId) }
                 },

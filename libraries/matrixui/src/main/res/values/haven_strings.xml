@@ -15,4 +15,11 @@
     <string name="haven_external_handle_open_message">This opens %1$s in your browser.</string>
     <string name="haven_external_handle_open_message_with_handle">%1$s\n\nThis opens %2$s in your browser.</string>
     <string name="haven_external_handle_open">Open</string>
+    <string name="haven_notifications">Notifications</string>
+    <string name="haven_notifications_empty">You don\'t have any notifications</string>
+    <string name="haven_notifications_failed">Couldn\'t load your notifications</string>
+    <string name="haven_notifications_retry">Try again</string>
+    <string name="haven_notifications_invite">%1$s invited you</string>
+    <string name="haven_notifications_encrypted">Encrypted message</string>
+    <string name="haven_notifications_other">Notification</string>
 </resources>

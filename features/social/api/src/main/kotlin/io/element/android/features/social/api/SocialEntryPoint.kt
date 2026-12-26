@@ -60,6 +60,9 @@ interface SocialEntryPoint : FeatureEntryPoint {
 
         /** Open the stock user profile screen. */
         fun navigateToUser(userId: UserId)
+
+        /** Haven: open the stock room timeline at [eventId], one picked from Notifications in a room that isn't Social's. */
+        fun navigateToRoomEvent(roomId: RoomId, eventId: io.element.android.libraries.matrix.api.core.EventId) = navigateToRoom(roomId)
     }
 }
 

@@ -259,6 +259,7 @@ class HomeFlowNode(
                     homeState = state,
                     matrixClient = matrixClient, // SC
                     onRoomClick = ::navigateToRoom,
+                    onNotificationClick = callback::navigateToNotificationEvent, // Haven
                     onSettingsClick = callback::navigateToSettings,
                     onAddAccountClick = callback::navigateToAddAccount,
                     onSwitchToAccount = callback::navigateToSession,
