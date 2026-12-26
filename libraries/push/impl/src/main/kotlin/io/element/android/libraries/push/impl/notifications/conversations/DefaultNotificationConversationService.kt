@@ -11,6 +11,7 @@ package io.element.android.libraries.push.impl.notifications.conversations
 import android.content.Context
 import android.content.pm.ShortcutInfo
 import android.os.Build
+import android.os.PersistableBundle
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -29,6 +30,7 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrixmedia.api.ImageLoaderHolder
 import io.element.android.libraries.push.api.notifications.NotificationBitmapLoader
+import io.element.android.libraries.push.api.notifications.conversations.ConversationShortcutRoom
 import io.element.android.libraries.push.api.notifications.conversations.NotificationConversationService
 import io.element.android.libraries.push.impl.intent.IntentProvider
 import io.element.android.libraries.push.impl.notifications.shortcut.createShortcutId
@@ -47,6 +49,10 @@ import timber.log.Timber
  * in the Direct Share row of the share sheet when the two match, so the literal has to be kept in step with that file.
  */
 private const val SHARE_TARGET_CATEGORY = "io.element.android.category.SHARE_TARGET"
+
+// Haven: what a shortcut shows, kept on it (see onRoomsUpdated)
+private const val EXTRA_NAME = "haven_name"
+private const val EXTRA_AVATAR_URL = "haven_avatar_url"
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -96,7 +102,25 @@ class DefaultNotificationConversationService(
             SHARE_TARGET_CATEGORY,
         )
 
-        val client = matrixClientProvider.getOrRestore(sessionId).getOrNull() ?: return
+        val shortcutInfo = buildShortcut(sessionId, roomId, roomName, roomIsDirect, roomAvatarUrl, categories) ?: return
+
+        runCatchingExceptions { ShortcutManagerCompat.pushDynamicShortcut(context, shortcutInfo) }
+            .onFailure {
+                Timber.e(it, "Failed to create shortcut for room $roomId in session $sessionId")
+            }
+    }
+
+    private suspend fun buildShortcut(
+        sessionId: SessionId,
+        roomId: RoomId,
+        roomName: String?,
+        roomIsDirect: Boolean,
+        roomAvatarUrl: String?,
+        categories: Set<String>,
+        // Haven: for an update, not without its picture (keeping the one it has, and trying again on the next change)
+        requirePicture: Boolean = false,
+    ): ShortcutInfoCompat? {
+        val client = matrixClientProvider.getOrRestore(sessionId).getOrNull() ?: return null
         val imageLoader = imageLoaderHolder.get(client)
 
         val defaultShortcutIconSize = ShortcutManagerCompat.getIconMaxWidth(context)
@@ -111,6 +135,7 @@ class DefaultNotificationConversationService(
             imageLoader = imageLoader,
             targetSize = defaultShortcutIconSize.toLong()
         )?.let(IconCompat::createWithBitmap)
+        if (requirePicture && icon == null && roomAvatarUrl != null) return null
 
         val shortcutInfo = ShortcutInfoCompat.Builder(context, createShortcutId(sessionId, roomId))
             .setShortLabel(name)
@@ -118,6 +143,13 @@ class DefaultNotificationConversationService(
             .setIntent(intentProvider.getViewRoomIntent(sessionId, roomId, threadId = null, eventId = null))
             .setCategories(categories)
             .setLongLived(true)
+            // Haven: what it shows, to update it when the room's name or picture changes (see onRoomsUpdated)
+            .setExtras(
+                PersistableBundle().apply {
+                    putString(EXTRA_NAME, name)
+                    putString(EXTRA_AVATAR_URL, roomAvatarUrl)
+                }
+            )
             .let {
                 when (roomIsDirect) {
                     true -> it.addCapabilityBinding("actions.intent.SEND_MESSAGE")
@@ -125,11 +157,28 @@ class DefaultNotificationConversationService(
                 }
             }
             .build()
+        return shortcutInfo
+    }
 
-        runCatchingExceptions { ShortcutManagerCompat.pushDynamicShortcut(context, shortcutInfo) }
-            .onFailure {
-                Timber.e(it, "Failed to create shortcut for room $roomId in session $sessionId")
+    override suspend fun onRoomsUpdated(sessionId: SessionId, rooms: List<ConversationShortcutRoom>) {
+        if (lockScreenService.isPinSetup().first()) return
+        val byId = rooms.associateBy { createShortcutId(sessionId, it.roomId) }
+        val stale = runCatchingExceptions { ShortcutManagerCompat.getDynamicShortcuts(context) }.getOrNull().orEmpty()
+            .filter { shortcut ->
+                val room = byId[shortcut.id] ?: return@filter false
+                val name = room.name?.takeIf { it.isNotBlank() } ?: room.roomId.value
+                val extras = shortcut.extras
+                // Shortcuts from before these were kept are refreshed once
+                extras == null || extras.getString(EXTRA_NAME) != name || extras.getString(EXTRA_AVATAR_URL) != room.avatarUrl
             }
+        if (stale.isEmpty()) return
+        val updated = stale.mapNotNull { shortcut ->
+            val room = byId.getValue(shortcut.id)
+            buildShortcut(sessionId, room.roomId, room.name, room.isDirect, room.avatarUrl, shortcut.categories.orEmpty(), requirePicture = true)
+        }
+        // Updated in place, keeping their order in the share sheet
+        runCatchingExceptions { ShortcutManagerCompat.updateShortcuts(context, updated) }
+            .onFailure { Timber.e(it, "Failed to update shortcuts in session $sessionId") }
     }
 
     override suspend fun onLeftRoom(sessionId: SessionId, roomId: RoomId) {

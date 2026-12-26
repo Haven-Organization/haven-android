@@ -50,4 +50,18 @@ interface NotificationConversationService {
      * @param roomIds the rooms the user is currently joined to.
      */
     suspend fun onAvailableRoomsChanged(sessionId: SessionId, roomIds: Set<RoomId>)
+
+    /**
+     * Haven: called when the user's rooms change. Updates the shortcuts already made for any of [rooms] whose name or
+     * picture changed since (they're otherwise only updated on sending a message or getting a notification there).
+     */
+    suspend fun onRoomsUpdated(sessionId: SessionId, rooms: List<ConversationShortcutRoom>) = Unit
 }
+
+/** Haven: what a room's conversation shortcut shows (see [NotificationConversationService.onRoomsUpdated]). */
+data class ConversationShortcutRoom(
+    val roomId: RoomId,
+    val name: String?,
+    val isDirect: Boolean,
+    val avatarUrl: String?,
+)

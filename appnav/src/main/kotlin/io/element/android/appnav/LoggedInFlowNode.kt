@@ -105,6 +105,9 @@ import io.element.android.services.analytics.api.watchers.AnalyticsRoomListState
 import io.element.android.services.appnavstate.api.AppNavigationStateService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -211,6 +214,27 @@ class LoggedInFlowNode(
         }
     }
 
+    /** Haven: see NotificationConversationService.onRoomsUpdated. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private suspend fun updateConversationShortcuts() {
+        matrixClient.roomListService.allRooms.summaries
+            .map { rooms ->
+                rooms.filter { it.info.currentUserMembership == io.element.android.libraries.matrix.api.room.CurrentUserMembership.JOINED }
+                    .map { room ->
+                        io.element.android.libraries.push.api.notifications.conversations.ConversationShortcutRoom(
+                            roomId = room.roomId,
+                            name = room.info.name,
+                            isDirect = room.info.isDm,
+                            // As when sending a message: a direct chat without a picture shows the other person's
+                            avatarUrl = room.info.avatarUrl ?: room.info.heroes.singleOrNull()?.avatarUrl?.takeIf { room.info.isDm },
+                        )
+                    }
+            }
+            .distinctUntilChanged()
+            .debounce(5_000)
+            .collect { rooms -> notificationConversationService.onRoomsUpdated(matrixClient.sessionId, rooms) }
+    }
+
     override fun onBuilt() {
         super.onBuilt()
         lifecycleScope.launch {
@@ -229,6 +253,8 @@ class LoggedInFlowNode(
                 mediaPreviewConfigMigration()
                 // Haven: rooms joined from a direct chat invite, such as the bridges' Notifications rooms, listed as direct chats
                 sessionCoroutineScope.launch { directRoomsFixer.run() }
+                // Haven: share sheet shortcuts follow their room's name and picture
+                sessionCoroutineScope.launch { updateConversationShortcuts() }
                 sessionCoroutineScope.launch {
                     // Wait for the network to be connected before pre-fetching the max file upload size
                     networkMonitor.connectivity.first { networkStatus -> networkStatus == NetworkStatus.Connected }
