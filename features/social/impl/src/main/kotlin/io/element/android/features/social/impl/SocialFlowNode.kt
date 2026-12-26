@@ -12,6 +12,7 @@ import io.element.android.libraries.architecture.overlay.operation.show
 import android.os.Parcelable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -158,6 +159,9 @@ interface SocialNavigator {
     /** Haven: the Notifications page, like Haven Desktop's notifications panel. */
     fun openNotifications()
 
+    /** Haven: the media viewer for a page's Media tab, at [index] of its [items], each with its post's controls over it. */
+    fun openMediaGallery(items: List<io.element.android.features.social.impl.ui.RoomMediaItem>, index: Int)
+
     /** An image by its mxc:// URL (a profile picture or banner) in the stock viewer, named [name]. */
     /** Opens the image at [url] (not an event's: a picture or banner), on the page of [roomId] when it's from one. */
     fun openImage(name: String, url: String, roomId: RoomId? = null)
@@ -201,11 +205,65 @@ class SocialFlowNode(
 ) {
     private val callback: SocialEntryPoint.Callback = callback()
 
+    /** Haven: the posts of the open Media tab viewer's items (not saved: it then shows no post controls once restored). */
+    private var mediaGalleryPosts: List<io.element.android.features.social.impl.data.FeedPost> = emptyList()
+
     /** What the open post action sheet leaves to Social (not saved: the sheet isn't restored either). */
     private var postActionHandlers: PostActionHandlers? = null
 
     /** The open post action sheet's post, as its room's open timeline has it, if it does (the sheet then shows at once). */
     private var postActionItem: io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem.Event? = null
+
+    /** Haven: see [NavTarget.MediaGallery]. */
+    private fun mediaGalleryNode(navTarget: NavTarget.MediaGallery, buildContext: BuildContext): Node {
+        val room = deps.timelineStore.cachedJoinedRoom(navTarget.viewerRoomId)
+            ?: return node(buildContext) { LaunchedEffect(Unit) { backstack.pop() } }
+        val opened = mediaGalleryPosts.associateBy { it.listKey }
+        return createNode<SocialMediaViewerNode>(
+            buildContext = buildContext,
+            plugins = listOf(
+                SocialMediaViewerNode.Inputs(
+                    joinedRoom = room,
+                    params = MediaViewerEntryPoint.Params.EventGallery(
+                        // The items are of several posts: the viewer's own event actions mustn't act on any of them
+                        eventId = null,
+                        galleryInfo = io.element.android.libraries.mediaviewer.api.GalleryInfo(
+                            caption = null,
+                            senderId = null,
+                            senderName = null,
+                            senderAvatar = null,
+                            dateSent = null,
+                            dateSentFull = null,
+                            initialIndex = navTarget.initialIndex,
+                        ),
+                        galleryItems = navTarget.items,
+                    ),
+                    onDone = { backstack.pop() },
+                    overlay = { page, controlsShown ->
+                        // The viewer counts its pages from the end of the items
+                        val index = if (page < 0) navTarget.initialIndex else navTarget.items.lastIndex - page
+                        val key = navTarget.postKeys.getOrNull(index)
+                        val live by androidx.compose.runtime.produceState(emptyList<io.element.android.features.social.impl.data.FeedPost>(), navTarget.roomId) {
+                            deps.timelineStore.posts(navTarget.roomId).collect { value = it }
+                        }
+                        val post = key?.let { k -> live.firstOrNull { it.listKey == k } ?: opened[k] }
+                        val interactions = io.element.android.features.social.impl.ui.rememberPostInteractionState()
+                        val callbacks = io.element.android.features.social.impl.ui.rememberPostCallbacks(deps, navigator, interactions)
+                        io.element.android.features.social.impl.ui.MediaPostOverlay(
+                            post = post,
+                            media = post?.post?.content?.media,
+                            visible = controlsShown,
+                            deps = deps,
+                            callbacks = callbacks,
+                            // Back to the post, in place of the viewer
+                            onOpenPost = { p -> p.eventId?.let { backstack.replace(NavTarget.Thread(p.roomId, it.value)) } },
+                        )
+                        io.element.android.features.social.impl.ui.PostInteractionOverlays(deps, interactions)
+                    },
+                )
+            ),
+        )
+    }
 
     /**
      * Haven: an event picked from Notifications: at that post when its room is a profile or group, like Haven Desktop;
@@ -240,6 +298,26 @@ class SocialFlowNode(
 
         override fun openSource(roomId: RoomId, eventId: String) = backstack.push(NavTarget.Source(roomId, eventId))
         override fun openNotifications() = backstack.push(NavTarget.Notifications)
+
+        override fun openMediaGallery(items: List<io.element.android.features.social.impl.ui.RoomMediaItem>, index: Int) {
+            val gallery = items.mapNotNull { item -> item.media.toGalleryItem()?.let { item to it } }
+            val start = gallery.indexOfFirst { it.first == items.getOrNull(index) }.coerceAtLeast(0)
+            val roomId = gallery.firstOrNull()?.first?.post?.roomId ?: return
+            lifecycleScope.launch {
+                // As for a post's media (see openMedia): the viewer needs a joined room to run in
+                val room = deps.timelineStore.joinedRoom(roomId) ?: deps.timelineStore.anyCachedJoinedRoom() ?: anyJoinedRoom() ?: return@launch
+                mediaGalleryPosts = gallery.map { it.first.post }
+                backstack.push(
+                    NavTarget.MediaGallery(
+                        viewerRoomId = room.roomId,
+                        roomId = roomId,
+                        postKeys = gallery.map { it.first.post.listKey },
+                        items = gallery.map { it.second },
+                        initialIndex = start,
+                    )
+                )
+            }
+        }
 
         override fun openPostActions(post: io.element.android.features.social.impl.data.FeedPost, handlers: PostActionHandlers) {
             val eventId = post.eventId ?: return
@@ -389,6 +467,7 @@ class SocialFlowNode(
                 )
             }
         }
+        is NavTarget.MediaGallery -> mediaGalleryNode(navTarget, buildContext)
         is NavTarget.PostActions -> postActionsNode(navTarget, buildContext)
         is NavTarget.Follow -> joinRoomEntryPoint.createNode(
             parentNode = this,
@@ -511,6 +590,19 @@ class SocialFlowNode(
             val eventId: EventId?,
             val galleryInfo: GalleryInfo,
             val item: GalleryItemData,
+        ) : NavTarget
+
+        /**
+         * Haven: a page's Media tab in the media viewer ([viewerRoomId]: the joined room it runs in), at [initialIndex] of
+         * [items], the media of the posts [postKeys] (FeedPost.listKey) of [roomId].
+         */
+        @Parcelize
+        data class MediaGallery(
+            val viewerRoomId: RoomId,
+            val roomId: RoomId,
+            val postKeys: List<String>,
+            val items: List<GalleryItemData>,
+            val initialIndex: Int,
         ) : NavTarget
 
         @Parcelize

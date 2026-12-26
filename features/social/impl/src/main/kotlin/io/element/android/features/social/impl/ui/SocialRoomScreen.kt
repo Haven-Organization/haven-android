@@ -40,6 +40,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.PaddingValues
@@ -189,11 +190,11 @@ fun SocialRoomContent(
     val canPeek = !isJoined && preview?.isHistoryWorldReadable == true
     val joinedPosts by produceState(emptyList<FeedPost>(), roomId, isJoined) {
         if (isJoined) {
-            // Like Haven Desktop's room page: top-level posts only.
-            deps.timelineStore.posts(roomId).collect { list -> value = list.filter { !it.isThreadReply } }
+            // Haven: replies too, for the Replies and Media tabs (see RoomTabs)
+            deps.timelineStore.posts(roomId).collect { list -> value = list }
         }
     }
-    val posts = if (isJoined) joinedPosts else peekedPosts
+    val allPosts = if (isJoined) joinedPosts else peekedPosts
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -216,6 +217,16 @@ fun SocialRoomContent(
     } == true
     // The profile's owner, for their user page (tapping the name or ID).
     val ownerUserId = owner?.takeIf { isProfile }?.let { runCatching { UserId(it) }.getOrNull() }
+    // Haven: the page's tabs, like Haven Desktop's. Each visit starts on Posts with reposts shown; both stay while the
+    // page does (when coming back from a post), and reposts are shown or hidden on Posts and Replies alike.
+    var tab by rememberSaveable(roomId) { mutableStateOf(RoomTab.Posts) }
+    var showReposts by rememberSaveable(roomId) { mutableStateOf(true) }
+    val posts = remember(allPosts, tab, isProfile, ownerUserId, showReposts) {
+        RoomTabs.postsOf(tab, allPosts, isProfile, ownerUserId, showReposts)
+    }
+    val mediaItems = remember(allPosts, tab, isProfile, ownerUserId) {
+        if (tab == RoomTab.Media) RoomTabs.mediaOf(allPosts, isProfile, ownerUserId) else emptyList()
+    }
 
     fun membershipAction(action: suspend () -> Result<*>) {
         busy = true
@@ -383,11 +394,31 @@ fun SocialRoomContent(
                         )
                     )
                 }
-            } else if (posts.isEmpty()) {
-                item(key = "empty") { EmptyStateInline(stringResource(R.string.social_no_posts)) }
-            }
-            items(posts, key = { it.key }) { post ->
-                PostTile(post = post, deps = deps, callbacks = callbacks)
+            } else {
+                item(key = "tabs") {
+                    RoomTabRow(
+                        selected = tab,
+                        showReposts = showReposts,
+                        onSelect = { tab = it },
+                        onShowRepostsChange = { showReposts = it },
+                    )
+                }
+                if (tab == RoomTab.Media) {
+                    if (mediaItems.isEmpty()) {
+                        item(key = "empty") { EmptyStateInline(stringResource(R.string.social_no_media)) }
+                    }
+                    // Three square tiles a row, like Haven Desktop's
+                    items(mediaItems.chunked(MEDIA_COLUMNS), key = { row -> "media:" + row.first().post.listKey }) { row ->
+                        MediaTileRow(row, onOpen = { item -> navigator.openMediaGallery(mediaItems, mediaItems.indexOf(item)) })
+                    }
+                } else {
+                    if (posts.isEmpty()) {
+                        item(key = "empty") { EmptyStateInline(stringResource(R.string.social_no_posts)) }
+                    }
+                    items(posts, key = { it.key }) { post ->
+                        PostTile(post = post, deps = deps, callbacks = callbacks)
+                    }
+                }
             }
         }
         if (canPost && interactions != null) {

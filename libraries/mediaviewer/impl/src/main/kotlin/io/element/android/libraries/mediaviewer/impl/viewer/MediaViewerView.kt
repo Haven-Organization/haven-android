@@ -151,6 +151,10 @@ fun MediaViewerView(
     var showOverlay by remember { mutableStateOf(true) }
 
     val currentData = state.listData.getOrNull(state.currentIndex)
+    // Haven: for controls drawn over the viewer (see HavenMediaViewerListener)
+    val havenListener = io.element.android.libraries.mediaviewer.api.LocalHavenMediaViewerListener.current
+    LaunchedEffect(havenListener, state.currentIndex) { havenListener?.onPage?.invoke(state.currentIndex) }
+    LaunchedEffect(havenListener, showOverlay) { havenListener?.onControlsShown?.invoke(showOverlay) }
     val defaultBottomPaddingInPixels = if (LocalInspectionMode.current && !hasCompactHeightWindowSize()) 303 else 0
 
     BackHandler { onBackClick() }

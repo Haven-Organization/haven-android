@@ -35,6 +35,13 @@
     <string name="social_profile_load_error">Couldn\'t load your profile right now.</string>
     <string name="social_retry">Try again</string>
     <string name="social_no_posts">No posts yet.</string>
+    <string name="social_no_media">No media yet.</string>
+    <string name="social_tab_posts">Posts</string>
+    <string name="social_tab_replies">Replies</string>
+    <string name="social_tab_media">Media</string>
+    <string name="social_tab_options">Tab options</string>
+    <string name="social_show_reposts">Show reposts</string>
+    <string name="social_media_open_post">Open post</string>
     <string name="social_follow_to_see">Follow to see posts.</string>
     <string name="social_private_room">This page is private.</string>
     <string name="social_follow_to_see_post">Follow to see this post.</string>

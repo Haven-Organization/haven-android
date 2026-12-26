@@ -750,7 +750,7 @@ private fun EmbeddedPost(post: FeedPost, relation: PostRelation, deps: SocialDep
 }
 
 @Composable
-private fun ActionBar(post: FeedPost, deps: SocialDeps, callbacks: PostCallbacks, large: Boolean = false, fetchCounts: Boolean = false) {
+internal fun ActionBar(post: FeedPost, deps: SocialDeps, callbacks: PostCallbacks, large: Boolean = false, fetchCounts: Boolean = false) {
     // Haven: with a bridged post's counts on its own network
     val totals = rememberPostTotals(post, deps, fetch = fetchCounts)
     Row(

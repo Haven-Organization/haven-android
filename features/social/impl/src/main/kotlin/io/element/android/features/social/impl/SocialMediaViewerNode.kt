@@ -7,7 +7,18 @@
 package io.element.android.features.social.impl
 
 import android.os.Parcelable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import chat.schildi.theme.ForcedDarkScTheme
+import io.element.android.libraries.mediaviewer.api.HavenMediaViewerListener
+import io.element.android.libraries.mediaviewer.api.LocalHavenMediaViewerListener
 import androidx.compose.ui.Modifier
 import com.bumble.appyx.core.composable.Children
 import com.bumble.appyx.core.modality.BuildContext
@@ -54,6 +65,11 @@ class SocialMediaViewerNode(
         val joinedRoom: JoinedRoom,
         val params: MediaViewerEntryPoint.Params,
         val onDone: () -> Unit,
+        /**
+         * Haven: drawn over the viewer (the Media tab's post controls), given the page shown (counted as the viewer does,
+         * see HavenMediaViewerListener) and whether the viewer's controls are.
+         */
+        val overlay: (@Composable (page: Int, controlsShown: Boolean) -> Unit)? = null,
     ) : NodeInputs
 
     private val inputs = inputs<Inputs>()
@@ -75,6 +91,22 @@ class SocialMediaViewerNode(
 
     @Composable
     override fun View(modifier: Modifier) {
-        Children(modifier = modifier, navModel = navModel)
+        val overlay = inputs.overlay
+        if (overlay == null) {
+            Children(modifier = modifier, navModel = navModel)
+            return
+        }
+        var page by remember { mutableIntStateOf(-1) }
+        var controlsShown by remember { mutableStateOf(true) }
+        val listener = remember { HavenMediaViewerListener(onPage = { page = it }, onControlsShown = { controlsShown = it }) }
+        // In the viewer's dark theme, the controls over it too
+        ForcedDarkScTheme {
+            CompositionLocalProvider(LocalHavenMediaViewerListener provides listener) {
+                Box(modifier) {
+                    Children(modifier = Modifier.fillMaxSize(), navModel = navModel)
+                    overlay(page, controlsShown)
+                }
+            }
+        }
     }
 }

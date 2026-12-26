@@ -57,6 +57,7 @@ dependencies {
     implementation(projects.libraries.textcomposer.impl)
     // Haven: emoji-only posts (its Unicode emoji check)
     implementation(projects.schildi.matrixsdk)
+    implementation(projects.schildi.theme) // Haven: the media viewer's dark theme, for the Media tab's post controls over it
     // The stock message reaction pills and reaction summary sheet, reused for posts' reactions shelf (like Haven Desktop).
     implementation(projects.features.messages.impl)
     // Element X's poll card, for posts that are polls.
