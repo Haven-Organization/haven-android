@@ -144,8 +144,8 @@ private fun MutableMap<UserId, MatrixUser>.merge(user: MatrixUser) {
  * you follow. Synapse's user directory leaves out appservice (bridged) users, so without this, followed fediverse
  * people can't be found. Same idea as Haven Desktop's People search, which merges in your rooms' members.
  *
- * [onUpdate] gets the list as soon as what's on the device is read, then again once the profile rooms' owners that
- * had to be asked of the server are known.
+ * [onUpdate] gets the list as soon as the profile rooms' owners stored on the device are known, again once your rooms'
+ * members are read, then once the owners that had to be asked of the server are known.
  */
 private suspend fun loadLocalPeople(deps: SocialDeps, onUpdate: (List<MatrixUser>) -> Unit) = withContext(Dispatchers.Default) {
     val me = deps.matrixClient.sessionId
@@ -160,20 +160,12 @@ private suspend fun loadLocalPeople(deps: SocialDeps, onUpdate: (List<MatrixUser
         val owner = deps.repository.profileOwner(room.roomId, fetch = false)?.let { runCatching { UserId(it) }.getOrNull() }
         if (owner == null) unknownOwners += room else people.merge(MatrixUser(owner, room.info.name, room.info.avatarUrl))
     }
-    val roomIds = deps.matrixClient.getJoinedRoomIds().getOrDefault(emptySet())
-    for (roomId in roomIds) {
-        val members = deps.matrixClient.getRoom(roomId)?.use { it.cachedMembers() }.orEmpty()
-        for (member in members) {
-            if (member.membership != RoomMembershipState.JOIN || member.isServiceMember) continue
-            people.merge(MatrixUser(member.userId, member.displayName, member.avatarUrl))
-        }
-    }
+    // The profile rooms' owners are what Search is mostly for, so they show before reading every room's members, which
+    // takes a while with big rooms; the owners that have to be asked of the server are asked meanwhile, a few at a time
     publish()
-    // The other profile rooms' owners, asked of the server a few at a time
-    if (unknownOwners.isEmpty()) return@withContext
-    val limit = Semaphore(8)
-    val owners = coroutineScope {
-        unknownOwners.map { room ->
+    coroutineScope {
+        val limit = Semaphore(8)
+        val owners = unknownOwners.map { room ->
             async {
                 limit.withPermit {
                     val owner = withTimeoutOrNull(10_000) { deps.repository.profileOwner(room.roomId) }
@@ -181,10 +173,20 @@ private suspend fun loadLocalPeople(deps: SocialDeps, onUpdate: (List<MatrixUser
                         ?.let { MatrixUser(it, room.info.name, room.info.avatarUrl) }
                 }
             }
-        }.awaitAll()
+        }
+        val roomIds = deps.matrixClient.getJoinedRoomIds().getOrDefault(emptySet())
+        for (roomId in roomIds) {
+            val members = deps.matrixClient.getRoom(roomId)?.use { it.cachedMembers() }.orEmpty()
+            for (member in members) {
+                if (member.membership != RoomMembershipState.JOIN || member.isServiceMember) continue
+                people.merge(MatrixUser(member.userId, member.displayName, member.avatarUrl))
+            }
+        }
+        publish()
+        if (owners.isEmpty()) return@coroutineScope
+        owners.awaitAll().filterNotNull().forEach { people.merge(it) }
+        publish()
     }
-    owners.filterNotNull().forEach { people.merge(it) }
-    publish()
 }
 
 private fun MatrixUser.matches(query: String): Boolean =
