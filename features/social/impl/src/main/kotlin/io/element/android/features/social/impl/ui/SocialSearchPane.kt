@@ -154,11 +154,13 @@ private suspend fun loadLocalPeople(deps: SocialDeps, onUpdate: (List<MatrixUser
     // Profile room owners first: the room's name and avatar stand in until a member event fills them in. A bridged
     // person's room is the bridge bot's, naming them in its profile_user_id: the creator only stands in for rooms
     // without one.
-    val profileRooms = deps.repository.socialRooms.value.filter { it.kind == SocialRoomKind.Profile }
+    // A replaced room (still joined after its upgrade) has its own name, like "bronze (Replaced …)", so it only names
+    // the owner, coming after the current rooms; their member event fills in their name and avatar
+    val profileRooms = deps.repository.socialRooms.value.filter { it.kind == SocialRoomKind.Profile }.sortedBy { it.info.successorRoom != null }
     val unknownOwners = mutableListOf<SocialRoom>()
     for (room in profileRooms) {
         val owner = deps.repository.profileOwner(room.roomId, fetch = false)?.let { runCatching { UserId(it) }.getOrNull() }
-        if (owner == null) unknownOwners += room else people.merge(MatrixUser(owner, room.info.name, room.info.avatarUrl))
+        if (owner == null) unknownOwners += room else people.merge(room.ownerAs(owner))
     }
     // The profile rooms' owners are what Search is mostly for, so they show before reading every room's members, which
     // takes a while with big rooms; the owners that have to be asked of the server are asked meanwhile, a few at a time
@@ -169,8 +171,7 @@ private suspend fun loadLocalPeople(deps: SocialDeps, onUpdate: (List<MatrixUser
             async {
                 limit.withPermit {
                     val owner = withTimeoutOrNull(10_000) { deps.repository.profileOwner(room.roomId) }
-                    (owner?.let { runCatching { UserId(it) }.getOrNull() } ?: room.info.creators.firstOrNull())
-                        ?.let { MatrixUser(it, room.info.name, room.info.avatarUrl) }
+                    (owner?.let { runCatching { UserId(it) }.getOrNull() } ?: room.info.creators.firstOrNull())?.let(room::ownerAs)
                 }
             }
         }
@@ -188,6 +189,10 @@ private suspend fun loadLocalPeople(deps: SocialDeps, onUpdate: (List<MatrixUser
         publish()
     }
 }
+
+/** [owner] as this profile room shows them: with its name and avatar, unless it was replaced. */
+private fun SocialRoom.ownerAs(owner: UserId): MatrixUser =
+    if (info.successorRoom != null) MatrixUser(owner) else MatrixUser(owner, info.name, info.avatarUrl)
 
 private fun MatrixUser.matches(query: String): Boolean =
     userId.value.contains(query, ignoreCase = true) || displayName?.contains(query, ignoreCase = true) == true
