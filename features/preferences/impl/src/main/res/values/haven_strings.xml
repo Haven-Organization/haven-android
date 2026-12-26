@@ -21,6 +21,9 @@
     <string name="haven_apps_origin_flash">Flash game</string>
     <string name="haven_apps_origin_flash_from">Flash game from %1$s</string>
     <string name="haven_apps_social_posting">Posting</string>
+    <string name="haven_apps_social_rooms">Rooms</string>
+    <string name="haven_social_open_rooms_as_social">Show profiles and groups as Social pages in the room list</string>
+    <string name="haven_social_open_rooms_as_social_description">Opening a profile or group from the room list shows it as it looks in Social</string>
     <string name="haven_social_cross_post_replies">Cross-post replies to your profile</string>
     <string name="haven_social_cross_post_replies_description">When off, your replies in groups and other profiles will not be shown on your profile</string>
 </resources>

@@ -34,13 +34,18 @@ class DefaultSocialSettings(
 ) : SocialSettings {
     private val _crossPostReplies = MutableStateFlow(true)
     override val crossPostReplies: StateFlow<Boolean> = _crossPostReplies.asStateFlow()
+    private val _openRoomsAsSocial = MutableStateFlow(false)
+    override val openRoomsAsSocial: StateFlow<Boolean> = _openRoomsAsSocial.asStateFlow()
 
     init {
         // Read again whenever the device switches between its own settings and the shared ones
         sessionScope.launch {
             accountData.deviceOnly.collectLatest {
                 accountData.read(HavenAccountData.ELEMENT_WEB_SETTINGS)
-                    .onSuccess { settings -> _crossPostReplies.value = settings?.crossPostReplies() ?: true }
+                    .onSuccess { settings ->
+                        _crossPostReplies.value = settings?.crossPostReplies() ?: true
+                        _openRoomsAsSocial.value = settings?.optBoolean(OPEN_ROOMS_AS_SOCIAL, false) ?: false
+                    }
             }
         }
     }
@@ -51,9 +56,15 @@ class DefaultSocialSettings(
             .map { _crossPostReplies.value = enabled }
             .onFailure { Timber.w(it, "Couldn't save Social's settings") }
 
+    override suspend fun setOpenRoomsAsSocial(enabled: Boolean): Result<Unit> =
+        accountData.change(HavenAccountData.ELEMENT_WEB_SETTINGS) { settings -> (settings ?: JSONObject()).put(OPEN_ROOMS_AS_SOCIAL, enabled) }
+            .map { _openRoomsAsSocial.value = enabled }
+            .onFailure { Timber.w(it, "Couldn't save Social's settings") }
+
     private fun JSONObject.crossPostReplies(): Boolean = if (has(CROSS_POST_REPLIES)) optBoolean(CROSS_POST_REPLIES, true) else true
 
     private companion object {
         const val CROSS_POST_REPLIES = "Social.crossPostReplies"
+        const val OPEN_ROOMS_AS_SOCIAL = "Social.openRoomsAsSocial"
     }
 }

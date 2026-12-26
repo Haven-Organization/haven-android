@@ -16,4 +16,5 @@ android {
 dependencies {
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.matrix.api)
+    api(projects.features.social.api) // Haven: HomeEntryPoint.Callback.socialCallback
 }

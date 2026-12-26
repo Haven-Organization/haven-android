@@ -44,5 +44,8 @@ interface HomeEntryPoint : FeatureEntryPoint {
 
         /** Haven: an event picked from Notifications (in Social, for a profile or group room). */
         fun navigateToNotificationEvent(roomId: RoomId, eventId: EventId) = navigateToRoom(roomId, eventId, null)
+
+        /** Haven: what a profile or group's Social page opened from the room list leaves to the app (its settings, chat…). */
+        fun socialCallback(): io.element.android.features.social.api.SocialEntryPoint.Callback? = null
     }
 }

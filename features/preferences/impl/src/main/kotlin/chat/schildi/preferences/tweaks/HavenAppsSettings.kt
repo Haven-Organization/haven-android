@@ -193,6 +193,7 @@ private const val MAX_LINES = 2
 @Composable
 private fun SocialAppSettings(socialSettings: SocialSettings) {
     val crossPostReplies by socialSettings.crossPostReplies.collectAsState()
+    val openRoomsAsSocial by socialSettings.openRoomsAsSocial.collectAsState()
     val scope = rememberCoroutineScope()
     Column {
         PreferenceCategory(title = stringResource(R.string.haven_apps_social_posting)) {
@@ -201,6 +202,15 @@ private fun SocialAppSettings(socialSettings: SocialSettings) {
                 supportingText = stringResource(R.string.haven_social_cross_post_replies_description),
                 value = crossPostReplies,
                 onChange = { enabled -> scope.launch { socialSettings.setCrossPostReplies(enabled) } },
+            )
+        }
+        // Haven Desktop's Social settings, "Rooms" section
+        PreferenceCategory(title = stringResource(R.string.haven_apps_social_rooms)) {
+            SwitchListItem(
+                headline = stringResource(R.string.haven_social_open_rooms_as_social),
+                supportingText = stringResource(R.string.haven_social_open_rooms_as_social_description),
+                value = openRoomsAsSocial,
+                onChange = { enabled -> scope.launch { socialSettings.setOpenRoomsAsSocial(enabled) } },
             )
         }
     }

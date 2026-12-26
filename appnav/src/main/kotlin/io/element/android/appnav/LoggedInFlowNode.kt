@@ -426,6 +426,8 @@ class LoggedInFlowNode(
                     override fun navigateToNotificationEvent(roomId: RoomId, eventId: EventId) {
                         lifecycleScope.launch { openNotificationEvent(roomId, eventId) }
                     }
+
+                    override fun socialCallback() = this@LoggedInFlowNode.socialCallback
                 }
                 homeEntryPoint.createNode(
                     parentNode = this,
@@ -684,31 +686,7 @@ class LoggedInFlowNode(
                     buildContext = buildContext,
                     initialTarget = navTarget.initialTarget,
                     createProfile = navTarget.createProfile,
-                    callback = object : io.element.android.features.social.api.SocialEntryPoint.Callback {
-                        override fun navigateToRoomDetails(roomId: RoomId) {
-                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Details))
-                        }
-
-                        override fun navigateToRoomMembers(roomId: RoomId) {
-                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.MemberList))
-                        }
-
-                        override fun navigateToRoom(roomId: RoomId) {
-                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias()))
-                        }
-
-                        override fun navigateToRoomChat(roomId: RoomId) {
-                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Root(socialChat = true)))
-                        }
-
-                        override fun navigateToUser(userId: UserId) {
-                            backstack.push(NavTarget.UserProfile(userId))
-                        }
-
-                        override fun navigateToRoomEvent(roomId: RoomId, eventId: EventId) {
-                            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Root(eventId = eventId)))
-                        }
-                    },
+                    callback = socialCallback,
                 )
             }
             NavTarget.RoomDirectory -> {
@@ -749,6 +727,33 @@ class LoggedInFlowNode(
     internal suspend fun waitForHome() {
         waitForNavTargetAttached { navTarget ->
             navTarget is NavTarget.Home
+        }
+    }
+
+    /** Haven: what Social leaves to the app (room settings, members, timeline, chat, user pages). */
+    private val socialCallback = object : io.element.android.features.social.api.SocialEntryPoint.Callback {
+        override fun navigateToRoomDetails(roomId: RoomId) {
+            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Details))
+        }
+
+        override fun navigateToRoomMembers(roomId: RoomId) {
+            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.MemberList))
+        }
+
+        override fun navigateToRoom(roomId: RoomId) {
+            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias()))
+        }
+
+        override fun navigateToRoomChat(roomId: RoomId) {
+            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Root(socialChat = true)))
+        }
+
+        override fun navigateToUser(userId: UserId) {
+            backstack.push(NavTarget.UserProfile(userId))
+        }
+
+        override fun navigateToRoomEvent(roomId: RoomId, eventId: EventId) {
+            backstack.push(NavTarget.Room(roomId.toRoomIdOrAlias(), initialElement = RoomNavigationTarget.Root(eventId = eventId)))
         }
     }
 

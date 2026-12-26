@@ -179,4 +179,12 @@ interface SocialSettings {
     val crossPostReplies: StateFlow<Boolean>
 
     suspend fun setCrossPostReplies(enabled: Boolean): Result<Unit>
+
+    /**
+     * Haven Desktop's "Show profiles and groups as Social pages in the room list" (`Social.openRoomsAsSocial`), off by
+     * default: a joined profile or group opened from the room list shows its Social page instead of its timeline.
+     */
+    val openRoomsAsSocial: StateFlow<Boolean>
+
+    suspend fun setOpenRoomsAsSocial(enabled: Boolean): Result<Unit>
 }

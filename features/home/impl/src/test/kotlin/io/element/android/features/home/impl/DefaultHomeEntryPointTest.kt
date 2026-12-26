@@ -44,6 +44,9 @@ class DefaultHomeEntryPointTest : RobolectricTest() {
                 leaveRoomRenderer = { _, _, _ -> lambdaError() },
                 sessionCoroutineScope = backgroundScope,
                 havenAppsService = mockk(),
+                socialEntryPoint = mockk(),
+                socialSettings = mockk(),
+                socialRoomIndex = mockk(),
             )
         }
         val callback = object : HomeEntryPoint.Callback {
