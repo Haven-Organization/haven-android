@@ -145,6 +145,12 @@ data class FeedPost(
     val authorAvatarId: String get() = perMessageProfile?.takeIf { it.avatarUrl != null || it.avatarRemoved }?.id ?: sender.value
 
     val isThreadReply get() = post.threadRootId != null
+
+    /**
+     * Haven: a top-level post copying a reply made elsewhere to the replier's profile, listed with the replies rather
+     * than the posts on a page's tabs, like Haven web.
+     */
+    val isCrossPostedReply get() = !isThreadReply && post.isWireCrossPostedReply
 }
 
 /**

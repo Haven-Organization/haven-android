@@ -90,6 +90,11 @@ data class SocialPost(
     val isEdited: Boolean,
     /** Haven: marked as sent to the room's chat ([SocialChat.CHAT_KEY], on the original content). */
     val chatMarked: Boolean = false,
+    /**
+     * Haven: a cross-posted reply (MSC4501 `relates_to` with a reply `rel_type`) by its original content, as an edit
+     * doesn't repeat the relation; like Haven web's isReplyCrossPost.
+     */
+    val isWireCrossPostedReply: Boolean = false,
 ) {
     val isRepost get() = relation?.relType == PostRelation.RelType.Repost
     val isQuotePost get() = isRepost && !isPlainRepost
@@ -97,6 +102,10 @@ data class SocialPost(
 }
 
 object SocialPostParser {
+    /** Haven: whether an event's [content] (its original one) is a cross-posted reply, see [SocialPost.isWireCrossPostedReply]. */
+    fun isCrossPostedReply(content: JSONObject?): Boolean =
+        content?.optJSONObject(Msc4501.RELATES_TO)?.optString("rel_type") == Msc4501.REL_TYPE_REPLY
+
     /**
      * @param originalJson the full original event JSON.
      * @param latestEditJson the full JSON of the latest `m.replace` edit, if any; its `m.new_content` is used.
@@ -155,6 +164,7 @@ object SocialPostParser {
             isEdited = editedContent != null,
             // The latest edit's: an edit can move a message between the chat and the posts (like Haven Desktop)
             chatMarked = SocialChat.isChatMarked(content),
+            isWireCrossPostedReply = isCrossPostedReply(originalContent),
         )
     }
 

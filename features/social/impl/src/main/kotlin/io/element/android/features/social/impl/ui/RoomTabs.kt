@@ -66,15 +66,16 @@ data class RoomMediaItem(val post: FeedPost, val media: PostMedia)
 /** Which of a page's [posts] (newest first) [tab] lists, as Haven Desktop's room tabs do (see [RoomTabs]). */
 object RoomTabs {
     /**
-     * [RoomTab.Posts]: the top-level posts, by anyone (reposts and quote posts included). [RoomTab.Replies]: those and the
-     * replies in their threads, on a profile only its [owner]'s (no one's while not known), in a group everyone's.
+     * [RoomTab.Posts]: the top-level posts, by anyone (reposts and quote posts included), but not cross-posted replies.
+     * [RoomTab.Replies]: those and the replies, in their threads or cross-posted, on a profile only its [owner]'s (no
+     * one's while not known), in a group everyone's.
      * Without [showReposts], plain reposts are left out (quote posts stay). [RoomTab.Media] lists nothing here, see
      * [mediaOf].
      */
     fun postsOf(tab: RoomTab, posts: List<FeedPost>, isProfile: Boolean, owner: UserId?, showReposts: Boolean): List<FeedPost> {
         val listed = when (tab) {
-            RoomTab.Posts -> posts.filter { !it.isThreadReply }
-            RoomTab.Replies -> posts.filter { !it.isThreadReply || isRepliesAuthor(it, isProfile, owner) }
+            RoomTab.Posts -> posts.filter { !it.isReply }
+            RoomTab.Replies -> posts.filter { !it.isReply || isRepliesAuthor(it, isProfile, owner) }
             RoomTab.Media -> return emptyList()
         }
         return if (showReposts) listed else listed.filter { !it.post.isPlainRepost }
@@ -92,6 +93,9 @@ object RoomTabs {
                 val media = post.post.content.media ?: return@mapNotNull null
                 media.takeIf { it.kind == PostMedia.Kind.Image || it.kind == PostMedia.Kind.Video }?.let { RoomMediaItem(post, it) }
             }
+
+    /** A reply in a thread, or a cross-posted one: on [RoomTab.Replies] only. */
+    val FeedPost.isReply get() = isThreadReply || isCrossPostedReply
 
     private fun isRepliesAuthor(post: FeedPost, isProfile: Boolean, owner: UserId?): Boolean = !isProfile || post.sender == owner
 }

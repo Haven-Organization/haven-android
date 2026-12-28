@@ -237,14 +237,15 @@ fun SocialRoomContent(
     }
 
     // Haven: like Haven Desktop's tabs, what's unread: a dot on Posts when a post by someone else is, on Replies when one
-    // of its replies is too (or Posts has one); reading Posts leaves the replies unread.
+    // of its replies (cross-posted ones included) is too (or Posts has one); reading Posts leaves the replies unread.
     val readMarks by produceState<io.element.android.features.social.impl.data.SocialReadMarks?>(null, roomId, isJoined) {
         if (isJoined) deps.readState.marks(roomId).collect { value = it }
     }
     val topLevelPosts = remember(allPosts, isProfile, ownerUserId) { RoomTabs.postsOf(RoomTab.Posts, allPosts, isProfile, ownerUserId, true) }
     val withReplies = remember(allPosts, isProfile, ownerUserId) { RoomTabs.postsOf(RoomTab.Replies, allPosts, isProfile, ownerUserId, true) }
     val postsUnread = readMarks?.let { marks -> topLevelPosts.any(marks::isUnread) } == true
-    val repliesUnread = readMarks?.let { marks -> withReplies.any { it.isThreadReply && marks.isUnread(it) } } == true
+    // Cross-posted replies count here too, not on Posts
+    val repliesUnread = readMarks?.let { marks -> withReplies.any { with(RoomTabs) { it.isReply } && marks.isUnread(it) } } == true
     val unreadTabs = buildSet {
         if (postsUnread) add(RoomTab.Posts)
         if (postsUnread || repliesUnread) add(RoomTab.Replies)

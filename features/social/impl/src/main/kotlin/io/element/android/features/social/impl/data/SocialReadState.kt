@@ -15,7 +15,9 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
 import io.element.android.libraries.matrix.api.timeline.ReceiptType
+import io.element.android.features.social.impl.msc.SocialPostParser
 import io.element.android.libraries.matrix.api.timeline.item.EventThreadInfo
+import io.element.android.libraries.matrix.api.timeline.item.event.EventTimelineItem
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import org.json.JSONObject
 import timber.log.Timber
 
 /**
@@ -85,13 +88,13 @@ class SocialReadState(
     /**
      * Marks [roomId]'s own timeline read, leaving its replies unread, like Haven Desktop's Posts and Media tabs: a read
      * receipt (public or private, as set) on its latest event outside threads, in the room's own thread, and the read
-     * marker there.
+     * marker there. Haven: not on a cross-posted reply (a Replies tab one), so newer ones stay unread, like Haven web.
      */
     suspend fun markPostsRead(roomId: RoomId) {
         val timeline = timelineStore.timeline(roomId) ?: return
         val latest = timeline.timelineItems.first().asReversed().firstNotNullOfOrNull { item ->
             (item as? MatrixTimelineItem.Event)?.event?.takeIf {
-                it.eventId != null && it.threadInfo() !is EventThreadInfo.ThreadResponse
+                it.eventId != null && it.threadInfo() !is EventThreadInfo.ThreadResponse && !it.isCrossPostedReply()
             }
         } ?: return
         val eventId = latest.eventId?.value ?: return
@@ -116,6 +119,11 @@ class SocialReadState(
             room.setUnreadFlag(isUnread = false)
             room.markAsRead(type).onFailure { Timber.w(it, "Couldn't mark %s read", roomId) }
         }
+    }
+
+    private fun EventTimelineItem.isCrossPostedReply(): Boolean {
+        val json = runCatching { timelineItemDebugInfoProvider().originalJson }.getOrNull() ?: return false
+        return SocialPostParser.isCrossPostedReply(runCatching { JSONObject(json).optJSONObject("content") }.getOrNull())
     }
 
     private suspend fun isRoomRead(roomId: RoomId): Boolean {
