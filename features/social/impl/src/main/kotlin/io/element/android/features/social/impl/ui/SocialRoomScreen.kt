@@ -158,9 +158,11 @@ fun SocialRoomContent(
     page: SocialPageState = rememberSocialPageState(),
 ) {
     val scope = rememberCoroutineScope()
-    val roomInfo by produceState<io.element.android.libraries.matrix.api.room.RoomInfo?>(null, roomId) {
+    // Haven: these start from what the page showed before another screen was opened over it (see SocialKept)
+    val roomInfo by produceState(keptOr<io.element.android.libraries.matrix.api.room.RoomInfo?>("roomInfo:$roomId", null), roomId) {
         deps.matrixClient.getRoomInfoFlow(roomId).collect { value = it.orElse(null) }
     }
+    Keep("roomInfo:$roomId", roomInfo)
     val membership = roomInfo?.currentUserMembership
     val isJoined = membership == CurrentUserMembership.JOINED
     val preview by produceState<io.element.android.libraries.matrix.api.room.preview.RoomPreviewInfo?>(null, roomId, isJoined) {
@@ -179,8 +181,10 @@ fun SocialRoomContent(
             value = deps.httpApi.roomSummary(roomId.value, via).getOrNull()?.let(::RoomSummaryHeader)
         }
     }
-    val kind by produceState<SocialRoomKind?>(null, roomId, isJoined) { value = deps.repository.roomKind(roomId) }
-    val owner by produceState<String?>(null, roomId, isJoined) { value = deps.repository.profileOwner(roomId) }
+    val kind by produceState(keptOr<SocialRoomKind?>("kind:$roomId", null), roomId, isJoined) { value = deps.repository.roomKind(roomId) }
+    val owner by produceState(keptOr<String?>("owner:$roomId", null), roomId, isJoined) { value = deps.repository.profileOwner(roomId) }
+    Keep("kind:$roomId", kind)
+    Keep("owner:$roomId", owner)
     val banners = LocalSocialBanners.current
     val banner by produceState(banners?.cachedRoomBanner(roomId), roomId, isJoined) { value = banners?.roomBanner(roomId) }
     val ownProfile by deps.repository.ownProfile.collectAsState()
@@ -191,12 +195,13 @@ fun SocialRoomContent(
     var peekToken by remember(roomId) { mutableStateOf<String?>(null) }
     var peekExhausted by remember(roomId) { mutableStateOf(false) }
     val canPeek = !isJoined && preview?.isHistoryWorldReadable == true
-    val joinedPosts by produceState(emptyList<FeedPost>(), roomId, isJoined) {
+    val joinedPosts by produceState(keptOr("posts:$roomId", emptyList<FeedPost>()), roomId, isJoined) {
         if (isJoined) {
             // Haven: replies too, for the Replies and Media tabs (see RoomTabs)
             deps.timelineStore.posts(roomId).collect { list -> value = list }
         }
     }
+    Keep("posts:$roomId", joinedPosts)
     val allPosts = if (isJoined) joinedPosts else peekedPosts
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

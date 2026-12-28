@@ -100,8 +100,9 @@ class SocialPageState(val listState: LazyListState) {
 }
 
 @Composable
-fun rememberSocialPageState(): SocialPageState {
-    val listState = rememberLazyListState()
+fun rememberSocialPageState(key: String = "page"): SocialPageState {
+    // Haven: kept while other screens are open over it (see SocialKept)
+    val listState = rememberKeptListState(key)
     return remember(listState) { SocialPageState(listState) }
 }
 

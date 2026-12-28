@@ -436,14 +436,32 @@ class SocialFlowNode(
     }
 
     override fun resolve(navTarget: NavTarget, buildContext: BuildContext): Node = when (navTarget) {
-        NavTarget.Home -> node(buildContext) { modifier ->
-            SocialHomeScreen(deps = deps, navigator = navigator, onBack = ::navigateUp, modifier = modifier)
+        NavTarget.Home -> run {
+            // Haven: kept while other screens are open over it, so Back returns to the same spot
+            val kept = io.element.android.features.social.impl.ui.SocialKept()
+            node(buildContext) { modifier ->
+                androidx.compose.runtime.CompositionLocalProvider(io.element.android.features.social.impl.ui.LocalSocialKept provides kept) {
+                    SocialHomeScreen(deps = deps, navigator = navigator, onBack = ::navigateUp, modifier = modifier)
+                }
+            }
         }
-        is NavTarget.RoomPage -> node(buildContext) { modifier ->
-            SocialRoomScreen(deps = deps, navigator = navigator, roomId = navTarget.roomId, via = navTarget.via, modifier = modifier)
+        is NavTarget.RoomPage -> run {
+            // Haven: kept while other screens are open over it, so Back returns to the same spot
+            val kept = io.element.android.features.social.impl.ui.SocialKept()
+            node(buildContext) { modifier ->
+                androidx.compose.runtime.CompositionLocalProvider(io.element.android.features.social.impl.ui.LocalSocialKept provides kept) {
+                    SocialRoomScreen(deps = deps, navigator = navigator, roomId = navTarget.roomId, via = navTarget.via, modifier = modifier)
+                }
+            }
         }
-        is NavTarget.Thread -> node(buildContext) { modifier ->
-            SocialThreadScreen(deps = deps, navigator = navigator, roomId = navTarget.roomId, eventId = navTarget.eventId, via = navTarget.via, modifier = modifier)
+        is NavTarget.Thread -> run {
+            // Haven: kept while other screens are open over it, so Back returns to the same spot
+            val kept = io.element.android.features.social.impl.ui.SocialKept()
+            node(buildContext) { modifier ->
+                androidx.compose.runtime.CompositionLocalProvider(io.element.android.features.social.impl.ui.LocalSocialKept provides kept) {
+                    SocialThreadScreen(deps = deps, navigator = navigator, roomId = navTarget.roomId, eventId = navTarget.eventId, via = navTarget.via, modifier = modifier)
+                }
+            }
         }
         is NavTarget.Media -> {
             val room = deps.timelineStore.cachedJoinedRoom(navTarget.roomId)
@@ -489,8 +507,14 @@ class SocialFlowNode(
             preferredRoomId = navTarget.roomId,
             onDone = { backstack.pop() },
         )
-        is NavTarget.User -> node(buildContext) { modifier ->
-            SocialUserScreen(deps = deps, navigator = navigator, userId = navTarget.userId, modifier = modifier)
+        is NavTarget.User -> run {
+            // Haven: kept while other screens are open over it, so Back returns to the same spot
+            val kept = io.element.android.features.social.impl.ui.SocialKept()
+            node(buildContext) { modifier ->
+                androidx.compose.runtime.CompositionLocalProvider(io.element.android.features.social.impl.ui.LocalSocialKept provides kept) {
+                    SocialUserScreen(deps = deps, navigator = navigator, userId = navTarget.userId, modifier = modifier)
+                }
+            }
         }
         is NavTarget.Compose -> composerNode(navTarget, buildContext)
         NavTarget.Notifications -> node(buildContext) { modifier ->

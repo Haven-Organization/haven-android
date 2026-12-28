@@ -127,6 +127,9 @@ class MessagesNode(
     private val inputs = inputs<Inputs>()
     private val callback: Callback = callback()
 
+    // Haven: see LocalHavenTimelineListState
+    private val havenTimelineListState = androidx.compose.foundation.lazy.LazyListState()
+
     private val timelinePresenter = timelinePresenterFactory.create(timelineController = timelineController, this)
     private val presenter = presenterFactory.create(
         navigator = this,
@@ -372,68 +375,73 @@ class MessagesNode(
                     Lifecycle.Event.ON_ANY -> Unit
                 }
             }
-            MessagesView(
-                state = state,
-                onBackClick = { state.eventSink(MessagesEvent.MarkAsFullyReadAndExit(timelineController.scReadState)) },
-                onRoomDetailsClick = callback::navigateToRoomDetails,
-                onEventContentClick = { isLive, event ->
-                    if (isLive) {
-                        callback.handleEventClick(timelineController.mainTimelineMode(), event, canUseOverlay)
-                    } else {
-                        val detachedTimelineMode = timelineController.detachedTimelineMode()
-                        if (detachedTimelineMode != null) {
-                            callback.handleEventClick(detachedTimelineMode, event, canUseOverlay)
+            // Haven: the timeline keeps its place while another screen is open over it
+            androidx.compose.runtime.CompositionLocalProvider(
+                io.element.android.features.messages.impl.timeline.LocalHavenTimelineListState provides havenTimelineListState,
+            ) {
+                MessagesView(
+                    state = state,
+                    onBackClick = { state.eventSink(MessagesEvent.MarkAsFullyReadAndExit(timelineController.scReadState)) },
+                    onRoomDetailsClick = callback::navigateToRoomDetails,
+                    onEventContentClick = { isLive, event ->
+                        if (isLive) {
+                            callback.handleEventClick(timelineController.mainTimelineMode(), event, canUseOverlay)
+                        } else {
+                            val detachedTimelineMode = timelineController.detachedTimelineMode()
+                            if (detachedTimelineMode != null) {
+                                callback.handleEventClick(detachedTimelineMode, event, canUseOverlay)
+                            } else {
+                                false
+                            }
+                        }
+                    },
+                    onGalleryEventItemClick = { isLive, event, index ->
+                        if (isLive || timelineController.detachedTimelineMode() != null) {
+                            callback.handleGalleryItemClick(event, index, canUseOverlay)
                         } else {
                             false
                         }
-                    }
-                },
-                onGalleryEventItemClick = { isLive, event, index ->
-                    if (isLive || timelineController.detachedTimelineMode() != null) {
-                        callback.handleGalleryItemClick(event, index, canUseOverlay)
-                    } else {
-                        false
-                    }
-                },
-                onUserDataClick = callback::navigateToRoomMemberDetails,
-                onLinkClick = { url, customTab ->
-                    onLinkClick(
-                        activity = activity,
-                        darkTheme = isDark,
-                        url = url,
-                        eventSink = state.timelineState.eventSink,
-                        customTab = customTab,
-                    )
-                },
-                onSendLocationClick = callback::navigateToSendLocation,
-                onCreatePollClick = callback::navigateToCreatePoll,
-                onJoinCallClick = { isAudioCall ->
-                    callback.navigateToRoomCall(room.roomId, isAudioCall)
-                },
-                onViewAllPinnedMessagesClick = callback::navigateToPinnedMessagesList,
-                modifier = modifier,
-                knockRequestsBannerView = {
-                    knockRequestsBannerRenderer.View(
-                        modifier = Modifier,
-                        onViewRequestsClick = callback::navigateToKnockRequestsList,
-                    )
-                },
-                customReactionBottomSheet = {
-                    CustomReactionBottomSheet(
-                        state = state.customReactionState,
-                        onSelectEmoji = { uniqueId, emoji ->
-                            state.eventSink(MessagesEvent.ToggleReaction(emoji.unicode, uniqueId))
-                        },
-                        onSelectCustomEmoji = { uniqueId, emoji -> // SC
-                            state.eventSink(MessagesEvent.ToggleReaction(emoji, uniqueId))
-                        },
-                        emojiPickerRenderer = emojiPickerRenderer,
-                        roomId = room.roomId,
-                    )
-                },
-                composerEmojiPicker = composerEmojiPickerContent(state.composerState, emojiPickerRenderer),
-                onThreadsListClick = callback::navigateToThreadsList,
-            )
+                    },
+                    onUserDataClick = callback::navigateToRoomMemberDetails,
+                    onLinkClick = { url, customTab ->
+                        onLinkClick(
+                            activity = activity,
+                            darkTheme = isDark,
+                            url = url,
+                            eventSink = state.timelineState.eventSink,
+                            customTab = customTab,
+                        )
+                    },
+                    onSendLocationClick = callback::navigateToSendLocation,
+                    onCreatePollClick = callback::navigateToCreatePoll,
+                    onJoinCallClick = { isAudioCall ->
+                        callback.navigateToRoomCall(room.roomId, isAudioCall)
+                    },
+                    onViewAllPinnedMessagesClick = callback::navigateToPinnedMessagesList,
+                    modifier = modifier,
+                    knockRequestsBannerView = {
+                        knockRequestsBannerRenderer.View(
+                            modifier = Modifier,
+                            onViewRequestsClick = callback::navigateToKnockRequestsList,
+                        )
+                    },
+                    customReactionBottomSheet = {
+                        CustomReactionBottomSheet(
+                            state = state.customReactionState,
+                            onSelectEmoji = { uniqueId, emoji ->
+                                state.eventSink(MessagesEvent.ToggleReaction(emoji.unicode, uniqueId))
+                            },
+                            onSelectCustomEmoji = { uniqueId, emoji -> // SC
+                                state.eventSink(MessagesEvent.ToggleReaction(emoji, uniqueId))
+                            },
+                            emojiPickerRenderer = emojiPickerRenderer,
+                            roomId = room.roomId,
+                        )
+                    },
+                    composerEmojiPicker = composerEmojiPickerContent(state.composerState, emojiPickerRenderer),
+                    onThreadsListClick = callback::navigateToThreadsList,
+                )
+            }
             roomMemberModerationRenderer.Render(
                 state = state.roomMemberModerationState,
                 onSelectAction = { action, target ->

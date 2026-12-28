@@ -77,11 +77,11 @@ fun SocialHomeScreen(
     val ownProfile by deps.repository.ownProfile.collectAsState()
     LaunchedEffect(Unit) { deps.repository.refreshSocialRooms() }
     // Hoisted so tapping the top bar, or Feed while already on it, can scroll the feed back to the top
-    val feedListState = rememberLazyListState()
+    val feedListState = rememberKeptListState("feed")
     val scope = rememberCoroutineScope()
     val scrollFeedToTop = { scope.launch { feedListState.animateScrollToItem(0) }; Unit }
     // Haven: your profile's page, whose bar shows its name and banner once they've scrolled under it
-    val profilePage = rememberSocialPageState()
+    val profilePage = rememberSocialPageState("profile")
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -175,9 +175,19 @@ private fun FeedPane(deps: SocialDeps, callbacks: PostCallbacks, listState: Lazy
             .associate { it.roomId to it.info.name }
     }
     val hasScanned by deps.repository.hasScannedRooms.collectAsState()
-    val snapshot by produceState<io.element.android.features.social.impl.data.FeedSnapshot?>(null, roomIds, hasScanned) {
-        deps.timelineStore.feed(roomIds, roomsComplete = hasScanned).collect { value = it }
+    // Haven: starting from what it showed before another screen was opened over it (see SocialKept)
+    val keptSnapshot = keptOr<io.element.android.features.social.impl.data.FeedSnapshot?>("feed", null)
+    val snapshot by produceState(keptSnapshot, roomIds, hasScanned) {
+        // Coming back, the feed builds up again room by room: not shown until it has caught up with what was showing,
+        // as a shorter feed meanwhile would lose the spot
+        var catchingUp = keptSnapshot != null
+        deps.timelineStore.feed(roomIds, roomsComplete = hasScanned).collect {
+            if (catchingUp && keptSnapshot != null && it.loadedRooms < keptSnapshot.loadedRooms && it.isLoading) return@collect
+            catchingUp = false
+            value = it
+        }
     }
+    Keep("feed", snapshot)
     val posts = remember(snapshot, filter) {
         // Thread replies are included, like Haven Desktop's feed.
         snapshot?.posts.orEmpty().filter { it.sender.value !in filter.excludedUserIds }

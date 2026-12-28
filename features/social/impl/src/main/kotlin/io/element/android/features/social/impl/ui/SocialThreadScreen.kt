@@ -72,7 +72,9 @@ fun SocialThreadScreen(
     }
     // Opened from a feed or list: that post is already known, so it shows at once while its thread loads.
     val known = remember(roomId, eventId) { deps.timelineStore.openedPost(roomId, eventId) }
-    val initial = if (known != null) ThreadState.Loaded(listOf(known)) else ThreadState.Loading
+    // Haven: or what it showed before another screen was opened over it (see SocialKept)
+    val initial = keptOr<ThreadState?>("thread:$roomId:$eventId", null)
+        ?: if (known != null) ThreadState.Loaded(listOf(known)) else ThreadState.Loading
     val state by produceState(initial, roomId, eventId) {
         val room = deps.timelineStore.joinedRoom(roomId) ?: run {
             // Not following this room: peek, like Haven Desktop (works for world-readable profiles and groups).
@@ -136,6 +138,7 @@ fun SocialThreadScreen(
             value = ThreadState.Loaded(posts.sortedBy { it.timestamp })
         }
     }
+    Keep("thread:$roomId:$eventId", state)
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -158,7 +161,7 @@ fun SocialThreadScreen(
                     EmptyStateInline(stringResource(R.string.social_post_unavailable))
                 } else {
                     val ordered = remember(s.posts) { threadOrder(s.posts) }
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize(), state = rememberKeptListState("thread")) {
                         itemsIndexed(ordered, key = { _, it -> it.post.listKey }) { index, item ->
                             val post = item.post
                             val isFocused = post.eventId?.value == eventId

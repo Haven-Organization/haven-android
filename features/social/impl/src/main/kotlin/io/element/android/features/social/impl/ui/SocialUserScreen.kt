@@ -66,14 +66,16 @@ fun SocialUserScreen(
 ) {
     val interactions = rememberPostInteractionState()
     val callbacks = rememberPostCallbacks(deps, navigator, interactions)
-    val state by produceState<UserProfileState>(UserProfileState.Loading, userId) {
+    // Haven: starting from what it showed before another screen was opened over it (see SocialKept)
+    val state by produceState(keptOr<UserProfileState>("user:$userId", UserProfileState.Loading), userId) {
         val user = deps.matrixClient.getProfile(userId).getOrNull() ?: MatrixUser(userId)
         value = deps.repository.getProfileRoomLink(userId.value).fold(
             onSuccess = { link -> link?.let { UserProfileState.Linked(it) } ?: UserProfileState.NoProfile(user) },
             onFailure = { UserProfileState.Error(user) },
         )
     }
-    val page = rememberSocialPageState()
+    Keep("user:$userId", state)
+    val page = rememberSocialPageState("user")
     Scaffold(
         modifier = modifier,
         topBar = {
