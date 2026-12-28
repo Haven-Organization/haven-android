@@ -427,7 +427,7 @@ fun SocialRoomContent(
                             ExternalHandleBadge(handle, Modifier.padding(top = 2.dp))
                         }
                         topic?.takeIf { it.isNotBlank() }?.let {
-                            CollapsibleSocialTopicText(topic = it, deps = deps)
+                            CollapsibleSocialTopicText(topic = rememberHtmlTopic(roomId.value, it, deps) ?: it, deps = deps)
                         }
                         Text(
                             text = if (isProfile) {

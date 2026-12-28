@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clipToBounds
@@ -38,6 +39,7 @@ import io.element.android.libraries.matrix.api.timeline.item.event.MessageFormat
 import io.element.android.libraries.matrix.ui.messages.toHtmlDocument
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.json.JSONObject
 
 /*
  * Haven: bridged profiles and groups carry the remote account's bio as their topic, and on the fediverse that's HTML
@@ -54,6 +56,30 @@ internal fun looksLikeHtml(text: String): Boolean = HTML_TAG.containsMatchIn(tex
 private fun Document.applyMastodonLinkClasses(): Document = apply {
     select("span.invisible").remove()
     select("span.ellipsis").append("…")
+}
+
+/**
+ * The topic's HTML from its `m.topic` (Matrix 1.15), which bridges use for bios with custom emoji, while [topic] (the
+ * plain `topic`) is still the current one. Null when there's none, or until it's fetched.
+ */
+@Composable
+internal fun rememberHtmlTopic(roomId: String, topic: String, deps: SocialDeps): String? {
+    val html by produceState<String?>(null, roomId, topic) {
+        value = deps.httpApi.getStateEventContent(roomId, "m.room.topic", "").getOrNull()
+            ?.takeIf { it.optString("topic") == topic }
+            ?.let(::htmlTopic)
+    }
+    return html
+}
+
+/** The `text/html` body of an `m.room.topic` content's `m.topic`, if it has one. */
+internal fun htmlTopic(content: JSONObject): String? {
+    val texts = content.optJSONObject("m.topic")?.optJSONArray("m.text") ?: return null
+    return (0 until texts.length())
+        .mapNotNull { texts.optJSONObject(it) }
+        .firstOrNull { it.optString("mimetype") == "text/html" }
+        ?.optString("body")
+        ?.takeIf { it.isNotBlank() }
 }
 
 /** The topic as one line of plain text, for lists. */
