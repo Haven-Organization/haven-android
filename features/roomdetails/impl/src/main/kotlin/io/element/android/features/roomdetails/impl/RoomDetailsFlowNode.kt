@@ -265,6 +265,10 @@ class RoomDetailsFlowNode(
                     override fun navigateToSelectNewOwnersWhenLeaving() {
                         backstack.push(NavTarget.SelectNewOwnersWhenLeaving)
                     }
+
+                    override fun navigateToRoomTimeline() {
+                        this@RoomDetailsFlowNode.callback.navigateToRoomTimeline()
+                    }
                 }
                 createNode<RoomDetailsNode>(buildContext, listOf(roomDetailsCallback))
             }

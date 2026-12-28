@@ -138,6 +138,8 @@ fun RoomDetailsView(
     onProfileClick: (UserId) -> Unit,
     onReportRoomClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Haven: for a profile or group that opens as its Social page, opens its plain room timeline
+    onSeeRoomTimelineClick: (() -> Unit)? = null,
     leaveRoomView: @Composable () -> Unit,
 ) {
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
@@ -377,6 +379,15 @@ fun RoomDetailsView(
                 onReportRoomClick = onReportRoomClick,
                 onLeaveRoomClick = { state.eventSink(RoomDetailsEvent.LeaveRoom(needsConfirmation = true)) }
             )
+            if (onSeeRoomTimelineClick != null) {
+                PreferenceCategory {
+                    ListItem(
+                        content = { Text(stringResource(R.string.haven_room_details_see_room_timeline)) },
+                        leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.VisibilityOn())),
+                        onClick = onSeeRoomTimelineClick,
+                    )
+                }
+            }
             if (state.showDebugInfo) {
                 DebugInfoSection(
                     roomId = state.roomId,

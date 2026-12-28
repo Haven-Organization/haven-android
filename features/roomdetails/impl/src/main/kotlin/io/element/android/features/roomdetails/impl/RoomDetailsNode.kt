@@ -12,6 +12,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
@@ -48,6 +49,9 @@ class RoomDetailsNode(
     private val analyticsService: AnalyticsService,
     private val leaveRoomRenderer: LeaveRoomRenderer,
     private val shareableLinkBuilder: ShareableLinkBuilder,
+    // Haven: "See room timeline" on a profile or group that opens as its Social page
+    private val socialSettings: io.element.android.features.social.api.SocialSettings,
+    private val socialRoomIndex: io.element.android.features.social.api.SocialRoomIndex,
 ) : Node(buildContext, plugins = plugins), RoomDetailsNavigator {
     interface Callback : Plugin {
         fun navigateBack()
@@ -68,6 +72,7 @@ class RoomDetailsNode(
         fun navigateToRoomCall(callIntent: CallIntent)
         fun navigateToReportRoom()
         fun navigateToSelectNewOwnersWhenLeaving()
+        fun navigateToRoomTimeline() {} // Haven
     }
 
     private val presenter = presenterFactory.create(this)
@@ -106,6 +111,8 @@ class RoomDetailsNode(
     override fun View(modifier: Modifier) {
         val context = LocalContext.current
         val state by stateFlow.collectAsState()
+        val opensAsSocial by socialSettings.openRoomsAsSocial.collectAsState()
+        val isSocialRoom by produceState(false, room.roomId) { value = socialRoomIndex.isJoinedSocialRoom(room.roomId) }
 
         fun onShareRoom() {
             lifecycleScope.onShareRoom(context)
@@ -143,6 +150,7 @@ class RoomDetailsNode(
             onSecurityAndPrivacyClick = callback::navigateToSecurityAndPrivacy,
             onProfileClick = callback::navigateToRoomMemberDetails,
             onReportRoomClick = callback::navigateToReportRoom,
+            onSeeRoomTimelineClick = if (opensAsSocial && isSocialRoom) callback::navigateToRoomTimeline else null, // Haven
             leaveRoomView = {
                 leaveRoomRenderer.Render(
                     state = state.leaveRoomState,

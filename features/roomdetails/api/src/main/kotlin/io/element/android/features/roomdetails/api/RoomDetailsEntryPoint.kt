@@ -44,6 +44,9 @@ interface RoomDetailsEntryPoint : FeatureEntryPoint {
         fun navigateToRoom(roomId: RoomId, serverNames: List<String>, clearBackStack: Boolean = false)
         fun handlePermalinkClick(data: PermalinkData, pushToBackstack: Boolean)
         fun startForwardEventFlow(eventId: EventId)
+
+        /** Haven: "See room timeline", for a profile or group that opens as its Social page. */
+        fun navigateToRoomTimeline() {}
     }
 
     fun createNode(

@@ -170,6 +170,16 @@ class JoinedRoomLoadedFlowNode(
             override fun startForwardEventFlow(eventId: EventId) {
                 backstack.push(NavTarget.ForwardEvent(eventId))
             }
+
+            // Haven: back to the timeline when the room info was opened from it, else the timeline on top of the room info
+            override fun navigateToRoomTimeline() {
+                val below = backstack.elements.value.lastOrNull { it.targetState == com.bumble.appyx.navmodel.backstack.BackStack.State.STASHED }
+                if (below?.key?.navTarget is NavTarget.Messages) {
+                    backstack.pop()
+                } else {
+                    backstack.push(NavTarget.Messages())
+                }
+            }
         }
         return roomDetailsEntryPoint.createNode(
             parentNode = this,

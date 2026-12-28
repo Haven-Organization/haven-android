@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Haven: on a profile or group that opens as its Social page, like Haven Desktop's room list option -->
+    <string name="haven_room_details_see_room_timeline">See room timeline</string>
+</resources>
