@@ -36,6 +36,8 @@ class DefaultSocialRoomIndex(
         // The list is only built when Social has been opened: look the rooms up for the room list too
         .onStart { sessionScope.launch { repository.refreshSocialRooms() } }
 
+    override val hasScannedRooms: Flow<Boolean> = repository.hasScannedRooms
+
     override suspend fun isJoinedSocialRoom(roomId: RoomId): Boolean {
         if (!appsService.appPreferences.value.isShown(HavenApp.Social.id)) return false
         if (matrixClient.getRoomInfo(roomId).getOrNull()?.currentUserMembership != CurrentUserMembership.JOINED) return false

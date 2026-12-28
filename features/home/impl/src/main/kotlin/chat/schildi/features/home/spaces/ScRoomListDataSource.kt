@@ -110,7 +110,17 @@ class ScRoomListDataSource(
                     // Show all rooms while space list is not loaded yet, without clearing the space hierarchy
                     val spaceList = allSpacesValue?.takeIf { it.isNotEmpty() || pseudoSpaces.hasSpaceIndependentPseudoSpace() } ?: return@combine Pair(null, true)
                     // Resolve actual space from space hierarchy
-                    val space = spaceList.resolveSelection(spaceSelectionValue) ?: return@combine Pair(null, false)
+                    val space = spaceList.resolveSelection(spaceSelectionValue)
+                    if (space == null) {
+                        // Haven: the Social space is gone (the user's in no Social room any more): to the first space,
+                        // like Haven Desktop
+                        if (spaceSelectionValue == listOf(SpaceListDataSource.SocialPseudoSpaceItem.SELECTION_ID) &&
+                            spaceListDataSource.socialSpaceHidden.value
+                        ) {
+                            updateSpaceSelection(listOfNotNull(spaceList.firstOrNull()?.selectionId).toImmutableList())
+                        }
+                        return@combine Pair(null, false)
+                    }
                     return@combine Pair(space, true)
                 }
                     .onEach { (space, spaceFound) ->

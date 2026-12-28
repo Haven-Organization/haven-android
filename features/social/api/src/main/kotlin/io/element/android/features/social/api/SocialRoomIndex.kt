@@ -14,6 +14,9 @@ interface SocialRoomIndex {
     /** The joined profile and group rooms, looked up (again) when collected. */
     val socialRoomIds: Flow<Set<RoomId>>
 
+    /** Haven: whether [socialRoomIds] has been looked up at least once (before then it may be empty for now). */
+    val hasScannedRooms: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(true)
+
     /** Whether [roomId] is a profile or group room the user has joined; Social itself turned off counts as no. */
     suspend fun isJoinedSocialRoom(roomId: RoomId): Boolean
 }

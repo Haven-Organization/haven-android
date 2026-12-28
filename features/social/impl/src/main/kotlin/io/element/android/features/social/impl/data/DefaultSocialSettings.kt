@@ -34,7 +34,7 @@ class DefaultSocialSettings(
 ) : SocialSettings {
     private val _crossPostReplies = MutableStateFlow(true)
     override val crossPostReplies: StateFlow<Boolean> = _crossPostReplies.asStateFlow()
-    private val _openRoomsAsSocial = MutableStateFlow(false)
+    private val _openRoomsAsSocial = MutableStateFlow(true)
     override val openRoomsAsSocial: StateFlow<Boolean> = _openRoomsAsSocial.asStateFlow()
 
     init {
@@ -44,7 +44,7 @@ class DefaultSocialSettings(
                 accountData.read(HavenAccountData.ELEMENT_WEB_SETTINGS)
                     .onSuccess { settings ->
                         _crossPostReplies.value = settings?.crossPostReplies() ?: true
-                        _openRoomsAsSocial.value = settings?.optBoolean(OPEN_ROOMS_AS_SOCIAL, false) ?: false
+                        _openRoomsAsSocial.value = settings?.optBoolean(OPEN_ROOMS_AS_SOCIAL, true) ?: true
                     }
             }
         }

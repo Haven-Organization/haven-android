@@ -81,6 +81,13 @@ class SpaceListDataSource(
 ) {
     private val _allSpaces = MutableStateFlow<ImmutableList<AbstractSpaceHierarchyItem>?>(null)
     private val _forceRebuildFlow = MutableStateFlow(System.currentTimeMillis())
+    private val _socialSpaceHidden = MutableStateFlow(false)
+
+    /**
+     * Haven: whether the Social space, though on, isn't shown because the user is in no Social room (once those are
+     * known), so a selected Social space gives way to the first one, like Haven Desktop.
+     */
+    val socialSpaceHidden: StateFlow<Boolean> = _socialSpaceHidden
 
     private val lock = Mutex()
     private val diffCache = MutableListDiffCache<RoomListRoomSummary>()
@@ -93,10 +100,15 @@ class SpaceListDataSource(
         combine(
             roomListService.allSpaces.summaries,
             // Haven: with the Social space on, the Social rooms it lists
+            // It only shows once the user is in one, like Haven Desktop's
             scPreferencesStore.pseudoSpaceSettingsFlow().flatMapLatest { settings ->
                 if (settings.social) {
-                    socialRoomIndex.socialRoomIds.map { settings.copy(socialRooms = it.mapTo(HashSet()) { id -> id.value }.toImmutableSet()) }
+                    combine(socialRoomIndex.socialRoomIds, socialRoomIndex.hasScannedRooms) { rooms, scanned ->
+                        _socialSpaceHidden.value = scanned && rooms.isEmpty()
+                        settings.copy(socialRooms = rooms.mapTo(HashSet()) { id -> id.value }.toImmutableSet())
+                    }
                 } else {
+                    _socialSpaceHidden.value = false
                     flowOf(settings)
                 }
             },
@@ -155,7 +167,7 @@ class SpaceListDataSource(
                 GroupsPseudoSpaceItem(context.getString(chat.schildi.lib.R.string.sc_pseudo_space_groups))
             )
         }
-        if (pseudoSpaceSettings.social) {
+        if (pseudoSpaceSettings.hasSocialSpace()) {
             pseudoSpaces.add(
                 SocialPseudoSpaceItem(context.getString(chat.schildi.lib.R.string.haven_pseudo_space_social), pseudoSpaceSettings.socialRooms)
             )
@@ -424,6 +436,10 @@ class SpaceListDataSource(
         )
         override fun applyFilter(rooms: List<RoomListRoomSummary>, seenRoomInvites: Set<RoomId>) =
             rooms.filter { socialRooms.contains(it.roomId.value) }.toImmutableList()
+
+        companion object {
+            const val SELECTION_ID = PSEUDO_SPACE_ID_PREFIX + "social"
+        }
     }
 
     @Immutable
@@ -561,7 +577,10 @@ class SpaceListDataSource(
         val social: Boolean = false, // Haven
         val socialRooms: ImmutableSet<String> = persistentSetOf(),
     ) {
-        fun hasSpaceIndependentPseudoSpace() = favorites || dms || groups || notifications || unread || invites || social
+        fun hasSpaceIndependentPseudoSpace() = favorites || dms || groups || notifications || unread || invites || hasSocialSpace()
+
+        // Haven: shown once the user is in a Social room
+        fun hasSocialSpace() = social && socialRooms.isNotEmpty()
     }
 }
 
