@@ -8,6 +8,7 @@ package io.element.android.features.social.impl.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +47,7 @@ import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.social.impl.R
 import io.element.android.features.social.impl.data.FeedPost
 import io.element.android.features.social.impl.msc.PostMedia
+import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
 import io.element.android.libraries.designsystem.theme.components.Checkbox
 import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
 import io.element.android.libraries.designsystem.theme.components.Icon
@@ -103,6 +105,8 @@ object RoomTabs {
 fun RoomTabRow(
     selected: RoomTab,
     showReposts: Boolean,
+    // Haven: the tabs with something unread, each shown with a dot
+    unread: Set<RoomTab>,
     onSelect: (RoomTab) -> Unit,
     onShowRepostsChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -145,6 +149,9 @@ fun RoomTabRow(
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                         )
+                        if (tab in unread) {
+                            UnreadIndicatorAtom(count = 0, modifier = Modifier.padding(start = 6.dp), dotIndicatorSize = 8.dp)
+                        }
                         if (isSelected && hasMenu) {
                             Icon(
                                 imageVector = CompoundIcons.ChevronDown(),
@@ -178,6 +185,49 @@ fun RoomTabRow(
             }
         }
         HorizontalDivider()
+    }
+}
+
+/**
+ * Haven: like Haven Desktop's, at the bottom of a Posts or Replies tab that had unread posts when it opened: a jump to
+ * the first of them, or dismissing it.
+ */
+@Composable
+fun JumpToUnreadBar(onJump: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(ElementTheme.colors.bgCanvasDefault)
+            .border(1.dp, ElementTheme.colors.borderInteractiveSecondary, CircleShape),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clickable(onClick = onJump)
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        ) {
+            Icon(CompoundIcons.ArrowDown(), contentDescription = null, tint = ElementTheme.colors.iconAccentPrimary, modifier = Modifier.size(18.dp))
+            Text(
+                text = stringResource(R.string.social_jump_to_unread),
+                style = ElementTheme.typography.fontBodyMdMedium,
+                color = ElementTheme.colors.textPrimary,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clickable(onClick = onDismiss)
+                .padding(start = 4.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        ) {
+            Icon(
+                CompoundIcons.Close(),
+                contentDescription = stringResource(R.string.social_jump_to_unread_dismiss),
+                tint = ElementTheme.colors.iconSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

@@ -16,6 +16,9 @@ import io.element.android.libraries.matrix.ui.formattedname.parseFormattedDispla
 import io.element.android.libraries.matrix.ui.formattedname.rawFormattedRoomName
 import io.element.android.libraries.matrix.ui.formattedname.rememberRoomFormattedName
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -228,6 +231,54 @@ fun SocialRoomContent(
         if (tab == RoomTab.Media) RoomTabs.mediaOf(allPosts, isProfile, ownerUserId) else emptyList()
     }
 
+    // Haven: like Haven Desktop's tabs, what's unread: a dot on Posts when a post by someone else is, on Replies when one
+    // of its replies is too (or Posts has one); reading Posts leaves the replies unread.
+    val readMarks by produceState<io.element.android.features.social.impl.data.SocialReadMarks?>(null, roomId, isJoined) {
+        if (isJoined) deps.readState.marks(roomId).collect { value = it }
+    }
+    val topLevelPosts = remember(allPosts, isProfile, ownerUserId) { RoomTabs.postsOf(RoomTab.Posts, allPosts, isProfile, ownerUserId, true) }
+    val withReplies = remember(allPosts, isProfile, ownerUserId) { RoomTabs.postsOf(RoomTab.Replies, allPosts, isProfile, ownerUserId, true) }
+    val postsUnread = readMarks?.let { marks -> topLevelPosts.any(marks::isUnread) } == true
+    val repliesUnread = readMarks?.let { marks -> withReplies.any { it.isThreadReply && marks.isUnread(it) } } == true
+    val unreadTabs = buildSet {
+        if (postsUnread) add(RoomTab.Posts)
+        if (postsUnread || repliesUnread) add(RoomTab.Replies)
+    }
+    // The posts that were unread when the tab opened, for its jump to the first of them: noted before the tab marks
+    // them read, and again while it had nothing loaded to note
+    val unreadAtOpen = remember(roomId) { UnreadAtOpen() }
+    val marks = readMarks
+    if (tab != RoomTab.Media && marks != null && (unreadAtOpen.tab != tab || !unreadAtOpen.noted)) {
+        val tabPosts = if (tab == RoomTab.Posts) topLevelPosts else withReplies
+        unreadAtOpen.tab = tab
+        unreadAtOpen.noted = tabPosts.isNotEmpty()
+        unreadAtOpen.keys = tabPosts.filter(marks::isUnread).mapTo(HashSet()) { it.key }
+    }
+    // Set once the jump is used or dismissed, or its post has been seen; for the tab it was on
+    var jumpDone by remember(roomId) { mutableStateOf<RoomTab?>(null) }
+    val jumpIndex = if (tab == RoomTab.Media || jumpDone == tab || unreadAtOpen.tab != tab) {
+        -1
+    } else {
+        posts.indexOfLast { it.key in unreadAtOpen.keys }
+    }
+    var highlightedKey by remember(roomId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(highlightedKey) {
+        if (highlightedKey != null) {
+            kotlinx.coroutines.delay(2_000)
+            highlightedKey = null
+        }
+    }
+    // Opening a tab marks what it shows read, as new posts come in too: Posts and Media only the posts, Replies all
+    val needsMarking = when (tab) {
+        RoomTab.Replies -> postsUnread || repliesUnread || roomInfo?.isMarkedUnread == true
+        else -> postsUnread || roomInfo?.isMarkedUnread == true
+    }
+    LaunchedEffect(roomId, tab, needsMarking, isJoined) {
+        if (!isJoined || !needsMarking) return@LaunchedEffect
+        kotlinx.coroutines.delay(500)
+        if (tab == RoomTab.Replies) deps.readState.markAllRead(roomId) else deps.readState.markPostsRead(roomId)
+    }
+
     fun membershipAction(action: suspend () -> Result<*>) {
         busy = true
         scope.launch {
@@ -399,6 +450,7 @@ fun SocialRoomContent(
                     RoomTabRow(
                         selected = tab,
                         showReposts = showReposts,
+                        unread = unreadTabs,
                         onSelect = { tab = it },
                         onShowRepostsChange = { showReposts = it },
                     )
@@ -416,10 +468,41 @@ fun SocialRoomContent(
                         item(key = "empty") { EmptyStateInline(stringResource(R.string.social_no_posts)) }
                     }
                     items(posts, key = { it.key }) { post ->
-                        PostTile(post = post, deps = deps, callbacks = callbacks)
+                        // Haven: the post jumped to, highlighted for a moment
+                        val highlight by androidx.compose.animation.animateColorAsState(
+                            if (post.key == highlightedKey) ElementTheme.colors.bgAccentSelected else androidx.compose.ui.graphics.Color.Transparent,
+                            label = "jump-highlight",
+                        )
+                        Box(Modifier.background(highlight)) {
+                            PostTile(post = post, deps = deps, callbacks = callbacks)
+                        }
                     }
                 }
             }
+        }
+        if (jumpIndex >= 0) {
+            val jumpKey = posts[jumpIndex].key
+            // Like the room timeline's jump to its read marker, it goes once that post has been seen
+            val seen by remember(jumpKey) { derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == jumpKey } } }
+            LaunchedEffect(seen) { if (seen) jumpDone = tab }
+            JumpToUnreadBar(
+                onJump = {
+                    val index = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == jumpKey }?.index
+                        // After the header and the tabs
+                        ?: (2 + jumpIndex)
+                    scope.launch {
+                        // Not right at the top, under the page's bar
+                        listState.animateScrollToItem(index, scrollOffset = -listState.layoutInfo.viewportSize.height / 4)
+                        highlightedKey = jumpKey
+                        jumpDone = tab
+                    }
+                },
+                onDismiss = { jumpDone = tab },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+            )
         }
         if (canPost && interactions != null) {
             FloatingActionButton(
@@ -432,6 +515,13 @@ fun SocialRoomContent(
             }
         }
     }
+}
+
+/** Haven: which posts were unread when a tab opened, kept (not as state) as Haven Desktop keeps them in a ref. */
+private class UnreadAtOpen {
+    var tab: RoomTab? = null
+    var noted = false
+    var keys: Set<String> = emptySet()
 }
 
 private val AVATAR_BANNER_OVERLAP = 36.dp

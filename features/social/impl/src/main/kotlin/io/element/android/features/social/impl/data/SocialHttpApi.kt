@@ -43,6 +43,18 @@ class SocialHttpApi(
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    /** Haven: a read receipt on [eventId], in [threadId]'s thread ("main" for the room's own timeline), else unthreaded. */
+    suspend fun sendReceipt(roomId: String, eventId: String, receiptType: String, threadId: String?): Result<Unit> =
+        call(
+            "POST",
+            "/_matrix/client/v3/rooms/${enc(roomId)}/receipt/${enc(receiptType)}/${enc(eventId)}",
+            JSONObject().apply { if (threadId != null) put("thread_id", threadId) },
+        ).map { }
+
+    /** Haven: the room's read marker (m.fully_read) at [eventId]. */
+    suspend fun setFullyRead(roomId: String, eventId: String): Result<Unit> =
+        call("POST", "/_matrix/client/v3/rooms/${enc(roomId)}/read_markers", JSONObject().put("m.fully_read", eventId)).map { }
+
     suspend fun createRoom(request: JSONObject): Result<String> = call("POST", "/_matrix/client/v3/createRoom", request)
         .map { it.getString("room_id") }
 

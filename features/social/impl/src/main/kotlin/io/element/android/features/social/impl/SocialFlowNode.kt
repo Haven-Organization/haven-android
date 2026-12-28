@@ -80,6 +80,7 @@ class SocialDeps(
     val matrixClient: MatrixClient,
     val repository: SocialRepository,
     val timelineStore: SocialTimelineStore,
+    val readState: io.element.android.features.social.impl.data.SocialReadState, // Haven: the page tabs' unread dots
     val actions: SocialActions,
     val httpApi: SocialHttpApi,
     val peek: io.element.android.features.social.impl.data.SocialPeek,
