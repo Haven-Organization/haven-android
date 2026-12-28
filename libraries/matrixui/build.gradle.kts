@@ -31,6 +31,8 @@ dependencies {
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.androidutils)
     implementation(projects.libraries.matrix.api)
+    implementation(projects.libraries.preferences.api) // Haven: Notifications' read receipts, public or private as set
+    implementation(projects.libraries.push.api) // Haven: clearing a room's shown notifications once read
     implementation(projects.libraries.matrixmedia.api)
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.core)

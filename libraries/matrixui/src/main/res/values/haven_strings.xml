@@ -16,6 +16,10 @@
     <string name="haven_external_handle_open_message_with_handle">%1$s\n\nThis opens %2$s in your browser.</string>
     <string name="haven_external_handle_open">Open</string>
     <string name="haven_notifications">Notifications</string>
+    <string name="haven_notifications_unread_only">Unread only</string>
+    <string name="haven_notifications_mark_all_read">Mark all as read</string>
+    <string name="haven_notifications_empty_unread">You don\'t have any unread notifications</string>
+    <string name="haven_notifications_load_more">Load more</string>
     <string name="haven_notifications_empty">You don\'t have any notifications</string>
     <string name="haven_notifications_failed">Couldn\'t load your notifications</string>
     <string name="haven_notifications_retry">Try again</string>

@@ -31,6 +31,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import kotlinx.coroutines.flow.first
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
@@ -57,6 +60,10 @@ data class HavenNotification(
     enum class Kind { Message, Emote, Encrypted, Invite, Other }
 }
 
+/** Haven: [notification] as read once [read] (in its room, at or after it) is marked read. */
+fun markedRead(notification: HavenNotification, read: HavenNotification): HavenNotification =
+    if (notification.roomId == read.roomId && notification.timestamp <= read.timestamp) notification.copy(read = true) else notification
+
 /** A page of notifications, and the token for the next (older) page, if there is one. */
 data class HavenNotificationsPage(val notifications: List<HavenNotification>, val nextToken: String?)
 
@@ -71,6 +78,8 @@ class HavenNotificationsStore(
     private val matrixClient: MatrixClient,
     private val permalinkParser: PermalinkParser,
     okHttpClient: OkHttpClient,
+    private val sessionPreferencesStore: io.element.android.libraries.preferences.api.store.SessionPreferencesStore,
+    private val notificationCleaner: io.element.android.libraries.push.api.notifications.NotificationCleaner,
 ) {
     // Its own client without the app's logging interceptor, so the access token can't end up in logs
     private val httpClient = okHttpClient.newBuilder()
@@ -83,7 +92,15 @@ class HavenNotificationsStore(
     var latest: HavenNotificationsPage? = null
         private set
 
-    /** The page after [from] (the newest without it). */
+    /** Haven: what each Notifications page in the back stack showed, so Back returns to the same spot (see NotificationsView). */
+    data class KeptView(val items: List<HavenNotification>, val nextToken: String?, val unreadOnly: Boolean, val pagesWithoutUnread: Int)
+
+    val keptViews: MutableMap<String, KeptView> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, KeptView>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, KeptView>?) = size > 4
+        }
+    )
+
     /**
      * The page of notifications after [from] (the newest without). Haven: reading the events as push notifications do
      * (decrypting them, naming senders) takes a while, so [onQuick] is first given the page as the server and the rooms
@@ -171,6 +188,65 @@ class HavenNotificationsStore(
             else -> ((content?.opt("body") as? String)?.takeIf(String::isNotBlank)) to HavenNotification.Kind.Message
         }
     }
+
+    /**
+     * Haven: marks [notification] read, with a read receipt on its event (public or private as set), which marks the
+     * room's notifications before it read too. The room's shown push notifications go once it's read up to its newest.
+     */
+    suspend fun markRead(notification: HavenNotification): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val credentials = matrixClient.havenRawCredentials().getOrThrow()
+            val type = receiptType()
+            val url = credentials.homeserverUrl.trimEnd('/') +
+                "/_matrix/client/v3/rooms/" + Uri.encode(notification.roomId.value) +
+                "/receipt/" + type + "/" + Uri.encode(notification.eventId.value)
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer ${credentials.accessToken}")
+                .post("{}".toRequestBody("application/json".toMediaType()))
+                .build()
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("HTTP ${response.code}")
+            }
+            val info = matrixClient.getRoom(notification.roomId)?.use { it.info() }
+            if (info != null && info.numUnreadNotifications == 0L && info.numUnreadMentions == 0L) {
+                notificationCleaner.clearMessagesForRoom(matrixClient.sessionId, notification.roomId)
+            }
+            latest = latest?.let { page -> page.copy(notifications = page.notifications.map { markedRead(it, notification) }) }
+        }.onFailure { Timber.w(it, "Couldn't mark a notification read in ${notification.roomId}") }
+    }
+
+    /**
+     * Haven: marks every room with unread notifications read, as the room list's Mark as read does, and those of
+     * [notifications] too (any the room list doesn't count).
+     */
+    suspend fun markAllRead(notifications: List<HavenNotification>): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val receiptType = if (sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()) {
+                io.element.android.libraries.matrix.api.timeline.ReceiptType.READ
+            } else {
+                io.element.android.libraries.matrix.api.timeline.ReceiptType.READ_PRIVATE
+            }
+            val unreadRooms = matrixClient.roomListService.allRooms.summaries.replayCache.lastOrNull().orEmpty()
+                .filter { it.info.numUnreadNotifications > 0 || it.info.numUnreadMentions > 0 || it.info.isMarkedUnread }
+                .map { it.roomId }
+            val roomIds = (unreadRooms + notifications.filter { !it.read }.map { it.roomId }).distinct()
+            var failures = 0
+            for (roomId in roomIds) {
+                notificationCleaner.clearMessagesForRoom(matrixClient.sessionId, roomId)
+                val room = matrixClient.getRoom(roomId) ?: continue
+                room.use {
+                    it.setUnreadFlag(isUnread = false)
+                    it.markAsRead(receiptType).onFailure { failures++ }
+                }
+            }
+            if (failures > 0) error("$failures rooms not marked read")
+            latest = latest?.let { page -> page.copy(notifications = page.notifications.map { it.copy(read = true) }) }
+        }.onFailure { Timber.w(it, "Couldn't mark all notifications read") }
+    }
+
+    private suspend fun receiptType(): String =
+        if (sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()) "m.read" else "m.read.private"
 
     /** [raw] with what reading them like push notifications tells; each that can't be read keeps its raw event's. */
     private suspend fun resolve(raw: List<Raw>, withRooms: List<HavenNotification>): List<HavenNotification> {

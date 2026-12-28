@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,12 +85,23 @@ fun NotificationsView(
 ) {
     BackHandler(onBack = onBack)
     val store = LocalHavenNotificationsStore.current
-    var items by remember { mutableStateOf(store?.latest?.notifications.orEmpty()) }
-    var nextToken by remember { mutableStateOf(store?.latest?.nextToken) }
+    // Haven: back from what was opened from here: the same list as before (see HavenNotifications.keptViews), so Back
+    // returns to the same spot. Opened afresh, a new key, so from the top.
+    val viewKey = androidx.compose.runtime.saveable.rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val kept = remember(viewKey) { store?.keptViews?.get(viewKey) }
+    var items by remember { mutableStateOf(kept?.items ?: store?.latest?.notifications.orEmpty()) }
+    var nextToken by remember { mutableStateOf(if (kept != null) kept.nextToken else store?.latest?.nextToken) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     // Whether the newest page has come in this time: until then, no older pages are loaded after the cached one
     var refreshed by remember { mutableStateOf(false) }
+    // Haven: only the unread ones (not kept between visits), and how many pages in a row brought none of those: past a
+    // few, older pages wait for Load more rather than reading the whole history
+    var unreadOnly by remember { mutableStateOf(kept?.unreadOnly ?: false) }
+    var pagesWithoutUnread by remember { mutableIntStateOf(kept?.pagesWithoutUnread ?: 0) }
+    androidx.compose.runtime.SideEffect {
+        store?.keptViews?.put(viewKey, HavenNotificationsStore.KeptView(items, nextToken, unreadOnly, pagesWithoutUnread))
+    }
     val scope = rememberCoroutineScope()
 
     suspend fun loadNewest() {
@@ -97,14 +109,23 @@ fun NotificationsView(
         loading = true
         failed = false
         // Shown as soon as the server's list is in, then again once its events are read
+        // Haven: back here with older pages loaded: the newest page on top of them, rather than only it
+        val older = if (kept != null) items else emptyList()
+        fun newest(page: HavenNotificationsPage) {
+            if (older.isEmpty()) {
+                items = page.notifications
+                nextToken = page.nextToken
+            } else {
+                val known = page.notifications.mapTo(HashSet()) { it.eventId }
+                items = page.notifications + older.filter { it.eventId !in known }
+            }
+        }
         store.load(from = null, onQuick = { page ->
-            items = page.notifications
-            nextToken = page.nextToken
+            newest(page)
             loading = false
         })
             .onSuccess { page ->
-                items = page.notifications
-                nextToken = page.nextToken
+                newest(page)
                 refreshed = true
             }
             .onFailure { failed = true }
@@ -126,6 +147,7 @@ fun NotificationsView(
             .onSuccess { page ->
                 append(page, base)
                 nextToken = page.nextToken
+                pagesWithoutUnread = if (page.notifications.any { !it.read }) 0 else pagesWithoutUnread + 1
             }
             .onFailure { failed = true }
         loading = false
@@ -133,6 +155,7 @@ fun NotificationsView(
 
     LaunchedEffect(Unit) { loadNewest() }
 
+    // Haven: saved, for Back (see viewKey)
     val listState = rememberLazyListState()
     val nearEnd by remember {
         derivedStateOf {
@@ -140,8 +163,19 @@ fun NotificationsView(
             last >= listState.layoutInfo.totalItemsCount - 5
         }
     }
-    LaunchedEffect(nearEnd, refreshed, loading, failed, nextToken) {
-        if (nearEnd && refreshed && !loading && !failed && nextToken != null) loadOlder()
+    val waitsForLoadMore = unreadOnly && pagesWithoutUnread >= MAX_PAGES_WITHOUT_UNREAD
+    LaunchedEffect(nearEnd, refreshed, loading, failed, nextToken, waitsForLoadMore) {
+        if (nearEnd && refreshed && !loading && !failed && nextToken != null && !waitsForLoadMore) loadOlder()
+    }
+    val shown = if (unreadOnly) items.filter { !it.read } else items
+
+    fun open(notification: HavenNotification) {
+        // Read once opened, like the room it opens in: it and the room's ones before it
+        if (!notification.read) {
+            items = items.map { markedRead(it, notification) }
+            scope.launch { store?.markRead(notification) }
+        }
+        onOpen(notification.roomId, notification.eventId)
     }
 
     Scaffold(
@@ -150,6 +184,30 @@ fun NotificationsView(
             TopAppBar(
                 titleStr = stringResource(R.string.haven_notifications),
                 navigationIcon = { BackButton(onClick = onBack) },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            unreadOnly = !unreadOnly
+                            pagesWithoutUnread = 0
+                        },
+                    ) {
+                        Icon(
+                            imageVector = CompoundIcons.Filter(),
+                            contentDescription = stringResource(R.string.haven_notifications_unread_only),
+                            tint = if (unreadOnly) ElementTheme.colors.iconAccentPrimary else ElementTheme.colors.iconPrimary,
+                        )
+                    }
+                    IconButton(
+                        enabled = items.any { !it.read },
+                        onClick = {
+                            val before = items
+                            items = items.map { it.copy(read = true) }
+                            scope.launch { store?.markAllRead(before) }
+                        },
+                    ) {
+                        Icon(CompoundIcons.MarkAsRead(), contentDescription = stringResource(R.string.haven_notifications_mark_all_read))
+                    }
+                },
             )
         },
     ) { padding ->
@@ -161,8 +219,8 @@ fun NotificationsView(
             when {
                 items.isEmpty() && loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 items.isEmpty() && failed -> Retry(Modifier.align(Alignment.Center).padding(listPadding)) { scope.launch { loadNewest() } }
-                items.isEmpty() -> Text(
-                    text = stringResource(R.string.haven_notifications_empty),
+                shown.isEmpty() && (nextToken == null || waitsForLoadMore || !refreshed) && !loading -> Text(
+                    text = stringResource(if (unreadOnly) R.string.haven_notifications_empty_unread else R.string.haven_notifications_empty),
                     style = ElementTheme.typography.fontBodyLgRegular,
                     color = ElementTheme.colors.textSecondary,
                     modifier = Modifier.align(Alignment.Center).padding(listPadding).padding(24.dp),
@@ -172,14 +230,22 @@ fun NotificationsView(
                     contentPadding = listPadding,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(items, key = { it.eventId.value }) { notification ->
-                        NotificationRow(notification, onClick = { onOpen(notification.roomId, notification.eventId) })
+                    items(shown, key = { it.eventId.value }) { notification ->
+                        NotificationRow(notification, onClick = { open(notification) })
                     }
                     if (nextToken != null || failed) {
                         item(key = "footer") {
                             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                                 if (failed) {
                                     Retry { scope.launch { if (refreshed) loadOlder() else loadNewest() } }
+                                } else if (waitsForLoadMore && !loading) {
+                                    TextButton(
+                                        text = stringResource(R.string.haven_notifications_load_more),
+                                        onClick = {
+                                            pagesWithoutUnread = 0
+                                            scope.launch { loadOlder() }
+                                        },
+                                    )
                                 } else {
                                     CircularProgressIndicator(Modifier.size(24.dp))
                                 }
@@ -191,6 +257,9 @@ fun NotificationsView(
         }
     }
 }
+
+/** Haven: how many older pages in a row without an unread one are loaded for "Unread only" before Load more. */
+private const val MAX_PAGES_WITHOUT_UNREAD = 3
 
 @Composable
 private fun Retry(modifier: Modifier = Modifier, onClick: () -> Unit) {
