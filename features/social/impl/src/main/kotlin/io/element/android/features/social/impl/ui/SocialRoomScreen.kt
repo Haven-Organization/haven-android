@@ -266,6 +266,14 @@ fun SocialRoomContent(
     } else {
         posts.indexOfLast { it.key in unreadAtOpen.keys }
     }
+    // Haven: the unread line, like a room's read marker: under the oldest listed post that was unread when the tab
+    // opened (posts are newest first, so the unread ones are above it); none when that's the last post listed. It
+    // stays for this visit to the tab, whether or not the jump is used or dismissed.
+    val unreadLineKey = if (tab == RoomTab.Media || unreadAtOpen.tab != tab) {
+        null
+    } else {
+        posts.indexOfLast { it.key in unreadAtOpen.keys }.takeIf { it in 0 until posts.lastIndex }?.let { posts[it].key }
+    }
     var highlightedKey by remember(roomId) { mutableStateOf<String?>(null) }
     LaunchedEffect(highlightedKey) {
         if (highlightedKey != null) {
@@ -479,8 +487,10 @@ fun SocialRoomContent(
                             label = "jump-highlight",
                         )
                         Box(Modifier.background(highlight)) {
-                            PostTile(post = post, deps = deps, callbacks = callbacks)
+                            // The unread line instead of its divider, so the posts keep their spacing
+                            PostTile(post = post, deps = deps, callbacks = callbacks, showDivider = post.key != unreadLineKey)
                         }
+                        if (post.key == unreadLineKey) UnreadLine()
                     }
                 }
             }
@@ -678,4 +688,30 @@ private class RoomSummaryHeader(json: org.json.JSONObject) {
 
     /** The formatted name (MSC4591), if the server includes it in the summary. */
     val formattedName: FormattedName? = parseFormattedDisplayName(rawFormattedRoomName(json), name)
+}
+
+/** Haven: a page tab's unread line, the unread posts being above it: the look of a room timeline's read marker. */
+@Composable
+private fun UnreadLine() {
+    val color = chat.schildi.theme.ScTheme.exposures.unreadIndicatorLine ?: ElementTheme.colors.textActionAccent
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.social_unread_line).uppercase(),
+            style = ElementTheme.typography.fontBodySmMedium,
+            color = color,
+        )
+        io.element.android.libraries.designsystem.theme.components.HorizontalDivider(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            color = color,
+            thickness = chat.schildi.theme.ScTheme.exposures.unreadIndicatorThickness,
+        )
+    }
 }

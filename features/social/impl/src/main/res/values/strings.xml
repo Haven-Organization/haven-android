@@ -43,6 +43,7 @@
     <string name="social_show_reposts">Show reposts</string>
     <string name="social_media_open_post">Open post</string>
     <string name="social_jump_to_unread">Jump to first unread</string>
+    <string name="social_unread_line">New</string>
     <string name="social_jump_to_unread_dismiss">Dismiss</string>
     <string name="social_follow_to_see">Follow to see posts.</string>
     <string name="social_private_room">This page is private.</string>

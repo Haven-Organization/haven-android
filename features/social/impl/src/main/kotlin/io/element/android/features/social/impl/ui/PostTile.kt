@@ -172,6 +172,8 @@ fun PostTile(
     wide: Boolean = false,
     /** False for a read-only preview (e.g. the post being replied to, in the post composer): no reactions or buttons. */
     showActions: Boolean = true,
+    /** Haven: false when something else separates it from the next post (a page tab's unread line). */
+    showDivider: Boolean = true,
 ) {
     // Pending likes / reposts are shown until this post's live state catches up with them.
     LaunchedEffect(post.likedByMe, post.repostedByMe) { deps.actions.optimistic.settle(post) }
@@ -304,7 +306,7 @@ fun PostTile(
         }
     }
     // A thread line carries on into the next post, so no divider in its way.
-    if (!connectBelow || wide) HorizontalDivider()
+    if (showDivider && (!connectBelow || wide)) HorizontalDivider()
 }
 
 private val TILE_PADDING_H = 16.dp
