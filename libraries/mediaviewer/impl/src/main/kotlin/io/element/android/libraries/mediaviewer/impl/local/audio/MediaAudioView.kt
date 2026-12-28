@@ -182,6 +182,14 @@ private fun ExoPlayerMediaAudioView(
         }
     }
 
+    // Haven: what's playing, for leaving the viewer to hand it to the background player
+    val playingUri = localMedia?.uri
+    DisposableEffect(exoPlayer.isPlaying, playingUri) {
+        if (exoPlayer.isPlaying && playingUri != null) HavenPlaybackPositions.playingAudio = playingUri
+        onDispose {
+            if (HavenPlaybackPositions.playingAudio == playingUri) HavenPlaybackPositions.playingAudio = null
+        }
+    }
     LaunchedEffect(exoPlayer.isPlaying) {
         if (exoPlayer.isPlaying) {
             while (true) {

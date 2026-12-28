@@ -533,7 +533,7 @@ fun PostBody(
         }
     }
     if (poll != null && pollSource != null) SocialPollView(poll, pollSource, deps)
-    if (media != null) PostMediaView(media, onOpenMedia)
+    if (media != null) PostMediaView(media, onOpenMedia, deps)
 }
 
 /**
@@ -591,7 +591,7 @@ private const val MAX_EMOJI_ONLY = 50
 
 /** Images and videos like Element X's timeline: blurhash placeholder, aspect ratio, video thumbnail with play button. */
 @Composable
-private fun PostMediaView(media: PostMedia, onOpen: ((PostMedia) -> Unit)?) {
+private fun PostMediaView(media: PostMedia, onOpen: ((PostMedia) -> Unit)?, deps: SocialDeps) {
     when (media.kind) {
         PostMedia.Kind.Image, PostMedia.Kind.Sticker, PostMedia.Kind.Video -> {
             val isVideo = media.kind == PostMedia.Kind.Video
@@ -653,7 +653,13 @@ private fun PostMediaView(media: PostMedia, onOpen: ((PostMedia) -> Unit)?) {
                 }
             }
         }
-        PostMedia.Kind.Audio, PostMedia.Kind.File -> {
+        // Haven: played right in the post, like Haven Desktop
+        PostMedia.Kind.Audio -> if (media.url != null) {
+            PostAudioPlayer(media, deps.audioPlayer)
+        } else {
+            Text(text = "📎 " + (media.filename ?: ""), style = ElementTheme.typography.fontBodyMdRegular, color = ElementTheme.colors.textPrimary)
+        }
+        PostMedia.Kind.File -> {
             Text(
                 text = "📎 " + (media.filename ?: ""),
                 style = ElementTheme.typography.fontBodyMdRegular,

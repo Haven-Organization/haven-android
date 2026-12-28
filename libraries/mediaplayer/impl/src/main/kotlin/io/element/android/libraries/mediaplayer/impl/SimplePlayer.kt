@@ -29,6 +29,12 @@ interface SimplePlayer {
     fun seekTo(positionMs: Long)
     fun setPlaybackSpeed(speed: Float)
     fun release()
+
+    /** Haven: whether the player takes audio focus itself (so [DefaultMediaPlayer] doesn't). */
+    val handlesAudioFocus: Boolean get() = false
+
+    /** Haven: waits for the player to be usable. */
+    suspend fun connect() = Unit
     interface Listener {
         fun onIsPlayingChanged(isPlaying: Boolean)
         fun onMediaItemTransition(mediaItem: MediaItem?)

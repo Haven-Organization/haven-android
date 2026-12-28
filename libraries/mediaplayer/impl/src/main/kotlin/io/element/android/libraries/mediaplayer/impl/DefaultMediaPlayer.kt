@@ -54,7 +54,8 @@ class DefaultMediaPlayer(
             if (isPlaying) {
                 job = sessionCoroutineScope.launch { updateCurrentPosition() }
             } else {
-                audioFocus.releaseAudioFocus()
+                // Haven: unless the player has audio focus itself, as Haven's background player does
+                if (!player.handlesAudioFocus) audioFocus.releaseAudioFocus()
                 job?.cancel()
             }
         }
@@ -107,6 +108,8 @@ class DefaultMediaPlayer(
         mimeType: String,
         startPositionMs: Long,
     ): MediaPlayer.State {
+        // Haven: the background player, once connected
+        player.connect()
         // Must pause here otherwise if the player was playing it would keep on playing the new media item.
         player.pause()
         player.clearMediaItems()
@@ -124,14 +127,17 @@ class DefaultMediaPlayer(
     }
 
     override fun play() {
-        audioFocus.requestAudioFocus(
-            requester = AudioFocusRequester.VoiceMessage,
-            onFocusLost = {
-                if (player.isPlaying()) {
-                    player.pause()
-                }
-            },
-        )
+        // Haven: unless the player has audio focus itself, as Haven's background player does
+        if (!player.handlesAudioFocus) {
+            audioFocus.requestAudioFocus(
+                requester = AudioFocusRequester.VoiceMessage,
+                onFocusLost = {
+                    if (player.isPlaying()) {
+                        player.pause()
+                    }
+                },
+            )
+        }
         if (player.playbackState == Player.STATE_ENDED) {
             // There's a bug with some ogg files that somehow report to
             // have no duration.

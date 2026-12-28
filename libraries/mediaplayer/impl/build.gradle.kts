@@ -21,6 +21,12 @@ setupDependencyInjection()
 dependencies {
     api(projects.libraries.mediaplayer.api)
     implementation(libs.androidx.media3.exoplayer)
+    // Haven: the background player (HavenAudioPlaybackService), and MIDI like the media viewer
+    implementation(libs.androidx.media3.exoplayer.midi)
+    implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.corektx)
+    implementation(projects.libraries.uiStrings)
+    implementation(libs.timber)
 
     implementation(projects.libraries.audio.api)
     implementation(projects.libraries.di)

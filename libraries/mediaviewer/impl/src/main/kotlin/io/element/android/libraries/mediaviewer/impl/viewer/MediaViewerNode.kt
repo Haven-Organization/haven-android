@@ -11,7 +11,7 @@ package io.element.android.libraries.mediaviewer.impl.viewer
 import io.element.android.libraries.deeplink.api.DeepLinkCreator
 import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.mediaviewer.api.HavenVideoPip
-import io.element.android.libraries.mediaviewer.impl.pip.HavenBackgroundAudio
+import io.element.android.libraries.mediaplayer.impl.background.HavenBackgroundAudio
 import io.element.android.libraries.mediaviewer.impl.pip.HavenPlaybackPositions
 import io.element.android.libraries.mediaviewer.impl.pip.HavenVideoPipActivity
 import io.element.android.libraries.mediaviewer.impl.pip.HavenViewerVideoPlayers
@@ -236,6 +236,21 @@ class MediaViewerNode(
         callback.onDone()
     }
 
+    /** Haven: leaves the viewer; audio playing carries on in the background, like when leaving Social's audio. */
+    private fun onBack(state: MediaViewerState) {
+        val playing = HavenPlaybackPositions.playingAudio
+        val data = playing?.let { uri ->
+            state.listData.filterIsInstance<MediaViewerPageData.MediaViewerData>()
+                .firstOrNull { it.downloadedMedia.value.dataOrNull()?.uri == uri }
+        }
+        if (data != null) {
+            HavenPlaybackPositions.playingAudio = null
+            playInBackground(data)
+        } else {
+            callback.onDone()
+        }
+    }
+
     @Composable
     override fun View(modifier: Modifier) {
         /*
@@ -253,7 +268,7 @@ class MediaViewerNode(
                 textFileViewer = textFileViewer,
                 modifier = modifier,
                 audioFocus = audioFocus,
-                onBackClick = callback::onDone,
+                onBackClick = { onBack(state) },
                 onPictureInPicture = ::startPictureInPicture.takeIf { HavenVideoPipActivity.isSupported(context) && inputs !is MediaViewerEntryPoint.Params.Avatar },
                 resumePosition = resumePosition,
                 onPlayInBackground = ::playInBackground,

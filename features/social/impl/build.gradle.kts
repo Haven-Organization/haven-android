@@ -40,6 +40,8 @@ dependencies {
     api(projects.features.social.api)
     implementation(projects.features.joinroom.api)
     implementation(projects.libraries.mediaviewer.api)
+    // Haven: posts' audio player (see SocialAudioPlayer)
+    implementation(libs.androidx.media3.common)
     implementation(projects.appnav)
     implementation(projects.features.roomdirectory.api)
     implementation(projects.services.analytics.api)
@@ -49,6 +51,7 @@ dependencies {
     implementation(projects.services.appnavstate.api)
     implementation(projects.libraries.matrixui)
     implementation(projects.libraries.matrixmedia.api)
+    implementation(projects.libraries.mediaplayer.impl) // Haven: the background audio player, for post audio
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.uiStrings)
     implementation(projects.libraries.emoji.api)

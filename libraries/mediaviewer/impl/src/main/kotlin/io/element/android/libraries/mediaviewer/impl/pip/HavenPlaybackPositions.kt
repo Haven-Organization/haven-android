@@ -22,6 +22,10 @@ internal object HavenPlaybackPositions {
 
     operator fun get(uri: Uri): Long = positions[uri.toString()] ?: 0L
 
+    /** The audio file the media viewer is playing, if any: leaving the viewer hands it to the background player. */
+    @Volatile
+    var playingAudio: Uri? = null
+
     fun forget(uri: Uri) {
         positions.remove(uri.toString())
     }

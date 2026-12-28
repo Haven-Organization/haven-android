@@ -96,6 +96,8 @@ class SocialDeps(
     val postingRules: io.element.android.features.social.impl.data.PostingRulesProvider,
     /** Haven: bridged posts' counts on their own networks. */
     val postCounts: io.element.android.features.social.impl.data.PostCountsStore,
+    /** Haven: posts' audio files, played in the post. */
+    val audioPlayer: io.element.android.features.social.impl.data.SocialAudioPlayer,
 )
 
 /** What the post action sheet ([SocialNavigator.openPostActions]) leaves to Social, for its post. */
