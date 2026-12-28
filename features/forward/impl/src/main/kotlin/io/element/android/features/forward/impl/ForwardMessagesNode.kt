@@ -94,10 +94,29 @@ class ForwardMessagesNode(
     @Composable
     override fun View(modifier: Modifier) {
         Box(modifier = modifier) {
+            // Haven: the message's options, in the room picker under its search field
+            val content = presenter.forwardContent.value
+            val header: (@Composable () -> Unit)? = content?.let {
+                {
+                    ForwardOptionsView(
+                        content = it,
+                        includeBody = presenter.includeBody.value,
+                        includeAttachment = presenter.includeAttachment.value,
+                        includeOther = presenter.includeOther.value,
+                        onToggleBody = presenter::toggleBody,
+                        onToggleAttachment = presenter::toggleAttachment,
+                        onToggleOther = { presenter.includeOther.value = !presenter.includeOther.value },
+                    )
+                }
+            }
             // Will render to room select screen
-            Children(
-                navModel = navModel,
-            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                io.element.android.libraries.designsystem.utils.LocalHavenRoomSelectHeader provides header,
+            ) {
+                Children(
+                    navModel = navModel,
+                )
+            }
 
             val state = presenter.present()
             ForwardMessagesView(

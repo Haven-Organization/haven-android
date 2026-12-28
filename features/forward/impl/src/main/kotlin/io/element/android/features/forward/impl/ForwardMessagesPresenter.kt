@@ -33,6 +33,8 @@ class ForwardMessagesPresenter(
     private val room: JoinedRoom,
     @SessionCoroutineScope
     private val sessionCoroutineScope: CoroutineScope,
+    // Haven: the Body, Image/Video and Other options, like Haven Desktop's Forward dialog
+    private val contentStore: ForwardContentStore,
 ) : Presenter<ForwardMessagesState> {
     @AssistedFactory
     fun interface Factory {
@@ -40,6 +42,39 @@ class ForwardMessagesPresenter(
     }
 
     private val forwardingActionState: MutableState<AsyncAction<List<RoomId>>> = mutableStateOf(AsyncAction.Uninitialized)
+
+    /** Haven: a single message's content, once read, when it has options to choose. */
+    val forwardContent: MutableState<ForwardContent?> = mutableStateOf(null)
+    val includeBody = mutableStateOf(true)
+    val includeAttachment = mutableStateOf(true)
+    val includeOther = mutableStateOf(false)
+
+    init {
+        eventIds.singleOrNull()?.let { eventId ->
+            sessionCoroutineScope.launch {
+                forwardContent.value = contentStore.load(eventId)?.takeIf { it.hasOptions }
+            }
+        }
+    }
+
+    /** Haven: one of Body and the file stays: leaving one out puts the other back. */
+    fun toggleBody() {
+        if (includeBody.value) {
+            includeBody.value = false
+            includeAttachment.value = true
+        } else {
+            includeBody.value = true
+        }
+    }
+
+    fun toggleAttachment() {
+        if (includeAttachment.value) {
+            includeAttachment.value = false
+            includeBody.value = true
+        } else {
+            includeAttachment.value = true
+        }
+    }
 
     fun onRoomSelected(roomIds: List<RoomId>) {
         sessionCoroutineScope.forwardEvents(eventIds, roomIds)
@@ -63,6 +98,15 @@ class ForwardMessagesPresenter(
         eventIds: List<EventId>,
         roomIds: List<RoomId>,
     ) = launch {
+        // Haven: a message with options is sent as chosen
+        val content = forwardContent.value
+        if (content != null) {
+            suspend {
+                contentStore.send(roomIds, content.type, content.chosen(includeBody.value, includeAttachment.value, includeOther.value)).getOrThrow()
+                roomIds
+            }.runCatchingUpdatingState(forwardingActionState)
+            return@launch
+        }
         suspend {
             // The events can come from any timeline (live, detached, thread, pinned, media) and can be far apart,
             // so use a dedicated timeline focused on each event, sequentially to keep the order.

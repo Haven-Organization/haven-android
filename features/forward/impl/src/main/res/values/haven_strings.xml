@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="haven_forward_body">Body</string>
+    <string name="haven_forward_image">Image</string>
+    <string name="haven_forward_video">Video</string>
+    <string name="haven_forward_audio">Audio</string>
+    <string name="haven_forward_file">File</string>
+    <string name="haven_forward_other">Other</string>
+</resources>

@@ -119,4 +119,8 @@ fun TestScope.createForwardMessagesPresenter(
     eventIds = eventIds,
     room = fakeRoom,
     sessionCoroutineScope = this,
+    contentStore = object : ForwardContentStore {
+        override suspend fun load(eventId: EventId): ForwardContent? = null
+        override suspend fun send(roomIds: List<RoomId>, type: String, content: org.json.JSONObject) = Result.success(Unit)
+    },
 )

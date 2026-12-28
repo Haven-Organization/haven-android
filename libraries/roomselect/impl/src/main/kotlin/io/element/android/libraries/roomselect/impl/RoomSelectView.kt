@@ -217,6 +217,8 @@ fun RoomSelectView(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 placeholder = stringResource(CommonStrings.action_search),
             )
+            // Haven: e.g. the Forward screen's options
+            io.element.android.libraries.designsystem.utils.LocalHavenRoomSelectHeader.current?.invoke()
             if (state.showAccountSwitch) {
                 // Keep this space outside the collapsing section, so that the section does not touch the search field when it is collapsing
                 Spacer(modifier = Modifier.height(8.dp))
