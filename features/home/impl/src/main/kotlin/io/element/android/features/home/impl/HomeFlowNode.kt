@@ -17,25 +17,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.coroutineScope
 import chat.schildi.lib.preferences.scTimelineFilterSettings
 import chat.schildi.lib.preferences.value
 import com.bumble.appyx.core.lifecycle.subscribe
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.node.node
@@ -156,7 +143,8 @@ class HomeFlowNode(
 
         /**
          * Haven: a joined profile or group opened from the room list as its Social page, with "Show profiles and groups
-         * as Social pages in the room list" on (Haven Desktop's `Social.openRoomsAsSocial`); the space bar stays under it.
+         * as Social pages in the room list" on (Haven Desktop's `Social.openRoomsAsSocial`). Like a room, it covers the room
+         * list and its space bar.
          */
         @Parcelize
         data class SocialPage(val roomId: RoomId, val eventId: String?) : NavTarget
@@ -324,57 +312,7 @@ class HomeFlowNode(
 
     @Composable
     override fun View(modifier: Modifier) {
-        // Haven: a Social page opened from the room list keeps the space bar under it, as the room list had it
-        val elements by backstack.elements.collectAsState()
-        val onSocialPage = elements.lastOrNull()?.key?.navTarget is NavTarget.SocialPage
-        val state by stateFlow.collectAsState()
-        val rooms = state.roomListState.contentState as? io.element.android.features.home.impl.roomlist.RoomListContentState.Rooms
-        val showSpaceBar = onSocialPage && chat.schildi.lib.preferences.ScPrefs.SPACE_NAV.value() && !rooms?.spacesList.isNullOrEmpty()
-        var spaceBarHeight by remember { mutableIntStateOf(0) }
-        val navigationBar = io.element.android.libraries.designsystem.utils.lazyColumnContentPadding.calculateBottomPadding()
-        val barHeight = with(androidx.compose.ui.platform.LocalDensity.current) { spaceBarHeight.toDp() }
-        Box(modifier) {
-            BackstackView(
-                modifier = if (showSpaceBar) {
-                    Modifier
-                        .padding(bottom = barHeight + navigationBar)
-                        .consumeWindowInsets(WindowInsets.navigationBars)
-                } else {
-                    Modifier
-                },
-            )
-            if (showSpaceBar && rooms != null) {
-                // The bar alone: picking a space goes back to the room list, showing it
-                chat.schildi.features.home.spaces.SpacesPager(
-                    homeState = state,
-                    lazyListState = rememberLazyListState(),
-                    spacesList = rooms.spacesList,
-                    totalUnreadCounts = rooms.totalUnreadCounts,
-                    spaceSelectionHierarchy = rooms.spaceSelectionHierarchy,
-                    onSpaceSelected = { selection ->
-                        state.roomListState.eventSink(RoomListEvent.UpdateSpaceFilter(selection))
-                        closeSocialPages()
-                    },
-                    onUpstreamSpaceClick = { closeSocialPages() },
-                    onCreateSpaceClick = callback::navigateToCreateSpace,
-                    onExploreClick = {},
-                    onMeasureSpaceBarHeight = { spaceBarHeight = it },
-                    // Only as tall as the bar: its swipe area above it would take the page's taps and scrolling. Until
-                    // the bar is measured, room enough for it.
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height((if (spaceBarHeight > 0) barHeight else 160.dp) + navigationBar)
-                        .padding(bottom = navigationBar),
-                ) { contentModifier -> Spacer(contentModifier) }
-            }
-        }
-    }
-
-    /** Haven: back to the room list from the Social pages opened from it. */
-    private fun closeSocialPages() {
-        val count = backstack.elements.value.takeLastWhile { it.key.navTarget is NavTarget.SocialPage }.size
-        repeat(count) { backstack.pop() }
+        BackstackView()
     }
 
     override fun resolve(navTarget: NavTarget, buildContext: BuildContext): Node {
