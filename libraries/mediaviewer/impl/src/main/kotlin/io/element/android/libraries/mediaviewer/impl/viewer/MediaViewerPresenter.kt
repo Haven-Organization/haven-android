@@ -349,7 +349,15 @@ class MediaViewerPresenter(
 
     private fun CoroutineScope.share(data: MediaViewerPageData.MediaViewerData) = launch {
         withLocalFile(data) { localMedia ->
-            localMediaActions.share(localMedia)
+            // Haven: with the media it is, sent again as is when shared to a room in Haven
+            val matrixMedia = io.element.android.libraries.matrix.api.media.HavenSharedMedia(
+                source = data.mediaSource,
+                thumbnailSource = data.thumbnailSource,
+                mimeType = data.mediaInfo.mimeType,
+                filename = data.mediaInfo.filename,
+                size = data.mediaInfo.fileSize,
+            )
+            localMediaActions.share(localMedia, matrixMedia)
                 .onFailure {
                     val snackbarMessage = SnackbarMessage(mediaActionsError(it))
                     snackbarDispatcher.post(snackbarMessage)

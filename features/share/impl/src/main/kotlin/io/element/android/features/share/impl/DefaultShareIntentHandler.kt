@@ -73,6 +73,9 @@ class DefaultShareIntentHandler(
      * by using android.intent.action.SEND or android.intent.action.SEND_MULTIPLE actions.
      */
     private fun getIncomingUris(intent: Intent, fallbackMimeType: String): List<UriToShare> {
+        // Haven: a file shared from Haven's own media viewer, with the Matrix media it is. Only trusted for a file of
+        // Haven's own, which no other app can hand over.
+        val havenMedia = with(io.element.android.libraries.matrix.api.media.HavenSharedMedia) { intent.havenSharedMedia() }
         val uriList = mutableListOf<Uri>()
         if (intent.action == Intent.ACTION_SEND) {
             IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
@@ -104,6 +107,7 @@ class DefaultShareIntentHandler(
             UriToShare(
                 uri = uri,
                 mimeType = mimeType,
+                havenMedia = havenMedia?.takeIf { uriList.size == 1 && uri.authority == "${context.packageName}.fileprovider" },
             )
         }
     }

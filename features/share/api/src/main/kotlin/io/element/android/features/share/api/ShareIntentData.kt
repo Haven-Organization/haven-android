@@ -35,4 +35,6 @@ sealed interface ShareIntentData : Parcelable {
 data class UriToShare(
     val uri: Uri,
     val mimeType: String,
+    /** Haven: the Matrix media this file already is, when shared from Haven's media viewer: sent again rather than uploaded. */
+    val havenMedia: io.element.android.libraries.matrix.api.media.HavenSharedMedia? = null,
 ) : Parcelable

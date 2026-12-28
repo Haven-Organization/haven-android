@@ -116,4 +116,5 @@ private fun createDefaultShareDataSender(
     mediaOptimizationConfigProviderFactory = mediaOptimizationConfigProviderFactory,
     activeRoomsHolder = activeRoomsHolder,
     onSharedData = onSharedData,
+    context = org.robolectric.RuntimeEnvironment.getApplication(),
 )

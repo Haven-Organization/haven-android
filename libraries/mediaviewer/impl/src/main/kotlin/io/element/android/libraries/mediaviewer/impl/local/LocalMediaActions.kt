@@ -25,7 +25,10 @@ interface LocalMediaActions {
      * Will try to find a suitable application to share the media with.
      * The [LocalMedia.uri] needs to have a file scheme.
      */
-    suspend fun share(localMedia: LocalMedia): Result<Unit>
+    suspend fun share(localMedia: LocalMedia): Result<Unit> = share(localMedia, null)
+
+    /** Haven: [share], with the Matrix media it is, so sharing it to a room in Haven sends that rather than uploading it. */
+    suspend fun share(localMedia: LocalMedia, matrixMedia: io.element.android.libraries.matrix.api.media.HavenSharedMedia?): Result<Unit>
 
     /**
      * Will try to find a suitable application to open the media with.

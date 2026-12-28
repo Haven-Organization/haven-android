@@ -99,7 +99,10 @@ class AndroidLocalMediaActions(
         }
     }
 
-    override suspend fun share(localMedia: LocalMedia): Result<Unit> = withContext(coroutineDispatchers.io) {
+    override suspend fun share(
+        localMedia: LocalMedia,
+        matrixMedia: io.element.android.libraries.matrix.api.media.HavenSharedMedia?,
+    ): Result<Unit> = withContext(coroutineDispatchers.io) {
         require(localMedia.uri.scheme == ContentResolver.SCHEME_FILE)
         runCatchingExceptions {
             // Make a copy of the shared file in the cache directory, otherwise the original file will be gone once this screen is dismissed
@@ -111,6 +114,9 @@ class AndroidLocalMediaActions(
                 .setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 .putExtra(Intent.EXTRA_STREAM, shareableUri)
                 .setTypeAndNormalize(localMedia.info.mimeType)
+                .apply {
+                    with(io.element.android.libraries.matrix.api.media.HavenSharedMedia) { matrixMedia?.let { putHavenSharedMedia(it) } }
+                }
             withContext(coroutineDispatchers.main) {
                 val intent = Intent.createChooser(shareMediaIntent, null)
                 checkNotNull(activityContext).startActivity(intent)

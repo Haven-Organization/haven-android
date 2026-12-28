@@ -27,6 +27,7 @@ class DefaultShareDataSender(
     private val mediaOptimizationConfigProviderFactory: MediaOptimizationConfigProviderFactory,
     private val activeRoomsHolder: ActiveRoomsHolder,
     private val onSharedData: OnSharedData,
+    @io.element.android.libraries.di.annotations.ApplicationContext private val context: android.content.Context,
 ) : ShareDataSender {
     override suspend fun send(
         client: MatrixClient,
@@ -58,12 +59,18 @@ class DefaultShareDataSender(
                             val mediaSender = mediaSenderRoomFactory.create(client = client, room = room)
                             filesToShare
                                 .map { fileToShare ->
-                                    val result = mediaSender.sendMedia(
-                                        caption = shareIntentData.text,
-                                        uri = fileToShare.uri,
-                                        mimeType = fileToShare.mimeType,
-                                        mediaOptimizationConfig = mediaOptimizationConfig,
-                                    )
+                                    // Haven: media from Haven itself is sent again as it is, not uploaded anew
+                                    val havenMedia = fileToShare.havenMedia
+                                    val result = if (havenMedia != null) {
+                                        HavenMediaResend.send(context, room, havenMedia, fileToShare.uri, shareIntentData.text)
+                                    } else {
+                                        mediaSender.sendMedia(
+                                            caption = shareIntentData.text,
+                                            uri = fileToShare.uri,
+                                            mimeType = fileToShare.mimeType,
+                                            mediaOptimizationConfig = mediaOptimizationConfig,
+                                        )
+                                    }
                                     // If the coroutine was cancelled, destroy the room and rethrow the exception
                                     val cancellationException = result.exceptionOrNull() as? CancellationException
                                     if (cancellationException != null) {

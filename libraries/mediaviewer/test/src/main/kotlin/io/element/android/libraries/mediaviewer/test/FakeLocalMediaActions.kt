@@ -29,7 +29,10 @@ class FakeLocalMediaActions(
         saveOnDiskResult(localMedia)
     }
 
-    override suspend fun share(localMedia: LocalMedia): Result<Unit> = simulateLongTask {
+    override suspend fun share(
+        localMedia: LocalMedia,
+        matrixMedia: io.element.android.libraries.matrix.api.media.HavenSharedMedia?,
+    ): Result<Unit> = simulateLongTask {
         shareResult(localMedia)
     }
 

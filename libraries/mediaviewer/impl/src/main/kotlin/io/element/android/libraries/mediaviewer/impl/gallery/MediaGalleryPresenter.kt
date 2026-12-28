@@ -217,7 +217,16 @@ class MediaGalleryPresenter(
     private suspend fun share(mediaItem: MediaItem.Event) {
         downloadMedia(mediaItem)
             .mapCatchingExceptions { localMedia ->
-                localMediaActions.share(localMedia)
+                // Haven: with the media it is, sent again as is when shared to a room in Haven
+                val info = mediaItem.mediaInfo()
+                val matrixMedia = io.element.android.libraries.matrix.api.media.HavenSharedMedia(
+                    source = mediaItem.mediaSource(),
+                    thumbnailSource = mediaItem.thumbnailSource(),
+                    mimeType = info.mimeType,
+                    filename = info.filename,
+                    size = info.fileSize,
+                )
+                localMediaActions.share(localMedia, matrixMedia).getOrThrow()
             }
             .onFailure {
                 val snackbarMessage = SnackbarMessage(mediaActionsError(it))
