@@ -38,10 +38,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -740,18 +743,52 @@ private fun TopicSection(
                 },
             )
         } else if (roomTopic is RoomTopicState.ExistingTopic) {
-            // Haven: formatted when it's HTML (e.g. a bridged profile's bio)
-            ClickableLinkText(
-                annotatedString = rememberTopicText(roomTopic.topic),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-                interactionSource = remember { MutableInteractionSource() },
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = MaterialTheme.colorScheme.tertiary,
-                ),
+            // Haven: formatted when it's HTML (e.g. a bridged profile's bio), cut to a few lines when it's long
+            CollapsibleTopic(roomTopic.topic)
+        }
+    }
+}
+
+/** Haven: the topic cut to [TOPIC_COLLAPSED_LINES] lines with Show more when it's longer; a tap on it expands or collapses it. */
+@Composable
+private fun CollapsibleTopic(topic: String) {
+    var expanded by rememberSaveable(topic) { mutableStateOf(false) }
+    var overflows by remember(topic) { mutableStateOf(false) }
+    val style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.tertiary)
+    val toggle = { if (overflows) expanded = !expanded }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)) {
+        ClickableLinkText(
+            annotatedString = rememberTopicText(topic),
+            modifier = if (expanded) {
+                Modifier
+            } else {
+                Modifier
+                    .clipToBounds()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(maxHeight = Int.MAX_VALUE))
+                        val maxHeight = (style.lineHeight.toPx() * TOPIC_COLLAPSED_LINES).toInt()
+                        overflows = placeable.height > maxHeight
+                        layout(placeable.width, minOf(placeable.height, maxHeight)) { placeable.place(0, 0) }
+                    }
+            },
+            interactionSource = remember { MutableInteractionSource() },
+            onClick = toggle,
+            style = style,
+        )
+        if (overflows) {
+            Text(
+                text = stringResource(if (expanded) R.string.haven_room_details_topic_show_less else R.string.haven_room_details_topic_show_more),
+                style = ElementTheme.typography.fontBodyMdMedium,
+                color = ElementTheme.colors.textActionAccent,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .clickable(onClick = toggle),
             )
         }
     }
 }
+
+private const val TOPIC_COLLAPSED_LINES = 6
 
 @Composable
 private fun NotificationItem(

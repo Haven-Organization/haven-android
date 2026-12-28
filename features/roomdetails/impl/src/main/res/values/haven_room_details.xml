@@ -2,4 +2,6 @@
 <resources>
     <!-- Haven: on a profile or group that opens as its Social page, like Haven Desktop's room list option -->
     <string name="haven_room_details_see_room_timeline">See room timeline</string>
+    <string name="haven_room_details_topic_show_more">Show more</string>
+    <string name="haven_room_details_topic_show_less">Show less</string>
 </resources>
