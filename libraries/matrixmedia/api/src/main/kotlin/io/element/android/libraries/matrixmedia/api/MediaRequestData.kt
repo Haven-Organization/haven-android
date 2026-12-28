@@ -33,8 +33,9 @@ data class MediaRequestData(
             val mimeType: String,
         ) : Kind
 
-        data class Thumbnail(val width: Long, val height: Long) : Kind {
-            constructor(size: Long) : this(size, size)
+        /** Haven: [animated] asks the server for an animated thumbnail (MSC2705), for animated avatars. */
+        data class Thumbnail(val width: Long, val height: Long, val animated: Boolean = false) : Kind {
+            constructor(size: Long, animated: Boolean = false) : this(size, size, animated)
         }
 
         /**

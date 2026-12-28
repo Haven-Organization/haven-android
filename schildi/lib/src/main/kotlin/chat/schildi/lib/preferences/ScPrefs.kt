@@ -164,6 +164,9 @@ object ScPrefs {
     val HAVEN_VOICE_MESSAGE_IN_ATTACHMENTS = ScBoolPref("HAVEN_VOICE_MESSAGE_IN_ATTACHMENTS", false, R.string.haven_voice_message_in_attachments_title, R.string.haven_voice_message_in_attachments_summary, upstreamChoice = false)
     /** Haven: open videos straight in Picture-in-Picture, instead of the full player. */
     val HAVEN_VIDEO_AUTO_PIP = ScBoolPref("HAVEN_VIDEO_AUTO_PIP", false, R.string.haven_video_auto_pip_title, R.string.haven_video_auto_pip_summary, upstreamChoice = false)
+    /** Haven: animated avatars as animated thumbnails (MSC2705), like Haven Desktop's settings of these names; users by "@" IDs, rooms otherwise. */
+    val HAVEN_AUTOPLAY_USER_AVATARS = ScBoolPref("HAVEN_AUTOPLAY_USER_AVATARS", true, R.string.haven_autoplay_user_avatars_title, R.string.haven_autoplay_user_avatars_summary, upstreamChoice = false)
+    val HAVEN_AUTOPLAY_ROOM_AVATARS = ScBoolPref("HAVEN_AUTOPLAY_ROOM_AVATARS", true, R.string.haven_autoplay_room_avatars_title, R.string.haven_autoplay_room_avatars_summary, upstreamChoice = false)
     val HAVEN_DISABLE_CUSTOM_EMOJI_PICKER = ScBoolPref("HAVEN_DISABLE_CUSTOM_EMOJI_PICKER", false, R.string.haven_disable_custom_emoji_picker_title, R.string.haven_disable_custom_emoji_picker_summary, upstreamChoice = true)
     val HAVEN_EMOJI_SKIN_TONE = ScStringListPref(
         "HAVEN_EMOJI_SKIN_TONE",
@@ -414,6 +417,8 @@ object ScPrefs {
             HIDE_CALL_TOOLBAR_ACTION,
             HAVEN_VOICE_MESSAGE_IN_ATTACHMENTS,
             HAVEN_VIDEO_AUTO_PIP,
+            HAVEN_AUTOPLAY_USER_AVATARS,
+            HAVEN_AUTOPLAY_ROOM_AVATARS,
             VERBOSE_CONVERSATION_ICONS,
             REPLY_PREVIEW_LINE_COUNT,
             HAVEN_SWIPE_RIGHT_ACTION,

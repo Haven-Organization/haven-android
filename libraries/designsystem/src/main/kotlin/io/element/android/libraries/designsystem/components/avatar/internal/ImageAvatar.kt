@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import chat.schildi.lib.preferences.ScPrefs
+import chat.schildi.lib.preferences.value
 import coil3.compose.AsyncImagePainter
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
@@ -41,11 +43,14 @@ internal fun ImageAvatar(
     val thumbnailBytes = remember(avatarData.thumbnail) {
         avatarData.thumbnail?.let { runCatchingExceptions { Base64.decode(it) }.getOrNull() }
     }
+    // Haven: animated avatars play as animated thumbnails when their autoplay setting is on (user setting for "@" IDs, room setting otherwise)
+    val animate = if (avatarData.id.startsWith("@")) ScPrefs.HAVEN_AUTOPLAY_USER_AVATARS.value() else ScPrefs.HAVEN_AUTOPLAY_ROOM_AVATARS.value()
+    val model = remember(avatarData, animate) { if (avatarData.animated == animate) avatarData else avatarData.copy(animated = animate) }
     // Haven: try a failed avatar again, so one that failed while the app was starting up still shows
     val retry = rememberImageRetry(avatarData)
     key(retry.attempt) {
         SubcomposeAsyncImage(
-            model = avatarData,
+            model = model,
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = modifier

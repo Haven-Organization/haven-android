@@ -21,6 +21,8 @@ data class AvatarData(
     val powerLevel: Long? = null, // SC
     /** Base64 encoded thumbnail of [url], stored locally, used as a fallback when the avatar cannot be loaded. */
     val thumbnail: String? = null,
+    /** Haven: load [url] as an animated thumbnail (set by the avatar from the autoplay avatar settings). */
+    val animated: Boolean = false,
 ) {
     val scPreviewLetters by lazy { scPreviewLetters() }
     val initialLetter by lazy {

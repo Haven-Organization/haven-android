@@ -141,6 +141,7 @@ internal class CoilMediaFetcher(
             source = mediaSource,
             width = kind.width,
             height = kind.height,
+            animated = kind.animated,
         ).map { byteArray ->
             byteArray.asSourceResult()
         }.onFailure {

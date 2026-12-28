@@ -25,9 +25,10 @@ interface MatrixMediaLoader {
      * @param source to fetch the data for.
      * @param width: the desired width for rescaling the media as thumbnail
      * @param height: the desired height for rescaling the media as thumbnail
+     * @param animated: Haven: ask for an animated thumbnail (MSC2705), for animated GIF/WebP/APNG avatars
      * @return a [Result] of ByteArray. It contains the binary data for the media.
      */
-    suspend fun loadMediaThumbnail(source: MediaSource, width: Long, height: Long): Result<ByteArray>
+    suspend fun loadMediaThumbnail(source: MediaSource, width: Long, height: Long, animated: Boolean = false): Result<ByteArray>
 
     /**
      * @param source to fetch the data for.

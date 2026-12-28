@@ -292,6 +292,10 @@
     <string name="haven_gun_emoji_style_handgun">Handgun</string>
     <string name="haven_gun_emoji_style_water_pistol">Water Pistol</string>
     <string name="haven_video_auto_pip_title">Play videos in Picture-in-Picture</string>
+    <string name="haven_autoplay_user_avatars_title">Autoplay user avatars</string>
+    <string name="haven_autoplay_user_avatars_summary">When off, an animated user avatar shows as a still image</string>
+    <string name="haven_autoplay_room_avatars_title">Autoplay room avatars</string>
+    <string name="haven_autoplay_room_avatars_summary">When off, an animated room avatar shows as a still image</string>
     <string name="haven_video_auto_pip_summary">Videos open in a floating window you can move and resize, so you can keep using the app while they play</string>
     <string name="haven_large_video_prompt_title">Ask before sending large videos</string>
     <string name="haven_large_video_prompt_summary">With media optimization off, videos are sent in their original quality. Videos larger than this ask whether to re-encode them to a smaller size first.</string>

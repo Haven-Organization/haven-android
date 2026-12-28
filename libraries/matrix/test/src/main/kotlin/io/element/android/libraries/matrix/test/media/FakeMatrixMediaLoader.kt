@@ -26,7 +26,7 @@ class FakeMatrixMediaLoader : MatrixMediaLoader {
         }
     }
 
-    override suspend fun loadMediaThumbnail(source: MediaSource, width: Long, height: Long): Result<ByteArray> = simulateLongTask {
+    override suspend fun loadMediaThumbnail(source: MediaSource, width: Long, height: Long, animated: Boolean): Result<ByteArray> = simulateLongTask {
         if (shouldFail) {
             Result.failure(RuntimeException())
         } else {
