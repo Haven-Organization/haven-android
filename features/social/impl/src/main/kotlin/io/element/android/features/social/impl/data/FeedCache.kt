@@ -93,7 +93,7 @@ class FeedCache(
             JSONArray().also { a ->
                 reactions.forEach { r ->
                     val senders = JSONArray().also { sa -> r.senders.forEach { sa.put(JSONObject().put("id", it.userId.value).put("ts", it.timestamp)) } }
-                    a.put(JSONObject().put("key", r.key).put("count", r.count).put("me", r.byMe).put("senders", senders))
+                    a.put(JSONObject().put("key", r.key).put("count", r.count).put("me", r.byMe).put("senders", senders).put("shortcode", r.shortcode))
                 }
             },
         )
@@ -113,7 +113,7 @@ class FeedCache(
                             sa.optJSONObject(j)?.let { runCatching { ReactionSender(UserId(it.optString("id")), it.optLong("ts")) }.getOrNull() }
                         }
                     }.orEmpty()
-                    ReactionSummary(r.optString("key"), r.optInt("count"), r.optBoolean("me"), senders)
+                    ReactionSummary(r.optString("key"), r.optInt("count"), r.optBoolean("me"), senders, r.optString("shortcode").takeIf { it.isNotEmpty() })
                 }
             }
         }.orEmpty()

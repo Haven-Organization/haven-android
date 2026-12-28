@@ -187,10 +187,14 @@ fun totalsOf(
         }
         reactions = if (index >= 0) {
             reactions.toMutableList().also { list ->
-                list[index] = list[index].copy(count = combine("reactions", list[index].count, reaction.count, newerSenders(listOf(list[index])).size))
+                list[index] = list[index].copy(
+                    count = combine("reactions", list[index].count, reaction.count, newerSenders(listOf(list[index])).size),
+                    shortcode = list[index].shortcode ?: reaction.key.takeIf { reaction.mxc != null },
+                )
             }
         } else {
-            reactions + ReactionSummary(key = reaction.mxc ?: reaction.key, count = reaction.count, byMe = false)
+            // A custom emoji's key is its :shortcode:, sent with a reaction to it
+            reactions + ReactionSummary(key = reaction.mxc ?: reaction.key, count = reaction.count, byMe = false, shortcode = reaction.key.takeIf { reaction.mxc != null })
         }
     }
     return PostTotals(

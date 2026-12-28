@@ -309,7 +309,12 @@ class FeedSync(
             when {
                 e.optString("type") == "m.reaction" && relatesTo.optString("rel_type") == "m.annotation" -> {
                     val key = relatesTo.optString("key").takeIf { it.isNotEmpty() } ?: return@forEach
-                    reactions.getOrPut(target) { mutableListOf() } += RawReaction(key, e.optString("sender"), e.optLong("origin_server_ts"))
+                    reactions.getOrPut(target) { mutableListOf() } += RawReaction(
+                        key,
+                        e.optString("sender"),
+                        e.optLong("origin_server_ts"),
+                        io.element.android.libraries.emoji.api.imagepacks.ReactionShortcode.fromContent(e.optJSONObject("content")),
+                    )
                 }
                 relatesTo.optString("rel_type") == "m.replace" -> {
                     // The latest edit wins (events are oldest first).

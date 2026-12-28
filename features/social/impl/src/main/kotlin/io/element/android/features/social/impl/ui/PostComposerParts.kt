@@ -99,7 +99,7 @@ private fun readOnlyPostCallbacks() = PostCallbacks(
     onQuote = {},
     onLike = {},
     onReact = {},
-    onToggleReaction = { _, _ -> },
+    onToggleReaction = { _, _, _ -> },
     onDelete = {},
     onViewInRoom = {},
 )

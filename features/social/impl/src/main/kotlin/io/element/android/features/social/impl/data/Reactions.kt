@@ -18,10 +18,12 @@ data class ReactionSummary(
     val count: Int,
     val byMe: Boolean,
     val senders: List<ReactionSender> = emptyList(),
+    /** Haven: a custom emoji's shortcode (keyed by its mxc URL), for reacting with it too (see ReactionShortcode). */
+    val shortcode: String? = null,
 )
 
 /** One `m.reaction` event (or the SDK's view of one). */
-data class RawReaction(val key: String, val sender: String, val timestamp: Long)
+data class RawReaction(val key: String, val sender: String, val timestamp: Long, val shortcode: String? = null)
 
 /**
  * The reaction key as counted: some clients and bridges send 👍 and 🔁 with a variation selector (U+FE0F), which is
@@ -35,12 +37,15 @@ fun reactionKey(key: String): String {
 /** A post's reactions, grouped by key in order of first use, each sender counted once per key. */
 fun reactionSummaries(reactions: List<RawReaction>, me: String): List<ReactionSummary> {
     val byKey = LinkedHashMap<String, LinkedHashMap<String, Long>>()
+    val shortcodes = HashMap<String, String>()
     reactions.sortedBy { it.timestamp }.forEach { reaction ->
-        byKey.getOrPut(reactionKey(reaction.key)) { LinkedHashMap() }.putIfAbsent(reaction.sender, reaction.timestamp)
+        val key = reactionKey(reaction.key)
+        byKey.getOrPut(key) { LinkedHashMap() }.putIfAbsent(reaction.sender, reaction.timestamp)
+        reaction.shortcode?.let { shortcodes.putIfAbsent(key, it) }
     }
     return byKey.mapNotNull { (key, senders) ->
         val list = senders.mapNotNull { (sender, ts) -> runCatching { ReactionSender(UserId(sender), ts) }.getOrNull() }
-        ReactionSummary(key = key, count = senders.size, byMe = me in senders, senders = list).takeIf { it.count > 0 }
+        ReactionSummary(key = key, count = senders.size, byMe = me in senders, senders = list, shortcode = shortcodes[key]).takeIf { it.count > 0 }
     }
 }
 

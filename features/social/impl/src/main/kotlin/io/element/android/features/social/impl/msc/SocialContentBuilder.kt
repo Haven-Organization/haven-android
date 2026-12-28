@@ -35,7 +35,7 @@ object SocialContentBuilder {
         )
 
     /** An `m.reaction` annotation: 👍 is a like (MSC4501 "Liking"), 🔁 counts a repost (MSC4501 "Repost counts"). */
-    fun reaction(eventId: String, key: String): JSONObject = JSONObject()
+    fun reaction(eventId: String, key: String, shortcode: String? = null): JSONObject = JSONObject()
         .put(
             "m.relates_to",
             JSONObject()
@@ -43,4 +43,6 @@ object SocialContentBuilder {
                 .put("event_id", eventId)
                 .put("key", key),
         )
+        // Haven: a custom emoji's shortcode (MSC4027), like Element sends it
+        .let { io.element.android.libraries.emoji.api.imagepacks.ReactionShortcode.addTo(it, shortcode) }
 }

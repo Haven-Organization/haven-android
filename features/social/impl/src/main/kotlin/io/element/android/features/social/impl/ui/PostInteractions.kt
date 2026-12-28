@@ -139,7 +139,7 @@ fun rememberPostCallbacks(deps: SocialDeps, navigator: SocialNavigator, state: P
                 }
             },
             onReact = { post -> if (!requireFollow(post)) state.reactTo = post },
-            onToggleReaction = { post, key -> if (!requireFollow(post)) scope.runAction(onError) { deps.actions.toggleReaction(post, key) } },
+            onToggleReaction = { post, key, shortcode -> if (!requireFollow(post)) scope.runAction(onError) { deps.actions.toggleReaction(post, key, shortcode) } },
             onShowReactions = { post, key -> state.reactionsOf = post to key },
             onDelete = { state.confirmDelete = it },
             onViewInRoom = { navigator.openRoomTimeline(it.roomId) },
@@ -173,7 +173,7 @@ fun rememberPostCallbacks(deps: SocialDeps, navigator: SocialNavigator, state: P
                             onEdit = { navigator.openComposer(ComposeMode.Edit(post)) },
                             onRemove = { callbacks.onDelete(post) },
                             onPollEnded = { post.eventId?.let { deps.polls.refresh(post.roomId, it) } },
-                            onToggleReaction = { emoji -> callbacks.onToggleReaction(post, emoji) },
+                            onToggleReaction = { emoji -> callbacks.onToggleReaction(post, emoji, null) },
                             onCustomReaction = { callbacks.onReact(post) },
                             onViewInRoom = { callbacks.onViewInRoom(post) },
                         ),
@@ -246,7 +246,7 @@ fun PostInteractionOverlays(deps: SocialDeps, state: PostInteractionState) {
                 onSelectPackImage = { image ->
                     sheetState.hide(scope) {
                         state.reactTo = null
-                        scope.runAction(state) { deps.actions.toggleReaction(post, image.url) }
+                        scope.runAction(state) { deps.actions.toggleReaction(post, image.url, image.shortcode) }
                     }
                 },
             )

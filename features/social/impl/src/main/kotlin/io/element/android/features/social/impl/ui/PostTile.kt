@@ -128,7 +128,8 @@ class PostCallbacks(
     val onQuote: (FeedPost) -> Unit,
     val onLike: (FeedPost) -> Unit,
     val onReact: (FeedPost) -> Unit,
-    val onToggleReaction: (FeedPost, String) -> Unit,
+    /** The post, the reaction's key and, for a custom emoji, its shortcode when known. */
+    val onToggleReaction: (FeedPost, String, String?) -> Unit,
     /** Long press on a reaction pill: who reacted (the stock reaction summary sheet), on that reaction's tab. */
     val onShowReactions: (FeedPost, String) -> Unit = { _, _ -> },
     val onDelete: (FeedPost) -> Unit,

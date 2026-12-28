@@ -27,7 +27,11 @@ import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.timeline.item.event.EventOrTransactionId
+import io.element.android.libraries.emoji.api.imagepacks.ImagePackService
+import io.element.android.libraries.emoji.api.imagepacks.ReactionShortcode
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import kotlin.time.Duration.Companion.seconds
 
 class SocialActionException(message: String) : Exception(message)
 
@@ -53,6 +57,8 @@ class SocialActions(
     @SessionCoroutineScope private val sessionScope: CoroutineScope,
     // Where an attachment's pre-processed files go, deleted once it's sent
     private val outgoingFiles: io.element.android.libraries.androidutils.file.OutgoingFiles,
+    // Haven: custom emoji reactions' shortcodes
+    private val imagePackService: ImagePackService,
 ) {
     /** Haven Desktop's "Cross-post replies to your profile" setting (on by default), shared with it ([SocialSettings]). */
     var crossPostReplies: Boolean
@@ -287,18 +293,26 @@ class SocialActions(
      * (the SDK's toggle only works for events loaded in an open timeline, and the feed doesn't keep one per room): the
      * user's existing reactions are looked up on the server, so it's right whatever the feed has loaded.
      */
-    suspend fun toggleReaction(post: FeedPost, key: String): Result<Unit> = runCatching {
+    suspend fun toggleReaction(post: FeedPost, key: String, shortcode: String? = null): Result<Unit> = runCatching {
         val eventId = post.eventId
+        // Haven: a custom emoji's shortcode, sent with it: the pill's, else the post's existing reactions', else its pack's
+        val emojiShortcode = if (key.startsWith("mxc://")) {
+            shortcode ?: post.reactions.firstOrNull { it.key == key }?.shortcode
+                ?: withTimeoutOrNull(3.seconds) { runCatching { imagePackService.emoticonForUrl(post.roomId, key)?.shortcode }.getOrNull() }
+        } else {
+            null
+        }
         if (eventId == null) {
             // Not sent yet: only its timeline knows it.
             val timeline = timelineStore.timeline(post.roomId) ?: throw followRequired(post)
-            timeline.toggleReaction(key, post.eventOrTransactionId()).getOrThrow()
+            val extraContent = ReactionShortcode.withColons(emojiShortcode)?.let { ReactionShortcode.addTo(JSONObject(), it).toString() }
+            timeline.toggleReaction(key, post.eventOrTransactionId(), extraContent).getOrThrow()
             return@runCatching
         }
         val room = timelineStore.joinedRoom(post.roomId) ?: throw followRequired(post)
         val mine = ownReactions(post.roomId, eventId.value, key)
         if (mine.isEmpty()) {
-            room.sendRaw("m.reaction", SocialContentBuilder.reaction(eventId.value, key).toString()).getOrThrow()
+            room.sendRaw("m.reaction", SocialContentBuilder.reaction(eventId.value, key, emojiShortcode).toString()).getOrThrow()
         } else {
             mine.forEach { http.redact(post.roomId.value, it).getOrThrow() }
         }

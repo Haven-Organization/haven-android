@@ -55,7 +55,8 @@ fun ReactionsShelf(
         isOutgoing = false,
         // Reacting needs a follow (Desktop disables the pills otherwise): tapping one on a peeked post offers to follow.
         userCanSendReaction = !post.peeked,
-        onReactionClick = { key -> callbacks.onToggleReaction(post, key) },
+        // Haven: with a custom emoji's shortcode, a post_counts one's included
+        onReactionClick = { key -> callbacks.onToggleReaction(post, key, shown.firstOrNull { it.key == key }?.shortcode) },
         onReactionLongClick = { key -> callbacks.onShowReactions(post, key) },
         onMoreReactionsClick = { callbacks.onReact(post) },
         modifier = modifier.padding(top = 8.dp),

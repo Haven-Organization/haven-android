@@ -86,6 +86,7 @@ import io.element.android.libraries.designsystem.utils.snackbar.SnackbarMessage
 import io.element.android.libraries.designsystem.utils.snackbar.collectSnackbarMessageAsState
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.emoji.api.imagepacks.ImagePackService
+import io.element.android.libraries.emoji.api.imagepacks.ReactionShortcode
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -557,7 +558,8 @@ class MessagesPresenter(
     ) = launch(dispatchers.io) {
         val packsContent = customEmojiPacksContent(emoji)
         timelineController.invokeOnCurrentTimeline {
-            toggleReaction(emoji, eventOrTransactionId, packsContent)
+            val extraContent = withReactionShortcode(packsContent, emoji, eventOrTransactionId)
+            toggleReaction(emoji, eventOrTransactionId, extraContent)
                 .flatMap { added -> if (added) addRecentEmoji(emoji) else Result.success(Unit) }
                 .onFailure { Timber.e(it) }
         }
@@ -575,6 +577,32 @@ class MessagesPresenter(
                 imagePackService.imageSourcePacksContent(listOf(image), room.roomId)
             }.getOrNull()
         }
+    }
+
+    /**
+     * Haven: [packsContent] with a custom emoji reaction's shortcode (see [ReactionShortcode]): the one the event's
+     * existing reactions with that image have, else its image pack's.
+     */
+    private suspend fun io.element.android.libraries.matrix.api.timeline.Timeline.withReactionShortcode(
+        packsContent: String?,
+        key: String,
+        eventOrTransactionId: EventOrTransactionId,
+    ): String? {
+        if (!key.startsWith("mxc://")) return packsContent
+        val shortcode = withTimeoutOrNull(3.seconds) {
+            val existing = timelineItems.first().firstNotNullOfOrNull { item ->
+                val event = (item as? io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem.Event)?.event ?: return@firstNotNullOfOrNull null
+                val same = when (eventOrTransactionId) {
+                    is EventOrTransactionId.Event -> eventOrTransactionId.id == event.eventId
+                    is EventOrTransactionId.Transaction -> eventOrTransactionId.id == event.transactionId
+                }
+                if (same) event.reactions.firstOrNull { it.key == key }?.shortcode else null
+            }
+            existing ?: runCatching { imagePackService.emoticonForUrl(room.roomId, key)?.shortcode }.getOrNull()
+        }
+        if (ReactionShortcode.withColons(shortcode) == null) return packsContent
+        val content = runCatching { org.json.JSONObject(packsContent ?: "{}") }.getOrElse { org.json.JSONObject() }
+        return ReactionShortcode.addTo(content, shortcode).toString()
     }
 
     private fun CoroutineScope.reinviteOtherUser(inviteProgress: MutableState<AsyncData<Unit>>) = launch(dispatchers.io) {

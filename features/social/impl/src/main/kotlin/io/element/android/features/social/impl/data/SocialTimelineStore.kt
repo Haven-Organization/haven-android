@@ -457,7 +457,7 @@ class SocialTimelineStore(
         val post = parsed.post ?: return null
         val reactions = reactionSummaries(
             event.reactions.flatMap { reaction ->
-                reaction.senders.map { RawReaction(reaction.key, it.senderId.value, it.timestamp) }
+                reaction.senders.map { RawReaction(reaction.key, it.senderId.value, it.timestamp, reaction.shortcode) }
             },
             me = matrixClient.sessionId.value,
         )
