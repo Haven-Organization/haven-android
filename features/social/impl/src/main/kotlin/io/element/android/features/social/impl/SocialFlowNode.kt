@@ -182,6 +182,8 @@ class SocialFlowNode(
     // Haven: avatars, profile names and formatted names in posts' user pills
     private val mentionPillProfiles: io.element.android.libraries.textcomposer.mentions.MentionPillProfiles,
     private val mediaViewerEntryPoint: MediaViewerEntryPoint,
+    // Haven: videos go straight to Picture-in-Picture when that's set to happen automatically, like in rooms
+    private val havenVideoPipLauncher: io.element.android.libraries.mediaviewer.api.HavenVideoPipLauncher,
     private val roomlessImageViewer: io.element.android.features.social.api.RoomlessImageViewer,
 ) : BaseFlowNode<SocialFlowNode.NavTarget>(
     backstack = BackStack(
@@ -421,19 +423,65 @@ class SocialFlowNode(
                     onFailed()
                     return@launch
                 }
+                // Only the post's own media in its own room: anything else isn't an event of the room the viewer is in, so
+                // the viewer's event actions mustn't act on it there
+                val eventId = if (embeddedIn == null && ownRoom != null) post.eventId else null
+                val galleryInfo = if (embeddedIn == null) media.toGalleryInfo(post) else media.toGalleryInfo(embeddedIn)
+                // Haven: with Picture-in-Picture automatic, a video goes straight there, without the viewer showing
+                // first (and the page underneath being left)
+                if (item.type == io.element.android.libraries.mediaviewer.api.GalleryItemData.Type.Video &&
+                    havenVideoPipLauncher.playIfAutomatic(
+                        video = pipVideo(room.roomId, eventId, galleryInfo, item),
+                        aspectRatio = media.width?.takeIf { it > 0 }?.let { w -> media.height?.takeIf { it > 0 }?.let { h -> w.toFloat() / h } },
+                    )
+                ) {
+                    return@launch
+                }
                 backstack.push(
                     NavTarget.Media(
                         roomId = room.roomId,
-                        // Only the post's own media in its own room: anything else isn't an event of the room the viewer is
-                        // in, so the viewer's event actions mustn't act on it there
-                        eventId = if (embeddedIn == null && ownRoom != null) post.eventId else null,
-                        galleryInfo = if (embeddedIn == null) media.toGalleryInfo(post) else media.toGalleryInfo(embeddedIn),
+                        eventId = eventId,
+                        galleryInfo = galleryInfo,
                         item = item,
                     )
                 )
             }
         }
     }
+
+    /** Haven: a post's video for Picture-in-Picture, as the media viewer would hand it over. */
+    private fun pipVideo(
+        roomId: RoomId,
+        eventId: EventId?,
+        galleryInfo: io.element.android.libraries.mediaviewer.api.GalleryInfo,
+        item: io.element.android.libraries.mediaviewer.api.GalleryItemData,
+    ) = io.element.android.libraries.mediaviewer.api.HavenVideoPip.Video(
+        sessionId = deps.matrixClient.sessionId,
+        roomId = roomId,
+        eventId = eventId,
+        mode = MediaViewerEntryPoint.MediaViewerMode.TimelineImagesAndVideos(
+            io.element.android.libraries.matrix.api.timeline.Timeline.Mode.Live
+        ),
+        mediaInfo = io.element.android.libraries.mediaviewer.api.MediaInfo(
+            filename = item.filename,
+            caption = galleryInfo.caption,
+            htmlCaption = galleryInfo.htmlCaption,
+            mimeType = item.mimeType,
+            fileSize = null,
+            formattedFileSize = "",
+            fileExtension = item.filename.substringAfterLast('.', ""),
+            senderId = galleryInfo.senderId,
+            senderName = galleryInfo.senderName,
+            senderAvatar = galleryInfo.senderAvatar,
+            dateSent = galleryInfo.dateSent,
+            dateSentFull = galleryInfo.dateSentFull,
+            waveform = null,
+            duration = null,
+        ),
+        mediaSource = item.mediaSource,
+        thumbnailSource = item.thumbnailSource,
+        blurHash = item.blurHash,
+    )
 
     override fun resolve(navTarget: NavTarget, buildContext: BuildContext): Node = when (navTarget) {
         NavTarget.Home -> run {

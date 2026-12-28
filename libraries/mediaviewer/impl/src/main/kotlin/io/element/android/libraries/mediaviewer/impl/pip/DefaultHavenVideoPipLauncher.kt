@@ -14,7 +14,7 @@ import chat.schildi.lib.preferences.ScPrefs
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeVideo
 import io.element.android.libraries.deeplink.api.DeepLinkCreator
-import io.element.android.libraries.di.RoomScope
+import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.MatrixClient
@@ -30,7 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
-@ContributesBinding(RoomScope::class)
+// Haven: session-wide, for Social pages too (they open videos outside any room screen)
+@ContributesBinding(SessionScope::class)
 class DefaultHavenVideoPipLauncher(
     @ApplicationContext private val context: Context,
     @AppCoroutineScope private val appCoroutineScope: CoroutineScope,
